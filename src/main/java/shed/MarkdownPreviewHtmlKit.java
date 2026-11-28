@@ -9,6 +9,88 @@ import javax.swing.text.html.StyleSheet;
 
 /** Keeps HTMLReader's per-line ElementSpecs from copying an entire PRE text buffer. */
 final class MarkdownPreviewHtmlKit extends HTMLEditorKit {
+    private final boolean nested;
+    MarkdownPreviewHtmlKit() { this(false); }
+    private MarkdownPreviewHtmlKit(boolean nested) { this.nested=nested; }
+
+    @Override public javax.swing.text.ViewFactory getViewFactory() {
+        var stock=super.getViewFactory();
+        return element->{
+            Object tag=element.getAttributes().getAttribute(javax.swing.text.StyleConstants.NameAttribute);
+            if(tag==javax.swing.text.html.HTML.Tag.IMG)return new ResponsiveImage(element);
+            if(!nested&&(tag==javax.swing.text.html.HTML.Tag.PRE||tag==javax.swing.text.html.HTML.Tag.TABLE))return new ScrollBlock(element);
+            if(tag==javax.swing.text.html.HTML.Tag.CONTENT&&!nested)return new javax.swing.text.html.InlineView(element){
+                @Override public float getMinimumSpan(int axis){return axis==X_AXIS?0:super.getMinimumSpan(axis);}
+                @Override public int getBreakWeight(int axis,float position,float length){
+                    return axis==X_AXIS&&getPreferredSpan(axis)>length?GoodBreakWeight:super.getBreakWeight(axis,position,length);
+                }
+            };
+            return stock.create(element);
+        };
+    }
+
+    private static int contentWidth(javax.swing.text.View view) {
+        var container=view.getContainer();
+        int width=container==null?640:container.getWidth();
+        return Math.max(1,width-52);
+    }
+
+    private static final class ResponsiveImage extends javax.swing.text.html.ImageView {
+        ResponsiveImage(javax.swing.text.Element element){super(element);}
+        private java.awt.Dimension dimensions(){
+            var image=getImage();int w=image==null?-1:image.getWidth(null),h=image==null?-1:image.getHeight(null);
+            if(w<=0||h<=0)return new java.awt.Dimension(16,16);
+            int available=contentWidth(this);double scale=1;
+            Object width=getElement().getAttributes().getAttribute(javax.swing.text.html.HTML.Attribute.WIDTH);
+            Object height=getElement().getAttributes().getAttribute(javax.swing.text.html.HTML.Attribute.HEIGHT);
+            try{
+                if(width!=null){String value=width.toString();double desired=value.endsWith("%")?available*Double.parseDouble(value.substring(0,value.length()-1))/100:Double.parseDouble(value);scale=desired/w;}
+                else if(height!=null&&!height.toString().endsWith("%"))scale=Double.parseDouble(height.toString())/h;
+            }catch(NumberFormatException ignored){ }
+            scale=Math.min(scale,(double)available/w);
+            return new java.awt.Dimension(Math.max(1,(int)Math.round(w*scale)),Math.max(1,(int)Math.round(h*scale)));
+        }
+        @Override public float getPreferredSpan(int axis){var size=dimensions();return axis==X_AXIS?size.width:size.height;}
+        @Override public float getMinimumSpan(int axis){return axis==X_AXIS?0:getPreferredSpan(axis);}
+        @Override public float getMaximumSpan(int axis){return getPreferredSpan(axis);}
+        @Override public void paint(java.awt.Graphics graphics,java.awt.Shape allocation){
+            var image=getImage();if(image==null||image.getWidth(null)<1){super.paint(graphics,allocation);return;}
+            var bounds=allocation.getBounds();var size=dimensions();var g=(java.awt.Graphics2D)graphics.create();
+            try{g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);g.drawImage(image,bounds.x,bounds.y,size.width,size.height,null);}finally{g.dispose();}
+        }
+    }
+
+    /** Wide blocks own their horizontal scroll; the document keeps the viewport's width. */
+    private static final class ScrollBlock extends javax.swing.text.ComponentView {
+        private javax.swing.JEditorPane content;
+        private javax.swing.JScrollPane scroll;
+        ScrollBlock(javax.swing.text.Element element){super(element);}
+        @Override protected java.awt.Component createComponent(){
+            content=new javax.swing.JEditorPane();var kit=new MarkdownPreviewHtmlKit(true);content.setEditorKit(kit);content.setEditable(false);
+            content.putClientProperty(javax.swing.JEditorPane.HONOR_DISPLAY_PROPERTIES,Boolean.TRUE);
+            var owner=getContainer();if(owner!=null){content.setFont(owner.getFont());content.setBackground(owner.getBackground());content.setForeground(owner.getForeground());}
+            var document=(HTMLDocument)getDocument();
+            try{
+                var html=new java.io.StringWriter();new HTMLEditorKit().write(html,document,getStartOffset(),Math.min(document.getLength(),getEndOffset())-getStartOffset());
+                var child=(HTMLDocument)kit.createDefaultDocument();child.setBase(document.getBase());child.getStyleSheet().addStyleSheet(document.getStyleSheet());
+                kit.read(new java.io.StringReader(html.toString()),child,0);child.getStyleSheet().addRule("body{margin:0;padding:0;}");content.setDocument(child);
+            }catch(java.io.IOException|javax.swing.text.BadLocationException error){content.setText("Unable to display block: "+error.getMessage());}
+            content.addHyperlinkListener(event->{if(getContainer() instanceof javax.swing.JEditorPane editor)editor.fireHyperlinkUpdate(event);});
+            boolean table=getElement().getAttributes().getAttribute(javax.swing.text.StyleConstants.NameAttribute)==javax.swing.text.html.HTML.Tag.TABLE;
+            content.getAccessibleContext().setAccessibleName(table?"Markdown table":"Markdown code block");
+            scroll=new javax.swing.JScrollPane(content,javax.swing.JScrollPane.VERTICAL_SCROLLBAR_NEVER,javax.swing.JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+            scroll.setBorder(javax.swing.BorderFactory.createEmptyBorder());return scroll;
+        }
+        @Override public float getMinimumSpan(int axis){return axis==X_AXIS?32:super.getMinimumSpan(axis);}
+        @Override public float getPreferredSpan(int axis){
+            int width=contentWidth(this);if(axis==X_AXIS)return width;
+            if(content==null)return 32;
+            var preferred=content.getPreferredSize();content.setSize(Math.max(width,preferred.width),100000);
+            return content.getPreferredSize().height+(preferred.width>width?scroll.getHorizontalScrollBar().getPreferredSize().height:0)+4;
+        }
+        @Override public float getMaximumSpan(int axis){return axis==X_AXIS?Integer.MAX_VALUE:getPreferredSpan(axis);}
+    }
+
     @Override public Document createDefaultDocument() {
         // Match HTMLEditorKit's factory, including its isolated style sheet and parser settings.
         StyleSheet styles = new StyleSheet();

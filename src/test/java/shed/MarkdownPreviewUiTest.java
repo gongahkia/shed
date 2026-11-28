@@ -21,8 +21,11 @@ class MarkdownPreviewUiTest {
     }
     static GlyphView word(JEditorPane pane,String word)throws Exception{
         int offset=pane.getDocument().getText(0,pane.getDocument().getLength()).indexOf(word);
-        assertTrue(offset>=0,word);var result=glyph(pane.getUI().getRootView(pane),offset);assertNotNull(result,word);return result;
+        assertTrue(offset>=0,word);var result=glyph(pane.getUI().getRootView(pane),offset);
+        if(result==null)for(var child:children(pane))if(child instanceof JEditorPane nested&&nested!=pane&&nested.getDocument().getText(0,nested.getDocument().getLength()).contains(word))return word(nested,word);
+        assertNotNull(result,word);return result;
     }
+    static java.util.List<Component> children(Container root){var found=new java.util.ArrayList<Component>();for(Component child:root.getComponents()){found.add(child);if(child instanceof Container container)found.addAll(children(container));}return found;}
     static double luminance(Color c){double value=0;double[] weights={.2126,.7152,.0722};int[] channels={c.getRed(),c.getGreen(),c.getBlue()};for(int i=0;i<3;i++){double v=channels[i]/255.;value+=weights[i]*(v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4));}return value;}
     @Test void codeIsReadableAndHeadingCodeRetainsHeadingSizeInBothThemes()throws Exception{
         SwingUtilities.invokeAndWait(()->{try{

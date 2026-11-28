@@ -1,0 +1,89 @@
+package shed;
+
+import static org.junit.jupiter.api.Assertions.*;
+import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.io.StringReader;
+import java.nio.file.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.*;
+import javax.imageio.ImageIO;
+import javax.swing.*;
+import javax.swing.text.*;
+import javax.swing.text.html.ImageView;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** Full Swing document/layout/paint and live-source flows, without a native window. */
+class MarkdownPreviewLayoutTest {
+    @TempDir Path temporary;
+    static void layout(Container root){root.doLayout();for(Component child:root.getComponents())if(child instanceof Container c)layout(c);}
+    static void paint(JComponent root){var image=new BufferedImage(root.getWidth(),root.getHeight(),BufferedImage.TYPE_INT_RGB);var g=image.createGraphics();try{root.paint(g);}finally{g.dispose();}}
+    static void settle()throws Exception{
+        var ready=new CompletableFuture<Void>();SwingUtilities.invokeAndWait(()->{var timer=new Timer(400,e->ready.complete(null));timer.setRepeats(false);timer.start();});ready.get(4,TimeUnit.SECONDS);
+    }
+    static List<ImageView> images(View root){var found=new ArrayList<ImageView>();if(root instanceof ImageView image)found.add(image);for(int i=0;i<root.getViewCount();i++)found.addAll(images(root.getView(i)));return found;}
+    static JEditorPane html(String html)throws Exception{
+        var kit=new MarkdownPreviewHtmlKit();var doc=kit.createDefaultDocument();kit.read(new StringReader(html),doc,0);
+        var pane=new JEditorPane();pane.setEditorKit(kit);pane.setDocument(doc);return pane;
+    }
+    Path image(int width,int height)throws Exception{
+        Path path=temporary.resolve("image-"+width+".png");var image=new BufferedImage(width,height,BufferedImage.TYPE_INT_RGB);var g=image.createGraphics();g.setColor(new Color(0x3388bb));g.fillRect(0,0,width,height);g.dispose();ImageIO.write(image,"png",path.toFile());return path;
+    }
+    @Test void imagesResizeWithTheViewportAndKeepTheirAspectRatio()throws Exception{
+        Path image=image(600,300);JEditorPane[] pane={null};
+        SwingUtilities.invokeAndWait(()->{try{pane[0]=html(MarkdownPreviewRenderer.renderBasic("<img src=\""+image.toUri()+"\" width=\"20%\">","test",null,null,null,null));pane[0].setSize(800,800);paint(pane[0]);}catch(Exception e){throw new AssertionError(e);}});
+        settle();
+        SwingUtilities.invokeAndWait(()->{
+            var view=images(pane[0].getUI().getRootView(pane[0])).getFirst();float previous=0;
+            for(int width:new int[]{400,800,1200}){
+                pane[0].setSize(width,800);paint(pane[0]);float w=view.getPreferredSpan(View.X_AXIS),h=view.getPreferredSpan(View.Y_AXIS);
+                assertEquals((width-52)*.2,w,2);assertEquals(2,w/h,.05);assertTrue(w>previous);previous=w;
+            }
+        });
+    }
+    @Test void wideCodeTablesLinksAndCachedRemoteBadgesStayInsideThePage()throws Exception{
+        Path badge=image(160,24);
+        try(var assets=new MarkdownPreviewAssets(()->true,()->{})){
+            // exercise the approved remote-cache-to-render path without making an external request
+            var field=MarkdownPreviewAssets.class.getDeclaredField("remoteImages");field.setAccessible(true);
+            @SuppressWarnings("unchecked")var cache=(java.util.Map<String,String>)field.get(assets);cache.put("https://example.com/badge.png",badge.toUri().toString());
+            String badges="![](https://example.com/badge.png) ".repeat(8);
+            String table="|"+" Column |".repeat(30)+"\n|"+" --- |".repeat(30)+"\n|"+" value |".repeat(30);
+            String markdown=badges+"\n\n[long link](https://example.com/"+"x".repeat(400)+")\n\n```\n"+"code".repeat(400)+"\n```\n\n"+table;
+            JScrollPane[] outer={null};
+            SwingUtilities.invokeAndWait(()->{try{
+                outer[0]=new JScrollPane(html(MarkdownPreviewRenderer.render(markdown,"test",new Font(Font.DIALOG,0,16),Color.WHITE,Color.BLACK,assets,null)));
+                outer[0].setSize(560,740);layout(outer[0]);paint(outer[0]);layout(outer[0]);
+            }catch(Exception e){throw new AssertionError(e);}});
+            settle();
+            SwingUtilities.invokeAndWait(()->{
+                for(int width:new int[]{360,560,900}){
+                    outer[0].setSize(width,740);layout(outer[0]);paint(outer[0]);layout(outer[0]);paint(outer[0]);
+                    var bar=outer[0].getHorizontalScrollBar();assertTrue(bar.getMaximum()-bar.getVisibleAmount()<=1,"page overflow at "+width+": "+(bar.getMaximum()-bar.getVisibleAmount()));
+                    var nested=MarkdownPreviewUiTest.children(outer[0]).stream().filter(JScrollPane.class::isInstance).map(JScrollPane.class::cast).toList();
+                    assertTrue(nested.stream().anyMatch(p->p.getHorizontalScrollBar().getMaximum()>p.getHorizontalScrollBar().getVisibleAmount()+50),"wide blocks need their own horizontal scroll");
+                }
+            });
+        }
+    }
+    @Test void liveSourceEditsRefreshThePreviewAndSettingsRemainExplicit()throws Exception{
+        Path path=temporary.resolve("live.md");Files.writeString(path,"# Original\n\n"+"paragraph\n\n".repeat(100));
+        var source=new FileBuffer(path.toFile());MarkdownPreviewPane[] preview={null};var opened=new java.util.concurrent.atomic.AtomicInteger();
+        SwingUtilities.invokeAndWait(()->{
+            var text=new JTextArea();text.setDocument(source.getDocument());var sourcePane=new EditorPane(text,null,new JScrollPane(text),new SearchManager(text));
+            preview[0]=new MarkdownPreviewPane(source,()->new Font(Font.DIALOG,0,16),()->Color.WHITE,()->Color.BLACK,s->{},()->{},()->false,()->false,sourcePane,new java.awt.event.KeyAdapter(){});
+            preview[0].imageSettings(opened::incrementAndGet);preview[0].setSize(600,740);layout(preview[0]);paint(preview[0]);
+            assertTrue(preview[0].getHtml().contains("Original"));source.setContent("# Updated\n\n3. Continue\n\n"+"paragraph\n\n".repeat(100));
+        });
+        try{
+            settle();SwingUtilities.invokeAndWait(()->{
+                assertTrue(preview[0].getHtml().contains("Updated"));assertTrue(preview[0].getHtml().contains("start=\"3\""));assertTrue(preview[0].currentForAgent());
+                var button=(JButton)MarkdownPreviewUiTest.children(preview[0]).stream().filter(c->"markdown.imageSettings".equals(c.getName())).findFirst().orElseThrow();
+                assertEquals(0,opened.get());button.doClick();assertEquals(1,opened.get());
+                for(Component c:MarkdownPreviewUiTest.children(preview[0]))if(c instanceof JScrollPane scroll&&scroll.getViewport().getView() instanceof JEditorPane){var bar=scroll.getVerticalScrollBar();bar.setValue(bar.getMaximum());assertTrue(bar.getValue()>0);paint(preview[0]);}
+            });
+        }finally{SwingUtilities.invokeAndWait(()->preview[0].disposePreview());}
+    }
+}

@@ -9,6 +9,7 @@ import javax.swing.text.html.StyleSheet;
 
 /** Keeps HTMLReader's per-line ElementSpecs from copying an entire PRE text buffer. */
 final class MarkdownPreviewHtmlKit extends HTMLEditorKit {
+    static final String FOCUS_HANDLER="shed.markdown.focusHandler",KEY_HANDLER="shed.markdown.keyHandler";
     private final boolean nested;
     MarkdownPreviewHtmlKit() { this(false); }
     private MarkdownPreviewHtmlKit(boolean nested) { this.nested=nested; }
@@ -61,37 +62,49 @@ final class MarkdownPreviewHtmlKit extends HTMLEditorKit {
     }
 
     /** Wide blocks own their horizontal scroll; the document keeps the viewport's width. */
-    private static final class ScrollBlock extends javax.swing.text.html.BlockView {
-        ScrollBlock(javax.swing.text.Element element){super(element,Y_AXIS);}
-        @Override protected void loadChildren(javax.swing.text.ViewFactory factory){
-            replace(0,getViewCount(),new javax.swing.text.View[]{new BlockContent(getElement())});
-        }
-        @Override protected void setPropertiesFromAttributes(){
-            super.setPropertiesFromAttributes();setInsets((short)0,(short)0,(short)0,(short)0);
-        }
-    }
-
-    private static final class BlockContent extends javax.swing.text.ComponentView {
+    private static final class ScrollBlock extends javax.swing.text.ComponentView {
         private javax.swing.JEditorPane content;
         private javax.swing.JScrollPane scroll;
         private int reportedHeight=-1;
-        BlockContent(javax.swing.text.Element element){super(element);}
+        ScrollBlock(javax.swing.text.Element element){super(element);}
         @Override protected java.awt.Component createComponent(){
             content=new javax.swing.JEditorPane();var kit=new MarkdownPreviewHtmlKit(true);content.setEditorKit(kit);content.setEditable(false);
             content.putClientProperty(javax.swing.JEditorPane.HONOR_DISPLAY_PROPERTIES,Boolean.TRUE);
             var owner=getContainer();if(owner!=null){content.setFont(owner.getFont());content.setBackground(owner.getBackground());content.setForeground(owner.getForeground());}
+            reloadContent();
+            content.addHyperlinkListener(event->{if(getContainer() instanceof javax.swing.JEditorPane editor)editor.fireHyperlinkUpdate(event);});
+            if(owner instanceof javax.swing.JComponent component){
+                if(component.getClientProperty(KEY_HANDLER) instanceof java.awt.event.KeyListener listener)content.addKeyListener(listener);
+                if(component.getClientProperty(FOCUS_HANDLER) instanceof Runnable activate){
+                    content.addFocusListener(new java.awt.event.FocusAdapter(){@Override public void focusGained(java.awt.event.FocusEvent event){activate.run();}});
+                    content.addMouseListener(new java.awt.event.MouseAdapter(){@Override public void mousePressed(java.awt.event.MouseEvent event){activate.run();}});
+                }
+            }
+            boolean table=getElement().getAttributes().getAttribute(javax.swing.text.StyleConstants.NameAttribute)==javax.swing.text.html.HTML.Tag.TABLE;
+            content.getAccessibleContext().setAccessibleName(table?"Markdown table":"Markdown code block");
+            scroll=new javax.swing.JScrollPane(content,javax.swing.JScrollPane.VERTICAL_SCROLLBAR_NEVER,javax.swing.JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+            scroll.setBorder(javax.swing.BorderFactory.createEmptyBorder());return scroll;
+        }
+        private void reloadContent(){
+            var kit=(MarkdownPreviewHtmlKit)content.getEditorKit();
             var document=(HTMLDocument)getDocument();
             try{
                 var html=new java.io.StringWriter();new HTMLEditorKit().write(html,document,getStartOffset(),Math.min(document.getLength(),getEndOffset())-getStartOffset());
                 var child=(HTMLDocument)kit.createDefaultDocument();child.setBase(document.getBase());child.getStyleSheet().addStyleSheet(document.getStyleSheet());
                 kit.read(new java.io.StringReader(html.toString()),child,0);child.getStyleSheet().addRule("body{margin:0;padding:0;}");content.setDocument(child);
             }catch(java.io.IOException|javax.swing.text.BadLocationException error){content.setText("Unable to display block: "+error.getMessage());}
-            content.addHyperlinkListener(event->{if(getContainer() instanceof javax.swing.JEditorPane editor)editor.fireHyperlinkUpdate(event);});
-            boolean table=getElement().getAttributes().getAttribute(javax.swing.text.StyleConstants.NameAttribute)==javax.swing.text.html.HTML.Tag.TABLE;
-            content.getAccessibleContext().setAccessibleName(table?"Markdown table":"Markdown code block");
-            scroll=new javax.swing.JScrollPane(content,javax.swing.JScrollPane.VERTICAL_SCROLLBAR_NEVER,javax.swing.JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
-            scroll.setBorder(javax.swing.BorderFactory.createEmptyBorder());return scroll;
         }
+        private boolean refreshQueued;
+        private void refreshContent(){
+            if(refreshQueued)return;refreshQueued=true;
+            javax.swing.SwingUtilities.invokeLater(()->{
+                refreshQueued=false;if(getParent()==null||content==null)return;
+                reloadContent();preferenceChanged(null,true,true);
+            });
+        }
+        @Override public void insertUpdate(javax.swing.event.DocumentEvent event,java.awt.Shape allocation,javax.swing.text.ViewFactory factory){refreshContent();}
+        @Override public void removeUpdate(javax.swing.event.DocumentEvent event,java.awt.Shape allocation,javax.swing.text.ViewFactory factory){refreshContent();}
+        @Override public void changedUpdate(javax.swing.event.DocumentEvent event,java.awt.Shape allocation,javax.swing.text.ViewFactory factory){refreshContent();}
         @Override public float getMinimumSpan(int axis){return axis==X_AXIS?32:getPreferredSpan(axis);}
         @Override public float getPreferredSpan(int axis){
             int width=contentWidth(this);if(axis==X_AXIS)return width;

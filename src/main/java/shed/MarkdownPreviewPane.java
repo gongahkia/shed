@@ -67,6 +67,8 @@ final class MarkdownPreviewPane extends JPanel {
         title = new JLabel("Markdown Preview — " + source.getDisplayName(), SwingConstants.LEADING);
         title.setBorder(BorderFactory.createEmptyBorder(7, 10, 7, 10));
         preview = new JEditorPane();
+        preview.putClientProperty(MarkdownPreviewHtmlKit.FOCUS_HANDLER,focusHandler);
+        preview.putClientProperty(MarkdownPreviewHtmlKit.KEY_HANDLER,editorKeyListener);
         preview.setEditorKit(new MarkdownPreviewHtmlKit());
         preview.setEditable(false);
         preview.addKeyListener(editorKeyListener);

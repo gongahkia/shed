@@ -94,18 +94,29 @@ class MarkdownPreviewLayoutTest {
     @Test void liveSourceEditsRefreshThePreviewAndSettingsRemainExplicit()throws Exception{
         Path path=temporary.resolve("live.md");Files.writeString(path,"# Original\n\n"+"paragraph\n\n".repeat(100));
         var source=new FileBuffer(path.toFile());MarkdownPreviewPane[] preview={null};var opened=new java.util.concurrent.atomic.AtomicInteger();
+        var focused=new java.util.concurrent.atomic.AtomicInteger();var keys=new java.util.concurrent.atomic.AtomicInteger();var link=new java.util.concurrent.atomic.AtomicReference<String>();
         SwingUtilities.invokeAndWait(()->{
             var text=new JTextArea();text.setDocument(source.getDocument());var sourcePane=new EditorPane(text,null,new JScrollPane(text),new SearchManager(text));
-            preview[0]=new MarkdownPreviewPane(source,()->new Font(Font.DIALOG,0,16),()->Color.WHITE,()->Color.BLACK,s->{},()->{},()->false,()->false,sourcePane,new java.awt.event.KeyAdapter(){});
+            preview[0]=new MarkdownPreviewPane(source,()->new Font(Font.DIALOG,0,16),()->Color.WHITE,()->Color.BLACK,link::set,focused::incrementAndGet,()->false,()->false,sourcePane,new java.awt.event.KeyAdapter(){@Override public void keyPressed(java.awt.event.KeyEvent event){keys.incrementAndGet();}});
             preview[0].imageSettings(opened::incrementAndGet);preview[0].setSize(600,740);layout(preview[0]);paint(preview[0]);
-            assertTrue(preview[0].getHtml().contains("Original"));source.setContent("# Updated\n\n3. Continue\n\n"+"paragraph\n\n".repeat(100));
+            assertTrue(preview[0].getHtml().contains("Original"));source.setContent("# Updated\n\n3. Continue\n\n```\n"+java.util.stream.IntStream.range(0,64).mapToObj(i->"row "+i).collect(java.util.stream.Collectors.joining("\n"))+"\n```\n\n| Name | Link |\n|---|---|\n|one|[Go](https://example.com)|\n\n"+"paragraph\n\n".repeat(100));
         });
         try{
             settle();SwingUtilities.invokeAndWait(()->{
                 assertTrue(preview[0].getHtml().contains("Updated"));assertTrue(preview[0].getHtml().contains("start=\"3\""));assertTrue(preview[0].currentForAgent());
+                layout(preview[0]);paint(preview[0]);
+                var code=MarkdownPreviewUiTest.children(preview[0]).stream().filter(JEditorPane.class::isInstance).map(JEditorPane.class::cast).filter(p->"Markdown code block".equals(p.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow();
+                try{assertEquals(64,code.getDocument().getText(0,code.getDocument().getLength()).lines().filter(line->line.startsWith("row ")).count(),"chunked HTML updates must retain every code line");}catch(Exception error){throw new AssertionError(error);}
+                var nested=MarkdownPreviewUiTest.children(preview[0]).stream().filter(JEditorPane.class::isInstance).map(JEditorPane.class::cast).filter(p->"Markdown table".equals(p.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow();
+                for(var listener:nested.getFocusListeners())listener.focusGained(new java.awt.event.FocusEvent(nested,java.awt.event.FocusEvent.FOCUS_GAINED));
+                assertTrue(focused.get()>0);for(var listener:nested.getFocusListeners())listener.focusLost(new java.awt.event.FocusEvent(nested,java.awt.event.FocusEvent.FOCUS_LOST));
+                for(var listener:nested.getKeyListeners())listener.keyPressed(new java.awt.event.KeyEvent(nested,java.awt.event.KeyEvent.KEY_PRESSED,0,0,java.awt.event.KeyEvent.VK_F6,java.awt.event.KeyEvent.CHAR_UNDEFINED));
+                assertEquals(1,keys.get());
+                try{nested.fireHyperlinkUpdate(new javax.swing.event.HyperlinkEvent(nested,javax.swing.event.HyperlinkEvent.EventType.ACTIVATED,new java.net.URI("https://example.com").toURL(),"https://example.com"));}catch(Exception error){throw new AssertionError(error);}
+                assertEquals("https://example.com",link.get());
                 var button=(JButton)MarkdownPreviewUiTest.children(preview[0]).stream().filter(c->"markdown.imageSettings".equals(c.getName())).findFirst().orElseThrow();
                 assertEquals(0,opened.get());button.doClick();assertEquals(1,opened.get());
-                for(Component c:MarkdownPreviewUiTest.children(preview[0]))if(c instanceof JScrollPane scroll&&scroll.getViewport().getView() instanceof JEditorPane){var bar=scroll.getVerticalScrollBar();bar.setValue(bar.getMaximum());assertTrue(bar.getValue()>0);paint(preview[0]);}
+                for(Component c:MarkdownPreviewUiTest.children(preview[0]))if(c instanceof JScrollPane scroll&&c.getParent()==preview[0]&&scroll.getViewport().getView() instanceof JEditorPane){var bar=scroll.getVerticalScrollBar();bar.setValue(bar.getMaximum());assertTrue(bar.getValue()>0);paint(preview[0]);}
             });
         }finally{SwingUtilities.invokeAndWait(()->preview[0].disposePreview());}
     }

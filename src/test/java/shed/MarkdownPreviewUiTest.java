@@ -60,4 +60,19 @@ class MarkdownPreviewUiTest {
             }
         }catch(Exception error){throw new AssertionError(error);}});
     }
+    @Test void alertsHaveAVisibleBoundaryAndListsHaveReadableSpacing()throws Exception{
+        SwingUtilities.invokeAndWait(()->{try{
+            var pane=pane("> [!IMPORTANT]\n> Read this first.\n\n- Item alpha\n- Item beta\n",700,Color.WHITE,Color.BLACK);
+            var label=word(pane,"Important");assertTrue(label.getFont().isBold());
+            boolean border=false;
+            for(View view=label;view!=null;view=view.getParent()){
+                Object width=view.getAttributes()==null?null:view.getAttributes().getAttribute(javax.swing.text.html.CSS.Attribute.BORDER_LEFT_WIDTH);
+                if(width!=null&&width.toString().equals("4px"))border=true;
+            }
+            assertTrue(border,"callouts must retain their visible border in Swing");
+            String text=pane.getDocument().getText(0,pane.getDocument().getLength());
+            var first=pane.modelToView2D(text.indexOf("Item alpha"));var second=pane.modelToView2D(text.indexOf("Item beta"));
+            assertTrue(second.getY()-first.getY()>=pane.getFontMetrics(word(pane,"Item alpha").getFont()).getHeight()+3,"list entries need breathing room");
+        }catch(Exception error){throw new AssertionError(error);}});
+    }
 }

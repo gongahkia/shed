@@ -14,14 +14,16 @@ class MarkdownPreviewAuditTest {
     @Test void captureReadmeAtSuccessiveScrollPositions()throws Exception{
         org.junit.jupiter.api.Assumptions.assumeTrue(Boolean.getBoolean("shed.markdown.audit"));
         Path output=Path.of("target/markdown-preview-audit").toAbsolutePath();Files.createDirectories(output);
-        for(int width:new int[]{560,900}){
+        try(var paths=Files.list(output)){for(Path path:paths.filter(p->p.getFileName().toString().matches("(?:readme-.*\\.png|layout-.*\\.txt)")).toList())Files.delete(path);}
+        for(boolean dark:new boolean[]{false,true})for(int fontSize:new int[]{13,20})for(int width:new int[]{560,900}){
+            String suffix=(dark?"dark-":"")+(fontSize==13?"":"zoom-")+width;
             MarkdownPreviewPane[] pane={null};JScrollPane[] scroll={null};
             var source=new FileBuffer(Path.of("README.md").toFile());
             SwingUtilities.invokeAndWait(()->{
                 SwingTextRendering.install();
                 var area=new JTextArea(source.getContent());
                 var editorPane=new EditorPane(area,null,new JScrollPane(area),new SearchManager(area));
-                pane[0]=new MarkdownPreviewPane(source,()->new Font(Font.DIALOG,Font.PLAIN,13),()->new Color(0xFAFAFC),()->new Color(0x303642),s->{},()->{},()->false,()->false,editorPane,new java.awt.event.KeyAdapter(){});
+                pane[0]=new MarkdownPreviewPane(source,()->new Font(Font.DIALOG,Font.PLAIN,fontSize),()->new Color(dark?0x20242B:0xFAFAFC),()->new Color(dark?0xEEEEEE:0x303642),s->{},()->{},()->false,()->false,editorPane,new java.awt.event.KeyAdapter(){});
                 pane[0].setSize(width,740);layout(pane[0]);layout(pane[0]);
                 scroll[0]=(JScrollPane)java.util.Arrays.stream(pane[0].getComponents()).filter(JScrollPane.class::isInstance).findFirst().orElseThrow();
             });
@@ -37,10 +39,10 @@ class MarkdownPreviewAuditTest {
                         for(int y=0,index=0;;y=Math.min(max,y+600),index++){
                             bar.setValue(y);layout(pane[0]);var image=new BufferedImage(width,740,BufferedImage.TYPE_INT_RGB);var graphics=image.createGraphics();
                             try{pane[0].paint(graphics);}finally{graphics.dispose();}
-                            ImageIO.write(image,"png",output.resolve("readme-"+width+"-"+index+".png").toFile());
+                            ImageIO.write(image,"png",output.resolve("readme-"+suffix+"-"+index+".png").toFile());
                             if(y==max)break;
                         }
-                        Files.writeString(output.resolve("layout-"+width+".txt"),"viewport="+scroll[0].getViewport().getExtentSize()+"\nview="+scroll[0].getViewport().getViewSize()+"\nverticalRange="+max+"\nremoteImages=false\n");
+                        Files.writeString(output.resolve("layout-"+suffix+".txt"),"viewport="+scroll[0].getViewport().getExtentSize()+"\nview="+scroll[0].getViewport().getViewSize()+"\nverticalRange="+max+"\nremoteImages=false\n");
                     }catch(Exception error){throw new AssertionError(error);}
                 });
             }finally{SwingUtilities.invokeAndWait(()->pane[0].disposePreview());}

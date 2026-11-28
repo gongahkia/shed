@@ -59,7 +59,8 @@ class MarkdownPreviewLayoutTest {
             }catch(Exception e){throw new AssertionError(e);}});
             settle();
             SwingUtilities.invokeAndWait(()->{
-                for(int width:new int[]{360,560,900}){
+                for(int size:new int[]{13,20,26})for(int width:new int[]{360,560,900}){
+                    try{((JEditorPane)outer[0].getViewport().getView()).setDocument(html(MarkdownPreviewRenderer.render(markdown,"test",new Font(Font.DIALOG,0,size),Color.WHITE,Color.BLACK,assets,null)).getDocument());}catch(Exception e){throw new AssertionError(e);}
                     outer[0].setSize(width,740);layout(outer[0]);paint(outer[0]);layout(outer[0]);paint(outer[0]);
                     var bar=outer[0].getHorizontalScrollBar();assertTrue(bar.getMaximum()-bar.getVisibleAmount()<=1,"page overflow at "+width+": "+(bar.getMaximum()-bar.getVisibleAmount()));
                     var nested=MarkdownPreviewUiTest.children(outer[0]).stream().filter(JScrollPane.class::isInstance).map(JScrollPane.class::cast).toList();

@@ -67,7 +67,7 @@ final class MarkdownPreviewRenderer {
         Color safeBackground = background == null ? Color.WHITE : background;
         Color safeForeground = foreground == null ? Color.BLACK : foreground;
         String prepared = prepare(markdown == null ? "" : markdown, assets, safeForeground);
-        String body = restrictImageSources(RAW_HTML_POLICY.sanitize(videoFallbacks(HTML.render(PARSER.parse(prepared)))), sourceFile, assets);
+        String body = restrictImageSources(sanitizeBody(HTML.render(PARSER.parse(prepared))), sourceFile, assets);
         return page(body, safeTitle, safeFont, safeBackground, safeForeground, 22);
     }
 
@@ -75,7 +75,7 @@ final class MarkdownPreviewRenderer {
     static String renderBasic(String markdown, String title, Font font, Color background, Color foreground, File sourceFile) {
         Font safeFont = font == null ? new Font(Font.DIALOG, Font.PLAIN, 13) : font;
         Color bg = background == null ? Color.WHITE : background, fg = foreground == null ? Color.BLACK : foreground;
-        String body = restrictImageSources(RAW_HTML_POLICY.sanitize(videoFallbacks(HTML.render(PARSER.parse(normalize(markdown == null ? "" : markdown))))), sourceFile, null);
+        String body = restrictImageSources(sanitizeBody(HTML.render(PARSER.parse(normalize(markdown == null ? "" : markdown)))), sourceFile, null);
         return page(body, title == null ? "Markdown Preview" : title, safeFont, bg, fg, 12);
     }
 
@@ -105,8 +105,15 @@ final class MarkdownPreviewRenderer {
             .append("table{border-collapse:collapse;margin:10px 0;}th,td{border:1px solid "+border+";padding:6px 8px;}th{background:"+code+";}")
             .append("hr{border-top:1px solid "+border+";}img{max-width:100%;}")
             .append(".markdown-alert{padding:10px;border-left:4px solid "+(dark?"#79bcff":"#1957a6")+";background:"+code+";}")
+            .append(".markdown-alert-title{font-weight:bold;margin-top:0;}")
             .append(".blocked-image{font-style:italic;}.task-list-item{list-style-type:none;}");
         return "<!doctype html><html><head><meta charset=\"utf-8\"><title>"+escapeHtml(title)+"</title><style>"+style+"</style></head><body>"+body+"</body></html>";
+    }
+
+    private static String sanitizeBody(String rendered) {
+        // Swing's CSS matching treats a multi-class value as one name; retain the shared alert class
+        return RAW_HTML_POLICY.sanitize(videoFallbacks(rendered))
+            .replaceAll("class=\"markdown-alert(?:\\s+markdown-alert-[a-z]+)?\"", "class=\"markdown-alert\"");
     }
 
     private static String prepare(String markdown, MarkdownPreviewAssets assets, Color foreground) {

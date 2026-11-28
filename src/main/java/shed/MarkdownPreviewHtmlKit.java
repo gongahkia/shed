@@ -89,6 +89,17 @@ final class MarkdownPreviewHtmlKit extends HTMLEditorKit {
             return content.getPreferredSize().height+(preferred.width>width?scroll.getHorizontalScrollBar().getPreferredSize().height:0)+4;
         }
         @Override public float getMaximumSpan(int axis){return axis==X_AXIS?Integer.MAX_VALUE:getPreferredSpan(axis);}
+        @Override public void paint(java.awt.Graphics graphics,java.awt.Shape allocation){
+            super.paint(graphics,allocation);
+            if(scroll!=null&&getContainer()!=null&&!getContainer().isShowing()){
+                // ComponentView's AWT wrapper cannot paint children without a display peer
+                layout(scroll);var bounds=allocation.getBounds();var local=graphics.create(bounds.x,bounds.y,bounds.width,bounds.height);
+                try{scroll.paint(local);}finally{local.dispose();}
+            }
+        }
+        private static void layout(java.awt.Container container){
+            container.doLayout();for(var child:container.getComponents())if(child instanceof java.awt.Container nested)layout(nested);
+        }
     }
 
     @Override public Document createDefaultDocument() {

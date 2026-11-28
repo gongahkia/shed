@@ -31,6 +31,14 @@ class MarkdownPreviewLayoutTest {
     Path image(int width,int height)throws Exception{
         Path path=temporary.resolve("image-"+width+".png");var image=new BufferedImage(width,height,BufferedImage.TYPE_INT_RGB);var g=image.createGraphics();g.setColor(new Color(0x3388bb));g.fillRect(0,0,width,height);g.dispose();ImageIO.write(image,"png",path.toFile());return path;
     }
+    @Test void codeBlockTextActuallyPaintsWithoutANativePeer()throws Exception{
+        SwingUtilities.invokeAndWait(()->{try{
+            var pane=html(MarkdownPreviewRenderer.renderBasic("```\nVISIBLE CODE\n```","test",new Font(Font.DIALOG,0,18),Color.WHITE,new Color(0xdd2244),null));pane.setSize(600,250);
+            var image=new BufferedImage(600,250,BufferedImage.TYPE_INT_RGB);var g=image.createGraphics();try{pane.paint(g);}finally{g.dispose();}
+            int ink=0;for(int y=0;y<250;y++)for(int x=0;x<600;x++){var c=new Color(image.getRGB(x,y));if(c.getRed()>100&&c.getGreen()<100&&c.getBlue()<150)ink++;}
+            assertTrue(ink>20,"code text must be present in an actual rendered preview, not only its document model");
+        }catch(Exception e){throw new AssertionError(e);}});
+    }
     @Test void imagesResizeWithTheViewportAndKeepTheirAspectRatio()throws Exception{
         Path image=image(600,300);JEditorPane[] pane={null};
         SwingUtilities.invokeAndWait(()->{try{pane[0]=html(MarkdownPreviewRenderer.renderBasic("<img src=\""+image.toUri()+"\" width=\"20%\">","test",null,null,null,null));pane[0].setSize(800,800);paint(pane[0]);}catch(Exception e){throw new AssertionError(e);}});

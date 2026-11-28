@@ -46,7 +46,7 @@ public class MarkdownPreviewRendererTest {
         assertTrue(html.contains("checked=\"\""));
         assertTrue(html.contains("<table>"));
         assertTrue(html.contains("href=\"https://example.com\">safe</a>"));
-        assertTrue(html.contains("[image unavailable: diagram]"));
+        assertTrue(html.contains("[remote images disabled: diagram]"));
         assertTrue(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
         assertFalse(html.contains("href=\"javascript:"));
         assertFalse(html.contains("<script>alert(1)</script>"));
@@ -91,7 +91,7 @@ public class MarkdownPreviewRendererTest {
         assertTrue(html.contains("src=\"" + image.toUri().toASCIIString() + "\" alt=\"logo\" width=\"20%\""));
         assertTrue(html.contains("<ul><li>one</li><li>two</li></ul>"));
         assertTrue(html.contains("<table>"));
-        assertTrue(html.contains("[image unavailable: remote]"));
+        assertTrue(html.contains("[remote images disabled: remote]"));
         assertFalse(html.contains("onclick="));
         assertFalse(html.contains("href=\"javascript:"));
         assertFalse(html.contains("<script"));

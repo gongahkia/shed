@@ -1,0 +1,42 @@
+package shed;
+
+import static org.junit.jupiter.api.Assertions.*;
+import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.io.StringReader;
+import javax.swing.*;
+import javax.swing.text.*;
+import org.junit.jupiter.api.Test;
+
+class MarkdownPreviewUiTest {
+    static JEditorPane pane(String markdown,int width,Color bg,Color fg)throws Exception{
+        var kit=new MarkdownPreviewHtmlKit();var document=kit.createDefaultDocument();
+        kit.read(new StringReader(MarkdownPreviewRenderer.renderBasic(markdown,"test",new Font(Font.DIALOG,0,16),bg,fg,null)),document,0);
+        var pane=new JEditorPane();pane.setEditorKit(kit);pane.setDocument(document);pane.setSize(width,2000);
+        var image=new BufferedImage(width,2000,BufferedImage.TYPE_INT_RGB);var g=image.createGraphics();try{pane.paint(g);}finally{g.dispose();}return pane;
+    }
+    static GlyphView glyph(View view,int offset){
+        if(view instanceof GlyphView glyph&&view.getStartOffset()<=offset&&view.getEndOffset()>offset)return glyph;
+        for(int i=0;i<view.getViewCount();i++){var found=glyph(view.getView(i),offset);if(found!=null)return found;}return null;
+    }
+    static GlyphView word(JEditorPane pane,String word)throws Exception{
+        int offset=pane.getDocument().getText(0,pane.getDocument().getLength()).indexOf(word);
+        assertTrue(offset>=0,word);var result=glyph(pane.getUI().getRootView(pane),offset);assertNotNull(result,word);return result;
+    }
+    static double luminance(Color c){double value=0;double[] weights={.2126,.7152,.0722};int[] channels={c.getRed(),c.getGreen(),c.getBlue()};for(int i=0;i<3;i++){double v=channels[i]/255.;value+=weights[i]*(v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4));}return value;}
+    @Test void codeIsReadableAndHeadingCodeRetainsHeadingSizeInBothThemes()throws Exception{
+        SwingUtilities.invokeAndWait(()->{try{
+            for(boolean dark:new boolean[]{false,true}){
+                Color bg=dark?new Color(0x20242b):Color.WHITE,fg=dark?new Color(0xeeeeee):new Color(0x303642);
+                var pane=pane("# Heading `symbol`\n\nBody `inline`\n\n```\nblock\n```\n",800,bg,fg);
+                GlyphView heading=word(pane,"Heading"),symbol=word(pane,"symbol"),inline=word(pane,"inline"),block=word(pane,"block");
+                assertEquals(heading.getFont().getSize(),symbol.getFont().getSize());
+                assertEquals(inline.getBackground(),block.getBackground(),"nested code must not paint a second background");
+                for(var glyph:new GlyphView[]{inline,block}){
+                    assertNotNull(glyph.getBackground());double a=luminance(glyph.getForeground()),b=luminance(glyph.getBackground());
+                    assertTrue((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,"code contrast");
+                }
+            }
+        }catch(Exception error){throw new AssertionError(error);}});
+    }
+}

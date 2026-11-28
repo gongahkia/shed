@@ -67,37 +67,45 @@ final class MarkdownPreviewRenderer {
         Color safeForeground = foreground == null ? Color.BLACK : foreground;
         String prepared = prepare(markdown == null ? "" : markdown, assets, safeForeground);
         String body = restrictImageSources(RAW_HTML_POLICY.sanitize(HTML.render(PARSER.parse(prepared))), sourceFile, assets);
-        return "<!doctype html><html><head><meta charset=\"utf-8\"><title>" + escapeHtml(safeTitle) + "</title><style>"
-            + "body{margin:0;padding:22px 26px;font-family:'" + escapeCss(safeFont.getFamily()) + "';font-size:"
-            + Math.max(8, safeFont.getSize()) + "pt;line-height:1.5;background:" + colorHex(safeBackground) + ";color:"
-            + colorHex(safeForeground) + ";}h1,h2,h3,h4,h5,h6{line-height:1.2;margin:1.15em 0 .45em;}"
-            + "h1{font-size:1.9em;border-bottom:1px solid #888;padding-bottom:.25em;}p{margin:.55em 0;}a{color:#2780e3;}"
-            + "pre{padding:12px;overflow:auto;background:#20242b;color:#f4f4f4;border-radius:4px;}pre code{background:transparent;padding:0;}"
-            + "code{font-family:monospace;background:#00000018;padding:1px 3px;border-radius:3px;}blockquote{margin:.7em 0;padding:.1em .9em;border-left:4px solid #8b949e;color:#6e7681;}"
-            + "table{border-collapse:collapse;margin:.8em 0;}th,td{border:1px solid #8b949e;padding:5px 8px;}th{background:#00000014;}"
-            + "hr{border:0;border-top:1px solid #8b949e;margin:1.2em 0;}img{max-width:100%;height:auto;}"
-            + ".task-list-item{list-style-type:none;}.task-list-item input{margin-right:.45em;}.markdown-alert{padding:.5em .8em;border-left:4px solid #2780e3;background:#0000000d;}"
-            + ".blocked-image{font-style:italic;color:#6e7681;}</style></head><body>" + body + "</body></html>";
+        return page(body, safeTitle, safeFont, safeBackground, safeForeground, 22);
     }
 
     /** Renders safe Markdown without creating preview assets for math or Mermaid. */
     static String renderBasic(String markdown, String title, Font font, Color background, Color foreground, File sourceFile) {
-        String safeTitle = title == null || title.isBlank() ? "Markdown Preview" : title;
         Font safeFont = font == null ? new Font(Font.DIALOG, Font.PLAIN, 13) : font;
-        Color safeBackground = background == null ? Color.WHITE : background;
-        Color safeForeground = foreground == null ? Color.BLACK : foreground;
+        Color bg = background == null ? Color.WHITE : background, fg = foreground == null ? Color.BLACK : foreground;
         String body = restrictImageSources(RAW_HTML_POLICY.sanitize(HTML.render(PARSER.parse(normalize(markdown == null ? "" : markdown)))), sourceFile, null);
-        return "<!doctype html><html><head><meta charset=\"utf-8\"><title>" + escapeHtml(safeTitle) + "</title><style>"
-            + "body{margin:0;padding:12px;font-family:'" + escapeCss(safeFont.getFamily()) + "';font-size:"
-            + Math.max(8, safeFont.getSize()) + "pt;line-height:1.45;background:" + colorHex(safeBackground) + ";color:"
-            + colorHex(safeForeground) + ";}h1,h2,h3,h4,h5,h6{line-height:1.2;margin:1.1em 0 .4em;}"
-            + "h1{font-size:1.8em;border-bottom:1px solid #888;padding-bottom:.25em;}p{margin:.5em 0;}a{color:#2780e3;}"
-            + "pre{padding:10px;overflow:auto;background:#20242b;color:#f4f4f4;border-radius:4px;}pre code{background:transparent;padding:0;}"
-            + "code{font-family:monospace;background:#00000018;padding:1px 3px;border-radius:3px;}blockquote{margin:.7em 0;padding:.1em .8em;border-left:4px solid #8b949e;color:#6e7681;}"
-            + "table{border-collapse:collapse;margin:.8em 0;}th,td{border:1px solid #8b949e;padding:5px 8px;}th{background:#00000014;}"
-            + "hr{border:0;border-top:1px solid #8b949e;margin:1.2em 0;}img{max-width:100%;height:auto;}"
-            + ".task-list-item{list-style-type:none;}.task-list-item input{margin-right:.45em;}.markdown-alert{padding:.5em .8em;border-left:4px solid #2780e3;background:#0000000d;}"
-            + ".blocked-image{font-style:italic;color:#6e7681;}</style></head><body>" + body + "</body></html>";
+        return page(body, title == null ? "Markdown Preview" : title, safeFont, bg, fg, 12);
+    }
+
+    private static Color blend(Color background, Color foreground, double amount) {
+        return new Color((int)(background.getRed()*(1-amount)+foreground.getRed()*amount),
+            (int)(background.getGreen()*(1-amount)+foreground.getGreen()*amount),
+            (int)(background.getBlue()*(1-amount)+foreground.getBlue()*amount));
+    }
+
+    private static String page(String body, String title, Font font, Color bg, Color fg, int padding) {
+        int size = Math.max(8,font.getSize());
+        boolean dark = bg.getRed()+bg.getGreen()+bg.getBlue()<384;
+        String background = colorHex(bg), foreground = colorHex(fg);
+        String code = colorHex(blend(bg,fg,.09)), border = colorHex(blend(bg,fg,.30));
+        StringBuilder style = new StringBuilder("body{margin:0;padding:"+padding+"px 24px;font-family:'"+escapeCss(font.getFamily())
+            +"';font-size:"+size+"pt;line-height:140%;background:"+background+";color:"+foreground+";}");
+        for(int level=1;level<=6;level++) {
+            int heading = Math.round(size * new float[]{1.9f,1.5f,1.25f,1.12f,1,1}[level-1]);
+            style.append("h"+level+"{font-size:"+heading+"pt;margin-top:18px;margin-bottom:9px;}")
+                .append("h"+level+" code{font-size:"+heading+"pt;font-weight:bold;background:"+background+";color:"+foreground+";padding:0;}");
+        }
+        style.append("p{margin-top:8px;margin-bottom:8px;}li{margin-top:4px;margin-bottom:4px;}a{color:"+(dark?"#79bcff":"#1957a6")+";}")
+            .append("code{font-family:monospace;font-size:"+size+"pt;background:"+code+";color:"+foreground+";padding:1px 3px;}")
+            .append("pre{padding:12px;margin-top:10px;margin-bottom:10px;background:"+code+";color:"+foreground+";}")
+            .append("pre code{font-size:"+size+"pt;background:"+code+";color:"+foreground+";padding:0;}")
+            .append("blockquote{margin:10px 0;padding:4px 12px;border-left:4px solid "+border+";}")
+            .append("table{border-collapse:collapse;margin:10px 0;}th,td{border:1px solid "+border+";padding:6px 8px;}th{background:"+code+";}")
+            .append("hr{border-top:1px solid "+border+";}img{max-width:100%;}")
+            .append(".markdown-alert{padding:10px;border-left:4px solid "+(dark?"#79bcff":"#1957a6")+";background:"+code+";}")
+            .append(".blocked-image{font-style:italic;}.task-list-item{list-style-type:none;}");
+        return "<!doctype html><html><head><meta charset=\"utf-8\"><title>"+escapeHtml(title)+"</title><style>"+style+"</style></head><body>"+body+"</body></html>";
     }
 
     private static String prepare(String markdown, MarkdownPreviewAssets assets, Color foreground) {

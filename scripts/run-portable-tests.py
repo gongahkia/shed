@@ -53,6 +53,7 @@ def main():
     parser.add_argument('--maven', required=True, type=Path, help='Existing Maven installation, not shell launcher')
     parser.add_argument('--repository', required=True, type=Path, help='Existing offline dependency cache copied into fixture (128 MiB / 6000 entries maximum)')
     parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--audit-markdown', action='store_true', help='Capture the real Swing Markdown preview offscreen; no native window or remote images')
     parser.add_argument('--tests', help='Comma-separated reviewed test classes; default all reviewed classes')
     parser.add_argument('--compile-only', action='store_true')
     parser.add_argument('--package-only', action='store_true', help='Build the existing JAR with tests skipped; does not admit native fixtures')
@@ -77,7 +78,7 @@ def main():
             parser.error('Reviewed fixture helper changed: ' + name)
     if bool(args.gutter_baseline) != args.measure_gutter:
         parser.error('--measure-gutter and --gutter-baseline must be supplied together')
-    if args.package_only and (args.compile_only or args.verify_gate or args.tests or args.measure_lsp or args.measure_glyph or args.measure_gutter or args.measure_status):
+    if args.package_only and (args.compile_only or args.verify_gate or args.tests or args.audit_markdown or args.measure_lsp or args.measure_glyph or args.measure_gutter or args.measure_status):
         parser.error('--package-only cannot be combined with test execution modes')
     if args.verify_gate:
         if args.tests or args.compile_only:
@@ -107,6 +108,8 @@ def main():
                  f'-Djava.util.prefs.userRoot={f.run_root / "config"}', '-Djava.awt.headless=true']
         if args.measure_lsp:
             props.append('-Dshed.test.lsp.measure=true')
+        if args.audit_markdown:
+            props.append('-Dshed.markdown.audit=true')
         if args.measure_glyph:
             props.append('-Dshed.test.glyph.measure=true')
         if args.measure_status:

@@ -23,6 +23,11 @@ class MarkdownPreviewLayoutTest {
     static void settle()throws Exception{
         var ready=new CompletableFuture<Void>();SwingUtilities.invokeAndWait(()->{var timer=new Timer(400,e->ready.complete(null));timer.setRepeats(false);timer.start();});ready.get(4,TimeUnit.SECONDS);
     }
+    static String trace(View view,java.awt.Shape allocation){
+        String result="";
+        if(view.getClass().getName().contains("BlockContent")||view.getClass().getName().contains("ScrollBlock"))result=" "+view.getClass().getSimpleName()+" pref="+view.getPreferredSpan(View.Y_AXIS)+" min="+view.getMinimumSpan(View.Y_AXIS)+" max="+view.getMaximumSpan(View.Y_AXIS)+" allocation="+(allocation==null?null:allocation.getBounds());
+        for(int i=0;i<view.getViewCount();i++)result+=trace(view.getView(i),allocation==null?null:view.getChildAllocation(i,allocation));return result;
+    }
     static List<ImageView> images(View root){var found=new ArrayList<ImageView>();if(root instanceof ImageView image)found.add(image);for(int i=0;i<root.getViewCount();i++)found.addAll(images(root.getView(i)));return found;}
     static JEditorPane html(String html)throws Exception{
         var kit=new MarkdownPreviewHtmlKit();var doc=kit.createDefaultDocument();kit.read(new StringReader(html),doc,0);
@@ -32,12 +37,21 @@ class MarkdownPreviewLayoutTest {
         Path path=temporary.resolve("image-"+width+".png");var image=new BufferedImage(width,height,BufferedImage.TYPE_INT_RGB);var g=image.createGraphics();g.setColor(new Color(0x3388bb));g.fillRect(0,0,width,height);g.dispose();ImageIO.write(image,"png",path.toFile());return path;
     }
     @Test void codeBlockTextActuallyPaintsWithoutANativePeer()throws Exception{
-        SwingUtilities.invokeAndWait(()->{try{
-            var pane=html(MarkdownPreviewRenderer.renderBasic("```\nVISIBLE CODE\n```","test",new Font(Font.DIALOG,0,18),Color.WHITE,new Color(0xdd2244),null));pane.setSize(600,250);
-            var image=new BufferedImage(600,250,BufferedImage.TYPE_INT_RGB);var g=image.createGraphics();try{pane.paint(g);}finally{g.dispose();}
-            int ink=0;for(int y=0;y<250;y++)for(int x=0;x<600;x++){var c=new Color(image.getRGB(x,y));if(c.getRed()>100&&c.getGreen()<100&&c.getBlue()<150)ink++;}
-            assertTrue(ink>20,"code text must be present in an actual rendered preview, not only its document model");
-        }catch(Exception e){throw new AssertionError(e);}});
+        for(int leading:new int[]{0,100}){
+            JScrollPane[] root={null};
+            SwingUtilities.invokeAndWait(()->{try{
+                var pane=html(MarkdownPreviewRenderer.renderBasic("<br>\n".repeat(leading)+"\n\n```\nVISIBLE CODE\n```","test",new Font(Font.DIALOG,0,18),Color.WHITE,new Color(0xdd2244),null));
+                root[0]=new JScrollPane(pane);root[0].setSize(600,250);layout(root[0]);paint(root[0]);layout(root[0]);
+            }catch(Exception e){throw new AssertionError(e);}});
+            settle();
+            SwingUtilities.invokeAndWait(()->{root[0].getVerticalScrollBar().setValue(root[0].getVerticalScrollBar().getMaximum());layout(root[0]);paint(root[0]);});
+            settle();
+            SwingUtilities.invokeAndWait(()->{
+                layout(root[0]);var image=new BufferedImage(600,250,BufferedImage.TYPE_INT_RGB);var g=image.createGraphics();try{root[0].paint(g);}finally{g.dispose();}
+                int ink=0;for(int y=0;y<250;y++)for(int x=0;x<600;x++){var c=new Color(image.getRGB(x,y));if(c.getRed()>100&&c.getGreen()<100&&c.getBlue()<150)ink++;}
+                assertTrue(ink>20,"code text must paint after scrolling; leading="+leading+trace(((JEditorPane)root[0].getViewport().getView()).getUI().getRootView((JEditorPane)root[0].getViewport().getView()),new Rectangle(0,0,root[0].getViewport().getView().getWidth(),root[0].getViewport().getView().getHeight())));
+            });
+        }
     }
     @Test void imagesResizeWithTheViewportAndKeepTheirAspectRatio()throws Exception{
         Path image=image(600,300);JEditorPane[] pane={null};

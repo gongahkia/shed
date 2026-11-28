@@ -61,10 +61,21 @@ final class MarkdownPreviewHtmlKit extends HTMLEditorKit {
     }
 
     /** Wide blocks own their horizontal scroll; the document keeps the viewport's width. */
-    private static final class ScrollBlock extends javax.swing.text.ComponentView {
+    private static final class ScrollBlock extends javax.swing.text.html.BlockView {
+        ScrollBlock(javax.swing.text.Element element){super(element,Y_AXIS);}
+        @Override protected void loadChildren(javax.swing.text.ViewFactory factory){
+            replace(0,getViewCount(),new javax.swing.text.View[]{new BlockContent(getElement())});
+        }
+        @Override protected void setPropertiesFromAttributes(){
+            super.setPropertiesFromAttributes();setInsets((short)0,(short)0,(short)0,(short)0);
+        }
+    }
+
+    private static final class BlockContent extends javax.swing.text.ComponentView {
         private javax.swing.JEditorPane content;
         private javax.swing.JScrollPane scroll;
-        ScrollBlock(javax.swing.text.Element element){super(element);}
+        private int reportedHeight=-1;
+        BlockContent(javax.swing.text.Element element){super(element);}
         @Override protected java.awt.Component createComponent(){
             content=new javax.swing.JEditorPane();var kit=new MarkdownPreviewHtmlKit(true);content.setEditorKit(kit);content.setEditable(false);
             content.putClientProperty(javax.swing.JEditorPane.HONOR_DISPLAY_PROPERTIES,Boolean.TRUE);
@@ -81,12 +92,18 @@ final class MarkdownPreviewHtmlKit extends HTMLEditorKit {
             scroll=new javax.swing.JScrollPane(content,javax.swing.JScrollPane.VERTICAL_SCROLLBAR_NEVER,javax.swing.JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
             scroll.setBorder(javax.swing.BorderFactory.createEmptyBorder());return scroll;
         }
-        @Override public float getMinimumSpan(int axis){return axis==X_AXIS?32:super.getMinimumSpan(axis);}
+        @Override public float getMinimumSpan(int axis){return axis==X_AXIS?32:getPreferredSpan(axis);}
         @Override public float getPreferredSpan(int axis){
             int width=contentWidth(this);if(axis==X_AXIS)return width;
             if(content==null)return 32;
             var preferred=content.getPreferredSize();content.setSize(Math.max(width,preferred.width),100000);
-            return content.getPreferredSize().height+(preferred.width>width?scroll.getHorizontalScrollBar().getPreferredSize().height:0)+4;
+            int height=content.getPreferredSize().height+(preferred.width>width?scroll.getHorizontalScrollBar().getPreferredSize().height:0)+4;
+            if(height!=reportedHeight){
+                reportedHeight=height;
+                // the embedded HTML view may acquire its real height after the outer flow cached it
+                javax.swing.SwingUtilities.invokeLater(()->{if(getParent()!=null)preferenceChanged(null,false,true);});
+            }
+            return height;
         }
         @Override public float getMaximumSpan(int axis){return axis==X_AXIS?Integer.MAX_VALUE:getPreferredSpan(axis);}
         @Override public void paint(java.awt.Graphics graphics,java.awt.Shape allocation){

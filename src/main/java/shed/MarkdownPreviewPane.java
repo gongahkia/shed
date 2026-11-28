@@ -128,6 +128,13 @@ final class MarkdownPreviewPane extends JPanel {
         return html;
     }
 
+    void imageSettings(Runnable openSettings) {
+        var header=new JPanel(new BorderLayout());header.add(title,BorderLayout.CENTER);
+        var button=new javax.swing.JButton("Image settings");button.setName("markdown.imageSettings");
+        button.setToolTipText("Configure Markdown preview remote images; opening settings does not enable requests.");
+        button.addActionListener(event->openSettings.run());header.add(button,BorderLayout.EAST);add(header,BorderLayout.NORTH);
+    }
+
     void requestPreviewFocus() {
         preview.requestFocusInWindow();
     }

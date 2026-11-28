@@ -39,4 +39,22 @@ class MarkdownPreviewUiTest {
             }
         }catch(Exception error){throw new AssertionError(error);}});
     }
+    @Test void numberedListsAndSafeVideoLinksSurviveTheCompleteHtmlPipeline()throws Exception{
+        SwingUtilities.invokeAndWait(()->{try{
+            var pane=pane("3. Third step\n\n<video src=\"https://example.com/movie.mp4\" controls></video>\n\n<video src=\"javascript:alert(1)\"></video>\n\n`<video src=\"example.mp4\"></video>`",600,Color.WHITE,Color.BLACK);
+            var document=(javax.swing.text.html.HTMLDocument)pane.getDocument();
+            boolean start=false;var elements=new ElementIterator(document);
+            for(Element e=elements.first();e!=null;e=elements.next())if("3".equals(String.valueOf(e.getAttributes().getAttribute(javax.swing.text.html.HTML.Attribute.START))))start=true;
+            assertTrue(start,"ordered list start must reach Swing");
+            var links=document.getIterator(javax.swing.text.html.HTML.Tag.A);assertTrue(links.isValid());
+            assertEquals("https://example.com/movie.mp4",links.getAttributes().getAttribute(javax.swing.text.html.HTML.Attribute.HREF));
+            links.next();assertFalse(links.isValid(),"unsafe video URL must not become a link");
+            String text=document.getText(0,document.getLength());assertTrue(text.contains("Video unavailable"));assertTrue(text.contains("<video src=\"example.mp4\"></video>"),"code samples remain literal");
+            try(var assets=new MarkdownPreviewAssets(()->false,()->{})){
+                String html=MarkdownPreviewRenderer.render("![](https://example.com/badge.png)","test",null,null,null,assets,null);
+                assertTrue(html.contains("remote images disabled: example.com"));
+                assertFalse(assets.resolveRemoteImage("https://example.com/badge.png").isPending());
+            }
+        }catch(Exception error){throw new AssertionError(error);}});
+    }
 }

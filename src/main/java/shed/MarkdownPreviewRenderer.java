@@ -51,6 +51,7 @@ final class MarkdownPreviewRenderer {
         .allowAttributes("class", "id").globally()
         .allowAttributes("align").onElements("div", "p", "img", "table", "td", "th")
         .allowAttributes("colspan", "rowspan").onElements("td", "th")
+        .allowAttributes("start").matching(Pattern.compile("[0-9]{1,9}")).onElements("ol")
         .allowAttributes("href", "rel", "title").onElements("a")
         .allowAttributes("src", "alt", "width", "height", "title").onElements("img")
         .allowAttributes("type", "checked", "disabled").onElements("input")
@@ -66,7 +67,7 @@ final class MarkdownPreviewRenderer {
         Color safeBackground = background == null ? Color.WHITE : background;
         Color safeForeground = foreground == null ? Color.BLACK : foreground;
         String prepared = prepare(markdown == null ? "" : markdown, assets, safeForeground);
-        String body = restrictImageSources(RAW_HTML_POLICY.sanitize(HTML.render(PARSER.parse(prepared))), sourceFile, assets);
+        String body = restrictImageSources(RAW_HTML_POLICY.sanitize(videoFallbacks(HTML.render(PARSER.parse(prepared)))), sourceFile, assets);
         return page(body, safeTitle, safeFont, safeBackground, safeForeground, 22);
     }
 
@@ -74,7 +75,7 @@ final class MarkdownPreviewRenderer {
     static String renderBasic(String markdown, String title, Font font, Color background, Color foreground, File sourceFile) {
         Font safeFont = font == null ? new Font(Font.DIALOG, Font.PLAIN, 13) : font;
         Color bg = background == null ? Color.WHITE : background, fg = foreground == null ? Color.BLACK : foreground;
-        String body = restrictImageSources(RAW_HTML_POLICY.sanitize(HTML.render(PARSER.parse(normalize(markdown == null ? "" : markdown)))), sourceFile, null);
+        String body = restrictImageSources(RAW_HTML_POLICY.sanitize(videoFallbacks(HTML.render(PARSER.parse(normalize(markdown == null ? "" : markdown))))), sourceFile, null);
         return page(body, title == null ? "Markdown Preview" : title, safeFont, bg, fg, 12);
     }
 
@@ -110,6 +111,23 @@ final class MarkdownPreviewRenderer {
 
     private static String prepare(String markdown, MarkdownPreviewAssets assets, Color foreground) {
         return replaceMath(replaceMermaid(normalize(markdown), assets), assets, foreground);
+    }
+
+    private static String videoFallbacks(String source) {
+        Matcher videos=Pattern.compile("(?is)<video\\b([^>]*?)(?:/\\s*>|>(.*?)</video\\s*>)").matcher(source);
+        StringBuffer output=new StringBuffer();
+        while(videos.find()){
+            String target=attribute(videos.group(1),"src");
+            if(target==null&&videos.group(2)!=null){
+                Matcher nested=Pattern.compile("(?is)<source\\b([^>]*)>").matcher(videos.group(2));
+                if(nested.find())target=attribute(nested.group(1),"src");
+            }
+            String safe=safeUrl(target);
+            String replacement=safe.isBlank()?"<p>Video unavailable: no supported source.</p>"
+                :"<p><a href=\""+escapeAttribute(safe)+"\">Open video</a> (opens outside the preview)</p>";
+            videos.appendReplacement(output,Matcher.quoteReplacement(replacement));
+        }
+        videos.appendTail(output);return output.toString();
     }
 
     private static String replaceMermaid(String markdown, MarkdownPreviewAssets assets) {
@@ -277,9 +295,16 @@ final class MarkdownPreviewRenderer {
             String local = resolveLocalImage(source, sourceFile);
             MarkdownPreviewAssets.RemoteImageResolution remote = local != null || assets == null ? null : assets.resolveRemoteImage(source);
             if (local == null && remote != null && remote.isAvailable()) local = remote.uri();
-            String label = alt == null ? "image" : alt;
+            String label = alt == null || alt.isBlank() ? imageLabel(source) : alt;
+            String reason = remote == null ? "image unavailable: " : switch(remote.state()) {
+                case PENDING -> "loading image: ";
+                case DISABLED -> "remote images disabled: ";
+                case FAILED -> "image failed to load: ";
+                case LIMIT -> "image request limit reached: ";
+                default -> "image unavailable: ";
+            };
             String replacement = local == null
-                ? "<span class=\"blocked-image\">[" + (remote != null && remote.isPending() ? "loading image: " : "image unavailable: ")
+                ? "<span class=\"blocked-image\">[" + reason
                     + escapeHtml(label) + "]</span>"
                 : "<img src=\"" + escapeAttribute(local) + "\" alt=\"" + escapeAttribute(label) + "\""
                     + (width == null ? "" : " width=\"" + width + "\"") + (height == null ? "" : " height=\"" + height + "\"") + ">";
@@ -287,6 +312,16 @@ final class MarkdownPreviewRenderer {
         }
         images.appendTail(output);
         return output.toString();
+    }
+
+    private static String imageLabel(String source) {
+        try {
+            URI uri = URI.create(unescapeHtml(source));
+            if(uri.getHost()!=null)return uri.getHost();
+            String path=uri.getPath();
+            if(path!=null&&!path.isBlank())return Path.of(path).getFileName().toString();
+        } catch(RuntimeException ignored) { }
+        return "image";
     }
 
     private static String resolveLocalImage(String source, File sourceFile) {

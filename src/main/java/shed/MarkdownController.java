@@ -143,6 +143,7 @@ final class MarkdownController {
             () -> editor.activateEditorPane(previewPane), editor.configManager::getMarkdownPreviewScrollSync,
             () -> allowRemoteImages && editor.configManager.getMarkdownPreviewRemoteImages(), sourcePane, editor);
         previewPane.setMarkdownPreviewComponent(preview);
+        preview.imageSettings(() -> editor.showSettingsInspector());
         previews.put(buffer, new PreviewBinding(sourcePane, previewPane, preview));
         editor.renderWindowLayout();
         sourcePane.getTextArea().requestFocusInWindow();

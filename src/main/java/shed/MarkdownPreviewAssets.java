@@ -136,18 +136,18 @@ final class MarkdownPreviewAssets implements AutoCloseable {
 
     /** Resolves an approved HTTPS image from the session cache and starts a bounded background fetch if needed. */
     RemoteImageResolution resolveRemoteImage(String source) {
-        if (!remoteImagesEnabled.getAsBoolean()) return RemoteImageResolution.unavailable();
         URI uri = remoteImageUri(source);
         if (uri == null) return RemoteImageResolution.unavailable();
+        if (!remoteImagesEnabled.getAsBoolean()) return new RemoteImageResolution("",RemoteImageResolution.State.DISABLED);
         String key = uri.toASCIIString();
         String cached = remoteImages.get(key);
         if (cached != null) return RemoteImageResolution.available(cached);
-        if (failedRemoteImages.contains(key)) return RemoteImageResolution.unavailable();
+        if (failedRemoteImages.contains(key)) return new RemoteImageResolution("",RemoteImageResolution.State.FAILED);
         if (pendingRemoteImages.add(key)) {
             if (remoteImageRequests.incrementAndGet() > MAX_REMOTE_IMAGE_REQUESTS) {
                 pendingRemoteImages.remove(key);
                 failedRemoteImages.add(key);
-                return RemoteImageResolution.unavailable();
+                return new RemoteImageResolution("",RemoteImageResolution.State.LIMIT);
             }
             remoteImageExecutor.submit(() -> fetchRemoteImage(uri, key));
         }
@@ -390,7 +390,7 @@ final class MarkdownPreviewAssets implements AutoCloseable {
     }
 
     record RemoteImageResolution(String uri, State state) {
-        enum State { AVAILABLE, PENDING, UNAVAILABLE }
+        enum State { AVAILABLE, PENDING, UNAVAILABLE, DISABLED, FAILED, LIMIT }
         static RemoteImageResolution available(String uri) { return new RemoteImageResolution(uri, State.AVAILABLE); }
         static RemoteImageResolution pending() { return new RemoteImageResolution("", State.PENDING); }
         static RemoteImageResolution unavailable() { return new RemoteImageResolution("", State.UNAVAILABLE); }

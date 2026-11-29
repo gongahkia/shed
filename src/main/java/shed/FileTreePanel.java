@@ -40,6 +40,8 @@ final class FileTreePanel extends JPanel {
     private boolean refreshingExternal,refreshAgain;
     private volatile java.util.Map<java.nio.file.Path,FileChangeMarks.Mark> changeMarks=java.util.Map.of();
     private ChangePulse changePulse;
+    private java.util.Set<java.nio.file.Path> ignoredFiles=java.util.Set.of();
+    private record Listings(java.util.Map<java.io.File,java.io.File[]> files,java.util.Set<java.nio.file.Path> ignored) { }
 
     FileTreePanel(Texteditor editor, java.io.File root, Function<java.io.File, java.io.File[]> children, Consumer<java.io.File> openFile,
                   Runnable onActivate) {
@@ -70,7 +72,7 @@ final class FileTreePanel extends JPanel {
         tree.addTreeWillExpandListener(new javax.swing.event.TreeWillExpandListener() {
             @Override public void treeWillExpand(javax.swing.event.TreeExpansionEvent event) {
                 Object node = event.getPath().getLastPathComponent();
-                if (node instanceof FileTreeModel.Node entry) model.loadChildren(entry);
+                if (node instanceof FileTreeModel.Node entry) { model.loadChildren(entry);javax.swing.SwingUtilities.invokeLater(FileTreePanel.this::refreshExternalChanges); }
             }
 
             @Override public void treeWillCollapse(javax.swing.event.TreeExpansionEvent event) {
@@ -111,9 +113,9 @@ final class FileTreePanel extends JPanel {
         var paths=tree.getExpandedDescendants(new TreePath(model.rootNode().getPath()));if(paths!=null)while(paths.hasMoreElements())expanded.add(paths.nextElement());
         TreePath selected=tree.getSelectionPath();
         editor.asyncJobService.submit("Refresh observed file tree",token->{
-            var listings=new java.util.HashMap<java.io.File,java.io.File[]>();for(var dir:directories){if(token.isCancelled())break;var values=visibleChildren(dir);listings.put(dir,values==null?new java.io.File[0]:values);}return listings;
+            var listings=new java.util.HashMap<java.io.File,java.io.File[]>();for(var dir:directories){if(token.isCancelled())break;var values=visibleChildren(dir);listings.put(dir,values==null?new java.io.File[0]:values);}return new Listings(listings,GitIgnoredFiles.collect(listings.values(),token::isCancelled));
         },(job,listings,error)->{
-            refreshingExternal=false;if(!isDisplayable()||error!=null||listings==null)return;model.refreshListings(listings);for(var path:expanded)if(currentPath(path))tree.expandPath(path);if(selected!=null&&currentPath(selected))tree.setSelectionPath(selected);else tree.clearSelection();tree.repaint();if(refreshAgain)refreshExternalChanges();
+            refreshingExternal=false;if(!isDisplayable()||error!=null||listings==null)return;ignoredFiles=listings.ignored();model.refreshListings(listings.files());for(var path:expanded)if(currentPath(path))tree.expandPath(path);if(selected!=null&&currentPath(selected))tree.setSelectionPath(selected);else tree.clearSelection();tree.repaint();if(refreshAgain)refreshExternalChanges();
         });
     }
 
@@ -265,6 +267,7 @@ final class FileTreePanel extends JPanel {
             Color foreground = selected ? editor.configManager.getSelectionTextColor() : editor.configManager.getEditorForeground();
             var mark=file==null?null:changeMarks.get(file.toPath());Color accent=mark==null?null:ChangePulse.color(mark.code());
             if(mark!=null){surface=ChangePulse.tint(surface,accent,changePulse.strength(file.toPath().toString()));foreground=AccessibilitySupport.readableText(selected||accent==null?foreground:accent,surface);}
+            if(!selected&&mark==null&&file!=null&&ignoredFiles.contains(file.toPath().toAbsolutePath().normalize()))foreground=ChangePulse.tint(foreground,surface,0.42);
             Font textFont = editor.resolveUiFont();
             int iconWidth = UiZoom.scale(22, editor.configManager.getUiZoom());
 

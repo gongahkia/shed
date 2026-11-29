@@ -52,3 +52,9 @@ The portable suite uses fake media backends only. It checks lazy creation, progr
 - No desktop window, browser or physical audio device was used. The pinned Linux x86-64 runtime was executed; macOS, Windows and ARM artifacts were hash-verified but not executed on this machine. Those platform playback paths remain unverified.
 
 Packaged JAR SHA-256: `114155a5c9206e83c727c84c00a4d1422cdf87676b37b644f80998b64b6777a7`.
+
+## Animation-test fixture correction
+
+The earlier screenshot-coordinate error is resolved. The fixture used a fixed 240-pixel image, but this Linux host's 16-point logical Monospaced font has 22-pixel line spacing. Its midpoint caret probe landed at row 240, outside the capture. The component now reserves its preferred document height and the image helper captures its actual dimensions. The same no-tracking-caret pixel assertion, source immutability and undo checks run at both 16 and 24 points, with an explicit assertion that the probe is in bounds. No production animation code changed.
+
+The focused `AgentChangeTourTest` run passed all 14 tests. The complete reviewed headless suite with `--audit-markdown` now passes: **777 tests, 771 passed, six optional measurements skipped, zero failures or errors**. Evidence: `/tmp/shed-tour-fixed-focused.json` and `/tmp/shed-tour-fixed-suite.json`. No desktop window was opened.

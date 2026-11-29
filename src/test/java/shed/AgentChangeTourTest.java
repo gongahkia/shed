@@ -10,10 +10,22 @@ import org.junit.jupiter.api.Test;
 class AgentChangeTourTest {
     @Test void chunkInsertionHasNoThinTrackingCaretAndRetainsTheExactSource()throws Exception {
         EditorControlTest.edt(()->{
-            String source="block line\n".repeat(20);var area=playbackArea(source);var undo=new UndoManager();area.getDocument().addUndoableEditListener(undo);
-            try(var playback=new AgentChangePlayback(area,source,List.of(new AgentChangePlayback.Edit(new AgentEditPresentation.Range(0,source.length()),"")),()->java.awt.Color.GREEN)){
-                int offset=playback.frame(0,.5);assertTrue(playback.badgeOnly());assertEquals("chunks",area.getClientProperty("shed.agentAnimation"));assertEquals(0,area.getClientProperty("shed.agentCursorCount"));var caret=area.modelToView2D(offset);var rendered=image(area);assertEquals(java.awt.Color.WHITE.getRGB(),rendered.getRGB((int)caret.getX(),(int)caret.getMaxY()-2),"A chunk must not paint a tracking I-beam or thin caret");assertEquals(source,area.getText());assertFalse(undo.canUndo());
-            }return null;
+            String source="block line\n".repeat(20);
+            for(int fontSize:new int[]{16,24}){
+                var area=playbackArea(source);area.setFont(area.getFont().deriveFont((float)fontSize));
+                // the tracking point must remain inside the capture with platform-specific font metrics
+                area.setSize(area.getWidth(),Math.max(area.getHeight(),area.getPreferredSize().height));
+                var undo=new UndoManager();area.getDocument().addUndoableEditListener(undo);
+                try(var playback=new AgentChangePlayback(area,source,List.of(new AgentChangePlayback.Edit(new AgentEditPresentation.Range(0,source.length()),"")),()->java.awt.Color.GREEN)){
+                    int offset=playback.frame(0,.5);
+                    assertTrue(playback.badgeOnly());assertEquals("chunks",area.getClientProperty("shed.agentAnimation"));assertEquals(0,area.getClientProperty("shed.agentCursorCount"));
+                    var caret=area.modelToView2D(offset);var rendered=image(area);int x=(int)caret.getX(),y=(int)caret.getMaxY()-2;
+                    assertTrue(x>=0&&x<rendered.getWidth()&&y>=0&&y<rendered.getHeight(),"The caret probe must be inside the capture: "+caret);
+                    assertEquals(java.awt.Color.WHITE.getRGB(),rendered.getRGB(x,y),"A chunk must not paint a tracking I-beam or thin caret");
+                    assertEquals(source,area.getText());assertFalse(undo.canUndo());
+                }
+            }
+            return null;
         });
     }
     @Test void inlineDeletionKeepsAPulsingHighlightBehindEveryRemainingWord()throws Exception {
@@ -101,7 +113,7 @@ class AgentChangeTourTest {
         var area=new JTextArea(source){@Override public boolean isShowing(){return true;}@Override protected void paintComponent(java.awt.Graphics g){super.paintComponent(g);AgentChangePlayback.paint(this,g);}};
         area.setFont(new java.awt.Font("Monospaced",0,16));area.setBackground(java.awt.Color.WHITE);area.setForeground(java.awt.Color.BLACK);area.setCaretColor(java.awt.Color.BLUE);area.setSize(600,240);return area;
     }
-    private static java.awt.image.BufferedImage image(JTextArea area){var image=new java.awt.image.BufferedImage(600,240,java.awt.image.BufferedImage.TYPE_INT_RGB);var g=image.createGraphics();try{area.paint(g);}finally{g.dispose();}return image;}
+    private static java.awt.image.BufferedImage image(JTextArea area){var image=new java.awt.image.BufferedImage(area.getWidth(),area.getHeight(),java.awt.image.BufferedImage.TYPE_INT_RGB);var g=image.createGraphics();try{area.paint(g);}finally{g.dispose();}return image;}
     private static int ink(java.awt.image.BufferedImage image,int top,int bottom,boolean red){int found=0;for(int y=top;y<bottom;y++)for(int x=5;x<350;x++){var c=new java.awt.Color(image.getRGB(x,y));if(red?c.getRed()>c.getGreen()*1.5&&c.getRed()>c.getBlue()*1.3:c.getRed()<90&&c.getGreen()<90&&c.getBlue()<90)found++;}return found;}
     @Test void smallChangesRevealCharactersWithoutChangingTheDocument()throws Exception {
         EditorControlTest.edt(()->{

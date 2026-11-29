@@ -107,17 +107,20 @@ final class MarkdownPreviewRenderer {
             .append(".markdown-alert{padding:10px;border-left:4px solid "+(dark?"#79bcff":"#1957a6")+";background:"+code+";}")
             .append(".markdown-alert-title{font-weight:bold;margin-top:0;}")
             .append(".blocked-image{font-style:italic;}.task-list-item{list-style-type:none;}");
+        String[] kinds={"note","tip","important","warning","caution"};
+        String[] accents=dark?new String[]{"#79bcff","#70c797","#bc9aff","#e7bd65","#ff939a"}:new String[]{"#1957a6","#247847","#7952b3","#986600","#b32d3a"};
+        for(int i=0;i<kinds.length;i++)style.append(".markdown-alert-"+kinds[i]+"{padding:10px;border-left:4px solid "+accents[i]+";background:"+code+";}");
         return "<!doctype html><html><head><meta charset=\"utf-8\"><title>"+escapeHtml(title)+"</title><style>"+style+"</style></head><body>"+body+"</body></html>";
     }
 
     private static String sanitizeBody(String rendered) {
-        // Swing's CSS matching treats a multi-class value as one name; retain the shared alert class
+        // Swing matches one class name, so each alert kind includes its own shared box styling
         return RAW_HTML_POLICY.sanitize(videoFallbacks(rendered))
-            .replaceAll("class=\"markdown-alert(?:\\s+markdown-alert-[a-z]+)?\"", "class=\"markdown-alert\"");
+            .replaceAll("class=\"markdown-alert\\s+(markdown-alert-(?:note|tip|important|warning|caution))\"", "class=\"$1\"");
     }
 
     private static String prepare(String markdown, MarkdownPreviewAssets assets, Color foreground) {
-        return replaceMath(replaceMermaid(normalize(markdown), assets), assets, foreground);
+        return replaceMath(replaceFencedMedia(normalize(markdown), assets,foreground), assets, foreground);
     }
 
     private static String videoFallbacks(String source) {
@@ -137,19 +140,29 @@ final class MarkdownPreviewRenderer {
         videos.appendTail(output);return output.toString();
     }
 
-    private static String replaceMermaid(String markdown, MarkdownPreviewAssets assets) {
+    private static boolean closesFence(String line,String marker){
+        int start=0;while(start<line.length()&&line.charAt(start)==' ')start++;
+        if(start>3)return false;int end=start;
+        while(end<line.length()&&line.charAt(end)==marker.charAt(0))end++;
+        return end-start>=marker.length()&&line.substring(end).isBlank();
+    }
+
+    private static String replaceFencedMedia(String markdown, MarkdownPreviewAssets assets,Color foreground) {
         String[] lines = markdown.split("\\n", -1);
         StringBuilder output = new StringBuilder(markdown.length());
         for (int index = 0; index < lines.length;) {
             Matcher fence = FENCE.matcher(lines[index]);
-            if (!fence.matches() || !"mermaid".equalsIgnoreCase(fence.group(3))) {
-                appendLine(output, lines[index++]);
+            if (!fence.matches()) {appendLine(output, lines[index++]);continue;}
+            boolean math="math".equalsIgnoreCase(fence.group(3));
+            if (!math&&!"mermaid".equalsIgnoreCase(fence.group(3))) {
+                String marker=fence.group(2);appendLine(output,lines[index++]);
+                while(index<lines.length){String line=lines[index++];appendLine(output,line);if(closesFence(line,marker))break;}
                 continue;
             }
             int start = index++;
             String marker = fence.group(2);
             StringBuilder diagram = new StringBuilder();
-            while (index < lines.length && !lines[index].trim().startsWith(marker)) {
+            while (index < lines.length && !closesFence(lines[index],marker)) {
                 if (!diagram.isEmpty()) diagram.append('\n');
                 diagram.append(lines[index++]);
             }
@@ -159,9 +172,10 @@ final class MarkdownPreviewRenderer {
             }
             String closeLine = lines[index++];
             try {
-                appendLine(output, "![Mermaid diagram](" + assets.renderMermaid(diagram.toString()) + ")");
-            } catch (IOException error) {
-                appendLine(output, "> **Mermaid preview error:** " + error.getMessage());
+                appendLine(output, math?"![math]("+assets.renderMath(diagram.toString(),true,foreground)+")"
+                    :"![Mermaid diagram](" + assets.renderMermaid(diagram.toString()) + ")");
+            } catch (IOException|RuntimeException error) {
+                appendLine(output, "> **"+(math?"Math":"Mermaid")+" preview error:** " + error.getMessage());
                 appendLine(output, lines[start]);
                 for (String line : diagram.toString().split("\\n", -1)) appendLine(output, line);
                 appendLine(output, closeLine);
@@ -181,10 +195,11 @@ final class MarkdownPreviewRenderer {
                 while (index < lines.length) {
                     String line = lines[index++];
                     appendLine(output, line);
-                    if (line.trim().startsWith(marker)) break;
+                    if (closesFence(line,marker)) break;
                 }
                 continue;
             }
+            if(lines[index].startsWith("    ")||lines[index].startsWith("\t")){appendLine(output,lines[index++]);continue;}
             String trimmed = lines[index].trim();
             if (trimmed.startsWith("$$")) {
                 int close = trimmed.indexOf("$$", 2);
@@ -237,14 +252,16 @@ final class MarkdownPreviewRenderer {
         StringBuilder output = new StringBuilder(line.length());
         for (int index = 0; index < line.length();) {
             if (line.charAt(index) == '`') {
-                int end = line.indexOf('`', index + 1);
-                if (end >= 0) {
-                    output.append(line, index, end + 1);
-                    index = end + 1;
-                    continue;
+                int count=1;while(index+count<line.length()&&line.charAt(index+count)=='`')count++;
+                String marker="`".repeat(count);int end=index+count;
+                while((end=line.indexOf(marker,end))>=0){
+                    if((end==0||line.charAt(end-1)!='`')&&(end+count==line.length()||line.charAt(end+count)!='`'))break;
+                    end+=count;
                 }
+                if(end>=0){output.append(line,index,end+count);index=end+count;continue;}
+                output.append(marker);index+=count;continue;
             }
-            if (line.startsWith("\\(", index)) {
+            if (line.startsWith("\\(", index) && !isEscaped(line,index)) {
                 int end = line.indexOf("\\)", index + 2);
                 if (end > index + 2) {
                     String formula = line.substring(index + 2, end);
@@ -258,7 +275,7 @@ final class MarkdownPreviewRenderer {
             }
             if (line.charAt(index) == '$' && !isEscaped(line, index) && (index + 1 == line.length() || line.charAt(index + 1) != '$')) {
                 int end = nextUnescapedDollar(line, index + 1);
-                if (end > index + 1) {
+                if (end > index + 1 && (end+1==line.length()||!Character.isDigit(line.charAt(end+1)))) {
                     String formula = line.substring(index + 1, end);
                     String replacement = inlineMathReplacement(formula, assets, foreground);
                     if (replacement != null) {

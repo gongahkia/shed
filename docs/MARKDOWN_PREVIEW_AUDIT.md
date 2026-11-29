@@ -85,3 +85,7 @@ Remaining qualification limits: no native desktop window, browser, OS keyboard/m
 - Raw results and the packaged-JAR SHA-256 are retained under `target/markdown-preview-qualification/`.
 
 No further failures were found in the tested main-preview flows. The native/live-network and specialized-surface limits above remain; passing these fixtures is not an assertion that every Markdown document is flawless.
+
+## Follow-up: image preferences, ignored entries, diagram zoom and MathJax
+
+See [Markdown preview follow-up](MARKDOWN_PREVIEW_UPDATES.md) for implementation, benchmark results, the expanded offscreen qualification and remaining large-document layout limits. Math rendering now uses actual bundled MathJax, and the large/media preview path has background preparation. The older synchronous-renderer descriptions above describe the earlier qualification.

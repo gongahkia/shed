@@ -22,7 +22,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
@@ -40,9 +39,6 @@ import org.apache.batik.transcoder.TranscoderInput;
 import org.apache.batik.transcoder.TranscoderOutput;
 import org.apache.batik.transcoder.XMLAbstractTranscoder;
 import org.apache.batik.transcoder.image.PNGTranscoder;
-import org.scilab.forge.jlatexmath.TeXConstants;
-import org.scilab.forge.jlatexmath.TeXFormula;
-import org.scilab.forge.jlatexmath.TeXIcon;
 
 /** Session-scoped local assets for Markdown math, Mermaid, and explicit-preview remote images. */
 final class MarkdownPreviewAssets implements AutoCloseable {
@@ -56,7 +52,7 @@ final class MarkdownPreviewAssets implements AutoCloseable {
     private static final Object MATH_LOCK = new Object();
     private final Path directory;
     private final HttpClient remoteHttp;
-    private final Map<String, String> renderedAssets = new HashMap<>();
+    private final Map<String, String> renderedAssets = new ConcurrentHashMap<>();
     private final BooleanSupplier remoteImagesEnabled;
     private final Runnable remoteImageReady;
     private final ExecutorService remoteImageExecutor;
@@ -91,25 +87,10 @@ final class MarkdownPreviewAssets implements AutoCloseable {
 
     /** Shared renderer serialization; no preview session/cache crosses into the media worker. */
     static BufferedImage renderMathImage(String formula, boolean display, Color foreground, float size, int maxWidth, int maxHeight) throws IOException {
+        if (formula.length() > 65_536) throw new IOException("math source exceeds 64 KiB");
         synchronized (MATH_LOCK) {
-            TeXFormula tex = new TeXFormula(formula);
-            TeXIcon icon = tex.createTeXIcon(display ? TeXConstants.STYLE_DISPLAY : TeXConstants.STYLE_TEXT, size);
-            icon.setForeground(foreground);
-            int width = icon.getIconWidth() + 8;
-            int height = icon.getIconHeight() + 8;
-            if (width <= 0 || height <= 0 || width > maxWidth || height > maxHeight) {
-                throw new IOException("math result is too large");
-            }
-            BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-            Graphics2D graphics = image.createGraphics();
-            try {
-                graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                icon.paintIcon(null, graphics, 4, 4);
-            } finally {
-                graphics.dispose();
-            }
-            return image;
+            String svg = MathJaxRenderer.render(formula, display, size, foreground, maxWidth, maxHeight);
+            return rasterizeSafeSvg(svg.getBytes(StandardCharsets.UTF_8));
         }
     }
 

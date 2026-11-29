@@ -12,7 +12,6 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.build.outputTimestamp>2026-07-30T00:00:00Z</project.build.outputTimestamp>
     <commonmark.version>0.28.0</commonmark.version>
-    <jlatexmath.version>1.0.7</jlatexmath.version>
     <mermaid.java.version>0.2.0-beta.2</mermaid.java.version>
     <antlr.version>4.11.1</antlr.version>
     <owasp.html.sanitizer.version>20260313.1</owasp.html.sanitizer.version>
@@ -36,6 +35,7 @@
         <includes>
           <include>logo/shed.png</include>
           <include>providers/**</include>
+          <include>mathjax/**</include>
           <include>icons/codicons/**</include>
           <include>fonts/JetBrainsMono-Regular.ttf</include>
           <include>fonts/JetBrainsMono-OFL.txt</include>
@@ -200,11 +200,6 @@
       <groupId>org.commonmark</groupId>
       <artifactId>commonmark-ext-task-list-items</artifactId>
       <version>${commonmark.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>org.scilab.forge</groupId>
-      <artifactId>jlatexmath</artifactId>
-      <version>${jlatexmath.version}</version>
     </dependency>
     <dependency>
       <groupId>org.antlr</groupId>

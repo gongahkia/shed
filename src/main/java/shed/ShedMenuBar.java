@@ -100,6 +100,7 @@ final class ShedMenuBar {
             public void menuCanceled(javax.swing.event.MenuEvent e) { }
         });
         item(view, "Toggle Outline", -1, 0, editor::toggleOutline);
+        item(view, "Language Services…", -1, 0, () -> editor.showToolWindow(ToolWindowHost.Tab.LANGUAGE));
         item(view, "Toggle Minimap", -1, 0, () -> command("minimap toggle"));
         JMenu panes = new JMenu("Editor Panes");
         item(panes, "Split side by side", -1, 0, () -> show(editor.documents.split(true)));

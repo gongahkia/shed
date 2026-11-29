@@ -70,7 +70,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         addSurface(Tab.PROBLEMS, "Problems", new ProblemsToolPanel(editor, this));
         addSurface(Tab.REPLACE, "Replace", new ProjectReplaceToolPanel(editor, this));
         addSurface(Tab.QUICKFIX, "Results", new QuickfixToolPanel(editor));
-        addSurface(Tab.LANGUAGE, "Language", new ToolSurface(){private final JPanel panel=new JPanel(new BorderLayout());{panel.add(new JLabel("Use :lsp status, :lsp servers or :lsp log to inspect language services."));}public JPanel component(){return panel;}public void refresh(){}});
+        addSurface(Tab.LANGUAGE, "Language", editor.lspController.languageServicesPanel());
         addSurface(Tab.AGENT, "Chat", new AgentWorkbenchPanel(editor));
         chatDock.setName("workbench.rightDock");rightTabs.setName("workbench.rightTools");rightTabs.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
         rightTabs.addTab("Source Control",presentations.get(Tab.GIT));rightTabs.addTab("Chat",presentations.get(Tab.AGENT));

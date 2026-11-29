@@ -844,7 +844,7 @@ final class TreeGitController {
         File root = resolveGitRoot();
         if (root == null) return GitHistoryModel.unavailable("Not inside a Git repository.");
         CommandResult history = runCommand(root,
-            List.of("git", "log", "-z", "--format=%H%x00%D%x00%s%x00%an%x00%aI", "-n", Integer.toString(Math.max(1,Math.min(200,count)))), token);
+            List.of("git", "log", "-z", "--format=%H%x00%D%x00%s%x00%an%x00%aI", "-n", Integer.toString(Math.max(1,count))), token);
         if (token.isCancelled()) return GitHistoryModel.unavailable("Git history refresh cancelled.");
         CommandResult remotes = runCommand(root, List.of("git", "remote"), token);
         return GitHistoryModel.fromCommands(root, history, remotes);
@@ -1243,7 +1243,7 @@ final class TreeGitController {
         }
         if (editor.configManager.getGitHistoryEnabled() && editor.configManager.getGitPanelPresentationEnabled()) {
             int historyCount = count;
-            GitGraphDialog.showFor(editor, token -> loadGitGraph(gitRoot, historyCount, token));
+            GitGraphDialog.showFor(editor, historyCount, (requested, token) -> loadGitGraph(gitRoot, requested, token));
             return "Git graph opened";
         }
         return showAsciiGitLog(gitRoot, count);

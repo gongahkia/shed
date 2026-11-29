@@ -1,6 +1,14 @@
 # Managed Language Support Trust Model
 
-This model governs Shed-managed language runtimes and language servers. Existing `lsp.<ext>.command` and `lsp.<ext>.args` launches remain user-managed; the Language Services panel changes only the file types selected during an explicitly approved managed install.
+This model governs Shed-managed language runtimes and language servers. Existing `lsp.<ext>.command` and `lsp.<ext>.args` launches remain user-managed. The Language Services panel changes the selected service's file types after an explicitly approved managed install or a user's explicit **Save and start** action.
+
+## Use from the workbench
+
+Open **View → Language Services…**. The Language pane follows the current file's language and shows its running, starting or error state. Opening a supported source file already requests background startup of its installed/configured server; no command entry is required.
+
+If the server is missing, select **Install / Update** and review the existing installation prompt. Supported managed installs configure the executable and arguments for that service's extensions and request background startup for matching open files. Availability and required runtimes depend on the bundled catalog and host platform. Servers and runtimes are not silently downloaded on file open.
+
+For an existing or separately installed server, enter its executable and arguments in **Server configuration**, then choose **Save and start**. **Restart server**, **Detect Local** and **Logs** are available in the same pane. Settings and existing command entry points open the same reusable controls. Installation, removal and executable-configuration controls remain human-only in the semantic UI API.
 
 ## Ownership Boundary
 

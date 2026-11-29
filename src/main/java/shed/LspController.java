@@ -259,6 +259,73 @@ final class LspController {
         return "Showing LSP status";
     }
 
+    ManagedLanguageServicesPanel languageServicesPanel() {
+        return new ManagedLanguageServicesPanel(languageServicesHost(), managedLanguageSupport, null);
+    }
+
+    ManagedLanguageServicesPanel.Host languageServicesHost() {
+        return new ManagedLanguageServicesPanel.Host() {
+            public AsyncJobService jobs() { return editor.asyncJobService; }
+            public String activeExtension() { return currentBufferExtension(); }
+            public String summary() {
+                FileBuffer buffer = editor.getCurrentBuffer();
+                if (buffer == null || !buffer.hasFilePath()) return "Open a source file to start its language server automatically.";
+                String extension = bufferExtension(buffer);
+                try {
+                    var key = new LspServerKey(extension, workspaceRootPath(buffer));
+                    LspClient client = editor.lspClients.get(key);
+                    String state = client != null && client.isAlive() ? "Running"
+                        : editor.lspErrors.getOrDefault(key, "Waiting for language server");
+                    return buffer.getDisplayName() + " — " + state;
+                } catch (IOException error) { return error.getMessage(); }
+            }
+            private String extension(ManagedLanguageCatalog.Entry entry) {
+                String active = activeExtension();
+                return entry.extensions().contains(active) ? active : entry.extensions().stream().sorted().findFirst().orElse(entry.languageId());
+            }
+            public String command(ManagedLanguageCatalog.Entry entry) {
+                String configured = editor.configManager.getLspCommand(extension(entry));
+                return configured == null ? entry.command() : configured;
+            }
+            public String arguments(ManagedLanguageCatalog.Entry entry) {
+                String configured = editor.configManager.get("lsp." + extension(entry) + ".args", null);
+                if (configured != null) return configured;
+                String[] builtin = builtinLspCommand(extension(entry));
+                return builtin == null || builtin.length < 2 ? ""
+                    : ShellCommand.posixQuotedCommand(Arrays.asList(builtin).subList(1,builtin.length));
+            }
+            public void configure(ManagedLanguageCatalog.Entry entry, String command, String arguments) throws Exception {
+                if (!arguments.isBlank()) ShellCommand.directCommand(arguments);
+                for (String extension : entry.extensions()) {
+                    editor.configManager.setAndPersist("lsp." + extension + ".command", command);
+                    editor.configManager.setAndPersist("lsp." + extension + ".args", arguments);
+                }
+                restart(entry);
+            }
+            public void restart(ManagedLanguageCatalog.Entry entry) { restartLanguageServices(entry); }
+            public void logs() { lspLog(); }
+        };
+    }
+
+    private void restartLanguageServices(ManagedLanguageCatalog.Entry entry) {
+        cancelDefinition();
+        cancelAutomaticLaunches(key -> entry.extensions().contains(key.extension()));
+        for (LspServerKey key : new ArrayList<>(editor.lspClients.keySet())) {
+            if (!entry.extensions().contains(key.extension())) continue;
+            LspClient client = editor.lspClients.remove(key);
+            remoteLspEndpoints.remove(key);
+            if (client != null) stopLspLater(client);
+        }
+        for (String extension : entry.extensions()) {
+            removeErrorsForExtension(extension);
+            editor.lspDocumentVersions.keySet().removeIf(uri -> hasExtension(uri, extension));
+            documentSyncStates.keySet().removeIf(uri -> hasExtension(uri, extension));
+        }
+        for (FileBuffer buffer : editor.buffers) {
+            if (buffer != null && buffer.hasFilePath() && entry.extensions().contains(bufferExtension(buffer))) syncLspOpen(buffer);
+        }
+    }
+
 
     public String lspRestart(String ext) {
         cancelDefinition();

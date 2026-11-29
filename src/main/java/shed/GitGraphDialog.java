@@ -30,7 +30,7 @@ import javax.swing.SwingConstants;
 
 final class GitGraphDialog extends JDialog {
     interface Loader {
-        GitGraphModel.Snapshot load(AsyncJobService.JobToken token);
+        GitGraphModel.Snapshot load(int count, AsyncJobService.JobToken token);
     }
 
     private final Texteditor editor;
@@ -43,9 +43,12 @@ final class GitGraphDialog extends JDialog {
     private final JButton refresh = new JButton("Refresh");
     private final JButton cancel = new JButton("Cancel");
     private int activeJobId = -1;
+    private GitHistoryPaging paging;
+    private final JButton older = new JButton("Load older commits");
 
-    static void showFor(Texteditor editor, Loader loader) {
+    static void showFor(Texteditor editor, int initialCount, Loader loader) {
         GitGraphDialog dialog = new GitGraphDialog(editor, loader);
+        dialog.paging = new GitHistoryPaging(initialCount);
         dialog.setVisible(true);
         dialog.refresh();
     }
@@ -84,6 +87,11 @@ final class GitGraphDialog extends JDialog {
         JScrollPane graphScroll = new JScrollPane(graph);
         graphScroll.setBorder(BorderFactory.createTitledBorder("Commit graph"));
         graphScroll.getViewport().setBackground(editor.configManager.getNormalColor());
+        graphScroll.getVerticalScrollBar().addAdjustmentListener(event -> {
+            var bar = graphScroll.getVerticalScrollBar();
+            if (!event.getValueIsAdjusting() && bar.getValue() > 0
+                && bar.getValue() + bar.getVisibleAmount() >= bar.getMaximum() - 100) loadOlder();
+        });
         JScrollPane detailsScroll = new JScrollPane(commitDetails);
         detailsScroll.setBorder(BorderFactory.createTitledBorder("Selected commit"));
         JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, graphScroll, detailsScroll);
@@ -92,13 +100,15 @@ final class GitGraphDialog extends JDialog {
     }
 
     private JPanel actions() {
-        refresh.addActionListener(event -> refresh());
+        refresh.addActionListener(event -> { paging.retry(); refresh(); });
+        older.addActionListener(event -> { paging.retry(); loadOlder(); });
         cancel.addActionListener(event -> cancelActiveJob());
         cancel.setEnabled(false);
         JButton close = new JButton("Close");
         close.addActionListener(event -> dispose());
         JPanel panel = new JPanel();
         panel.add(refresh);
+        panel.add(older);
         panel.add(cancel);
         panel.add(close);
         return panel;
@@ -108,7 +118,8 @@ final class GitGraphDialog extends JDialog {
         if (activeJobId >= 0) return;
         setBusy(true);
         state.setText("Loading local Git graph…");
-        int jobId = editor.asyncJobService.submit("Git graph refresh", token -> loader.load(token), (job, result, error) -> {
+        int count = paging.limit();
+        int jobId = editor.asyncJobService.submit("Git graph refresh", token -> loader.load(count, token), (job, result, error) -> {
             if (!isDisplayable() || job.getId() != activeJobId) return;
             activeJobId = -1;
             setBusy(false);
@@ -117,6 +128,7 @@ final class GitGraphDialog extends JDialog {
                 return;
             }
             if (job.getStatus() != AsyncJobService.Status.SUCCEEDED || result == null) {
+                paging.failed();
                 state.setText(error == null ? job.getErrorMessage() : error.getMessage());
                 return;
             }
@@ -126,11 +138,24 @@ final class GitGraphDialog extends JDialog {
     }
 
     private void render(GitGraphModel.Snapshot snapshot) {
+        String selectedHash = graph.selected >= 0 && graph.selected < graph.snapshot.rows().size()
+            ? graph.snapshot.rows().get(graph.selected).commit().hash() : null;
+        if (snapshot.state() == GitGraphModel.State.READY) paging.received(snapshot.rows().size());else paging.failed();
+        older.setEnabled(paging.hasMore());
         repository.setText(snapshot.root().isBlank() ? "Repository: unavailable" : "Repository: " + snapshot.root());
-        state.setText(snapshot.detail());
+        state.setText(snapshot.detail() + (snapshot.state()!=GitGraphModel.State.READY ? ""
+            : paging.hasMore() ? " Scroll down to load older commits." : " End of history."));
         graph.setSnapshot(snapshot);
-        if (!snapshot.rows().isEmpty()) graph.select(0);
+        if (!snapshot.rows().isEmpty()) {
+            int selectedIndex = 0;
+            for (int i=0;i<snapshot.rows().size();i++) if(snapshot.rows().get(i).commit().hash().equals(selectedHash)) selectedIndex=i;
+            graph.selected=selectedIndex;showCommit(snapshot.rows().get(selectedIndex).commit());
+        }
         else commitDetails.setText("");
+    }
+
+    private void loadOlder() {
+        if (isDisplayable() && activeJobId < 0 && paging != null && paging.older()) refresh();
     }
 
     private void showCommit(GitGraphModel.Commit commit) {

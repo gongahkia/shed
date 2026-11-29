@@ -43,6 +43,7 @@ final class GitChangesToolPanel implements ToolWindowHost.ToolSurface {
     private GitHistoryModel.Snapshot historySnapshot;
     private boolean historyVisible;
     private int historyLimit=100;
+    private GitHistoryPaging historyPaging=new GitHistoryPaging(100);
     private long historyGeneration;
     private int historyJob=-1;
     private long snapshotWorkspace=-1,historyWorkspace=-1;
@@ -61,7 +62,11 @@ final class GitChangesToolPanel implements ToolWindowHost.ToolSurface {
         panel.setBorder(BorderFactory.createEmptyBorder(5, 7, 7, 7));
         panel.add(header(), BorderLayout.NORTH);
         var changePage=new JPanel(new BorderLayout(6,6));changePage.add(content());changePage.add(actions(),BorderLayout.SOUTH);pages.add(changePage,"changes");
-        var historyPage=new JPanel(new BorderLayout(4,4));historyTable.setName("git.history");historyTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);historyTable.setDefaultRenderer(Object.class,new javax.swing.table.DefaultTableCellRenderer(){public java.awt.Component getTableCellRendererComponent(JTable t,Object value,boolean selected,boolean focus,int row,int column){var label=(JLabel)super.getTableCellRendererComponent(t,value,selected,focus,row,column);label.putClientProperty("html.disable",true);return label;}});historyPage.add(new JScrollPane(historyTable));var openCommit=button("Open commit comparison",this::openCommit);var historyActions=new JPanel(new WrappingFlowLayout(new FlowLayout(FlowLayout.LEADING,4,2)));historyActions.add(openCommit);historyActions.add(button("Graph…",this::openGraph));historyPage.add(historyActions,BorderLayout.SOUTH);pages.add(historyPage,"history");panel.add(pages,BorderLayout.CENTER);
+        var historyPage=new JPanel(new BorderLayout(4,4));historyTable.setName("git.history");historyTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);historyTable.setDefaultRenderer(Object.class,new javax.swing.table.DefaultTableCellRenderer(){public java.awt.Component getTableCellRendererComponent(JTable t,Object value,boolean selected,boolean focus,int row,int column){var label=(JLabel)super.getTableCellRendererComponent(t,value,selected,focus,row,column);label.putClientProperty("html.disable",true);return label;}});var historyScroll=new JScrollPane(historyTable);historyPage.add(historyScroll);
+        historyScroll.getVerticalScrollBar().addAdjustmentListener(event->{var bar=historyScroll.getVerticalScrollBar();
+            if(!event.getValueIsAdjusting()&&bar.getValue()>0&&bar.getValue()+bar.getVisibleAmount()>=bar.getMaximum()-100)
+                javax.swing.SwingUtilities.invokeLater(()->{if(bar.getValue()>0&&bar.getValue()+bar.getVisibleAmount()>=bar.getMaximum()-100)loadOlderHistory();});
+        });var openCommit=button("Open commit comparison",this::openCommit);var historyActions=new JPanel(new WrappingFlowLayout(new FlowLayout(FlowLayout.LEADING,4,2)));historyActions.add(openCommit);historyActions.add(button("Load older commits",()->{historyPaging.retry();loadOlderHistory();}));historyActions.add(button("Graph…",this::openGraph));historyPage.add(historyActions,BorderLayout.SOUTH);pages.add(historyPage,"history");panel.add(pages,BorderLayout.CENTER);
         AccessibilitySupport.describe(historyTable,"Git history","Local commits. Select a commit and choose Open commit comparison.");
         changeTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         changeTable.getSelectionModel().addListSelectionListener(event -> { if (!event.getValueIsAdjusting()) loadDiff(); });
@@ -220,13 +225,22 @@ final class GitChangesToolPanel implements ToolWindowHost.ToolSurface {
             });
     }
 
-    void showHistory(int count){historyLimit=Math.max(1,Math.min(200,count));showHistory();}
+    void showHistory(int count){historyLimit=Math.max(1,count);historyPaging=new GitHistoryPaging(historyLimit);showHistory();}
     void showHistory(){historyVisible=true;((java.awt.CardLayout)pages.getLayout()).show(pages,"history");loadHistory();}
+    private void loadOlderHistory(){
+        if(!closed&&historyVisible&&historyJob<0&&historyPaging.older()){historyLimit=historyPaging.limit();loadHistory();}
+    }
     private void loadHistory(){
         if(closed)return;long request=++historyGeneration,workspace=editor.workspaceRoots.generation();var root=editor.treeRoot;if(historyJob>=0)editor.asyncJobService.cancel(historyJob);state.setText("Loading local history…");
         historyJob=editor.asyncJobService.submit("Git sidebar history",token->editor.treeGitController.loadGitHistory(token,historyLimit),(job,result,error)->{
-            if(closed||request!=historyGeneration)return;historyJob=-1;if(workspace!=editor.workspaceRoots.generation()||!Objects.equals(root,editor.treeRoot)){state.setText("Project changed; refresh history.");return;}historyWorkspace=workspace;historyRows.setRowCount(0);historySnapshot=result;history=result==null?List.of():result.commits();
-            for(var entry:history)historyRows.addRow(new Object[]{entry.hash().substring(0,Math.min(12,entry.hash().length())),entry.subject(),entry.author()});state.setText(error!=null?"History unavailable: "+error.getMessage():result==null?"History unavailable":result.detail());
+            if(closed||request!=historyGeneration)return;historyJob=-1;if(workspace!=editor.workspaceRoots.generation()||!Objects.equals(root,editor.treeRoot)){state.setText("Project changed; refresh history.");return;}historyWorkspace=workspace;
+            var viewport=(javax.swing.JViewport)historyTable.getParent();var scrollPosition=viewport.getViewPosition();
+            String selectedHash=historyTable.getSelectedRow()>=0&&historyTable.getSelectedRow()<history.size()?history.get(historyTable.getSelectedRow()).hash():null;
+            if(error!=null||result==null||!result.available())historyPaging.failed();else historyPaging.received(result.commits().size());
+            historyRows.setRowCount(0);historySnapshot=result;history=result==null?List.of():result.commits();
+            for(var entry:history)historyRows.addRow(new Object[]{entry.hash().substring(0,Math.min(12,entry.hash().length())),entry.subject(),entry.author()});if(selectedHash!=null)for(int i=0;i<history.size();i++)if(history.get(i).hash().equals(selectedHash))historyTable.setRowSelectionInterval(i,i);
+            javax.swing.SwingUtilities.invokeLater(()->{if(!closed&&request==historyGeneration)viewport.setViewPosition(scrollPosition);});
+            state.setText(error!=null?"History unavailable: "+error.getMessage():result==null?"History unavailable":result.detail());
         });
     }
     static boolean usableHistory(GitHistoryModel.Snapshot snapshot,long expectedWorkspace,long currentWorkspace){return snapshot!=null&&snapshot.available()&&!snapshot.root().isBlank()&&expectedWorkspace==currentWorkspace;}

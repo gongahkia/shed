@@ -60,12 +60,14 @@ final class SettingsEditorDialog extends JDialog {
     private DialogTheme theme;
     private boolean refreshing;
 
-    static void showFor(Texteditor editor) { new SettingsEditorDialog(editor).setVisible(true); }
+    static void showFor(Texteditor editor) { showFor(editor, ""); }
+    static void showFor(Texteditor editor, String query) { new SettingsEditorDialog(editor, query).setVisible(true); }
 
-    private SettingsEditorDialog(Texteditor editor) {
+    private SettingsEditorDialog(Texteditor editor, String query) {
         super(editor, "Settings", false);
         this.editor = editor;
         this.application = editor.settingsApplication;
+        search.setText(query == null ? "" : query);
         theme = DialogTheme.from(editor.configManager);
         settings.addPropertyChangeListener("font", event -> {
             laidOutDetailWidth = -1;

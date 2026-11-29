@@ -39,7 +39,7 @@ final class MarkdownPreviewRenderer {
         @Override public String sanitizeImageUrl(String url) { return safeUrl(url); }
     };
     private static final Parser PARSER = Parser.builder().extensions(EXTENSIONS).build();
-    private static final HtmlRenderer HTML = HtmlRenderer.builder().extensions(EXTENSIONS).escapeHtml(false)
+    private static final HtmlRenderer HTML = HtmlRenderer.builder().extensions(EXTENSIONS).softbreak(" ").escapeHtml(false)
         .sanitizeUrls(true).urlSanitizer(PREVIEW_URL_SANITIZER).build();
     private static final PolicyFactory RAW_HTML_POLICY = new HtmlPolicyBuilder()
         .allowElements("a", "b", "blockquote", "br", "code", "del", "div", "em", "h1", "h2", "h3", "h4", "h5", "h6",
@@ -89,27 +89,28 @@ final class MarkdownPreviewRenderer {
         int size = Math.max(8,font.getSize());
         boolean dark = bg.getRed()+bg.getGreen()+bg.getBlue()<384;
         String background = colorHex(bg), foreground = colorHex(fg);
-        String code = colorHex(blend(bg,fg,.09)), border = colorHex(blend(bg,fg,.30));
+        String code = colorHex(blend(bg,fg,.07)), block = colorHex(blend(bg,fg,.035)), border = colorHex(blend(bg,fg,.18));
         StringBuilder style = new StringBuilder("body{margin:0;padding:"+padding+"px 24px;font-family:'"+escapeCss(font.getFamily())
-            +"';font-size:"+size+"pt;line-height:140%;background:"+background+";color:"+foreground+";}");
+            +"';font-size:"+size+"pt;line-height:150%;background:"+background+";color:"+foreground+";}");
         for(int level=1;level<=6;level++) {
-            int heading = Math.round(size * new float[]{1.9f,1.5f,1.25f,1.12f,1,1}[level-1]);
-            style.append("h"+level+"{font-size:"+heading+"pt;margin-top:18px;margin-bottom:9px;}")
-                .append("h"+level+" code{font-size:"+heading+"pt;font-weight:bold;background:"+background+";color:"+foreground+";padding:0;}");
+            int heading = Math.round(size * new float[]{2f,1.5f,1.25f,1,.875f,.85f}[level-1]);
+            style.append("h"+level+"{font-size:"+heading+"pt;font-weight:bold;margin-top:"+(level==1?8:24)+"px;margin-bottom:16px;"+(level<=2?"padding-bottom:8px;border-bottom:1px solid "+border+";":"")+"}")
+                .append("h"+level+" code{font-family:'"+escapeCss(font.getFamily())+"';font-size:"+heading+"pt;font-weight:bold;background:"+code+";color:"+foreground+";padding:1px 3px;}");
         }
-        style.append("p{margin-top:8px;margin-bottom:8px;}li{margin-top:4px;margin-bottom:4px;}a{color:"+(dark?"#79bcff":"#1957a6")+";}")
-            .append("code{font-family:monospace;font-size:"+size+"pt;background:"+code+";color:"+foreground+";padding:1px 3px;}")
-            .append("pre{padding:12px;margin-top:10px;margin-bottom:10px;background:"+code+";color:"+foreground+";}")
-            .append("pre code{font-size:"+size+"pt;background:"+code+";color:"+foreground+";padding:0;}")
+        style.append("p{margin-top:0;margin-bottom:16px;}ul{margin-top:0;margin-bottom:0;margin-left:24px;padding-left:0;}ol{margin-top:0;margin-bottom:0;margin-left:24px;padding-left:0;}li{margin-top:4px;margin-bottom:4px;}a{color:"+(dark?"#79bcff":"#0969da")+";}")
+            .append("code{font-family:monospace;font-size:"+Math.round(size*.85f)+"pt;background:"+code+";color:"+foreground+";padding:1px 3px;}")
+            .append("pre{padding:16px;margin-top:0;margin-bottom:16px;background:"+block+";color:"+foreground+";}")
+            .append("pre code{font-size:"+Math.round(size*.85f)+"pt;background:"+block+";color:"+foreground+";padding:0;}")
             .append("blockquote{margin:10px 0;padding:4px 12px;border-left:4px solid "+border+";}")
             .append("table{border-collapse:collapse;margin:10px 0;}th,td{border:1px solid "+border+";padding:6px 8px;}th{background:"+code+";}")
             .append("hr{border-top:1px solid "+border+";}img{max-width:100%;}")
-            .append(".markdown-alert{padding:10px;border-left:4px solid "+(dark?"#79bcff":"#1957a6")+";background:"+code+";}")
+            .append(".markdown-alert{padding:10px;border-left:4px solid "+(dark?"#79bcff":"#0969da")+";background:"+code+";}")
             .append(".markdown-alert-title{font-weight:bold;margin-top:0;}")
+            .append(".video-card{padding:16px;margin-top:8px;margin-bottom:16px;border:1px solid "+border+";background:"+block+";}")
             .append(".blocked-image{font-style:italic;}.task-list-item{list-style-type:none;}");
         String[] kinds={"note","tip","important","warning","caution"};
-        String[] accents=dark?new String[]{"#79bcff","#70c797","#bc9aff","#e7bd65","#ff939a"}:new String[]{"#1957a6","#247847","#7952b3","#986600","#b32d3a"};
-        for(int i=0;i<kinds.length;i++)style.append(".markdown-alert-"+kinds[i]+"{padding:10px;border-left:4px solid "+accents[i]+";background:"+code+";}");
+        String[] accents=dark?new String[]{"#79bcff","#70c797","#bc9aff","#e7bd65","#ff939a"}:new String[]{"#0969da","#247847","#7952b3","#986600","#b32d3a"};
+        for(int i=0;i<kinds.length;i++)style.append(".markdown-alert-"+kinds[i]+"{padding:10px;border-left:4px solid "+accents[i]+";background:"+background+";} .markdown-alert-"+kinds[i]+" .markdown-alert-title{color:"+accents[i]+";}");
         return "<!doctype html><html><head><meta charset=\"utf-8\"><title>"+escapeHtml(title)+"</title><style>"+style+"</style></head><body>"+body+"</body></html>";
     }
 
@@ -134,7 +135,7 @@ final class MarkdownPreviewRenderer {
             }
             String safe=safeUrl(target);
             String replacement=safe.isBlank()?"<p>Video unavailable: no supported source.</p>"
-                :"<p><a href=\""+escapeAttribute(safe)+"\">Open video</a> (opens outside the preview)</p>";
+                :"<div class=\"video-card\"><p><strong>Video</strong></p><p><a href=\""+escapeAttribute(safe)+"\">Open video</a> (opens outside the preview)</p></div>";
             videos.appendReplacement(output,Matcher.quoteReplacement(replacement));
         }
         videos.appendTail(output);return output.toString();
@@ -335,7 +336,9 @@ final class MarkdownPreviewRenderer {
             images.appendReplacement(output, Matcher.quoteReplacement(replacement));
         }
         images.appendTail(output);
-        return output.toString();
+        // Swing drops collapsible whitespace after image links; retain the author's separator
+        return output.toString().replaceAll("(?is)</a>\\s+(?=<a\\b[^>]*>\\s*<img\\b)","</a>&#160;")
+            .replaceAll("(?is)(<img\\b[^>]*>)\\s+(?=<img\\b)","$1&#160;");
     }
 
     private static String imageLabel(String source) {

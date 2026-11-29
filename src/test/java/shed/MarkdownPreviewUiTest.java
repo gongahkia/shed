@@ -34,7 +34,9 @@ class MarkdownPreviewUiTest {
                 var pane=pane("# Heading `symbol`\n\nBody `inline`\n\n```\nblock\n```\n",800,bg,fg);
                 GlyphView heading=word(pane,"Heading"),symbol=word(pane,"symbol"),inline=word(pane,"inline"),block=word(pane,"block");
                 assertEquals(heading.getFont().getSize(),symbol.getFont().getSize());
-                assertEquals(inline.getBackground(),block.getBackground(),"nested code must not paint a second background");
+                var styles=((javax.swing.text.html.HTMLDocument)block.getDocument()).getStyleSheet();
+                assertEquals(styles.getBackground(styles.getRule("pre")),block.getBackground(),"nested code must match the fenced panel background");
+                assertNotEquals(bg,inline.getBackground(),"inline code needs a visible pill background");
                 for(var glyph:new GlyphView[]{inline,block}){
                     assertNotNull(glyph.getBackground());double a=luminance(glyph.getForeground()),b=luminance(glyph.getBackground());
                     assertTrue((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,"code contrast");

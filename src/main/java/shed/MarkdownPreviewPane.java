@@ -111,12 +111,14 @@ final class MarkdownPreviewPane extends JPanel {
         refreshAppearance();
     }
 
+    private Font readingFont(){var font=fontSupplier.get();return font.deriveFont(font.getSize2D()*16f/13f);}
+
     void refreshAppearance() {
         if (disposed) return;
-        Font font = fontSupplier.get();
+        Font font = readingFont();
         Color background = backgroundSupplier.get();
         Color foreground = foregroundSupplier.get();
-        title.setFont(font);
+        title.setFont(fontSupplier.get());
         title.setBackground(background);
         title.setForeground(foreground);
         title.setOpaque(true);
@@ -168,7 +170,7 @@ final class MarkdownPreviewPane extends JPanel {
         if (disposed) return;
         renderTimer.stop();
         int scrollPosition = scrollPane.getVerticalScrollBar().getValue();
-        Font font = fontSupplier.get();
+        Font font = readingFont();
         Color background = backgroundSupplier.get();
         Color foreground = foregroundSupplier.get();
         title.setText("Markdown Preview — " + source.getDisplayName());

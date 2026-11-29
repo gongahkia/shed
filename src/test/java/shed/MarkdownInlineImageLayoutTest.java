@@ -41,6 +41,7 @@ class MarkdownInlineImageLayoutTest {
                 if(width==900)for(var view:views)assertTrue(view.bounds().width>=view.view().getPreferredSpan(View.X_AXIS)-1,"wide viewport must reserve the natural badge width: "+view);
                 var frame=new BufferedImage(width,400,BufferedImage.TYPE_INT_RGB);var graphics=frame.createGraphics();try{pane.paint(graphics);}finally{graphics.dispose();}
                 for(int y=0;y<400;y++)for(int x=0;x<width;x++)for(int i=0;i<3;i++)if(frame.getRGB(x,y)==colors[i].getRGB())assertTrue(views.get(i).bounds().contains(x,y),"image ink at "+x+","+y+" escaped "+views.get(i).bounds());
+                if(width==900)for(int i=0;i<2;i++)assertTrue(views.get(i+1).bounds().x>views.get(i).bounds().getMaxX(),"source whitespace must separate badges");
                 for(int i=0;i<3;i++)for(int j=i+1;j<3;j++)assertFalse(views.get(i).bounds().intersects(views.get(j).bounds()),"badges overlap at width "+width+": "+views);
             });
         }

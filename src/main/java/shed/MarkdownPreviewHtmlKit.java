@@ -28,7 +28,8 @@ final class MarkdownPreviewHtmlKit extends HTMLEditorKit {
             if(tag==javax.swing.text.html.HTML.Tag.CONTENT&&!nested)return new javax.swing.text.html.InlineView(element){
                 @Override public float getMinimumSpan(int axis){return axis==X_AXIS?0:super.getMinimumSpan(axis);}
                 @Override public int getBreakWeight(int axis,float position,float length){
-                    return axis==X_AXIS&&getPreferredSpan(axis)>length?GoodBreakWeight:super.getBreakWeight(axis,position,length);
+                    int natural=super.getBreakWeight(axis,position,length);
+                    return axis==X_AXIS&&natural==BadBreakWeight&&getPreferredSpan(axis)>length?GoodBreakWeight:natural;
                 }
             };
             return stock.create(element);
@@ -107,7 +108,20 @@ final class MarkdownPreviewHtmlKit extends HTMLEditorKit {
             boolean table=getElement().getAttributes().getAttribute(javax.swing.text.StyleConstants.NameAttribute)==javax.swing.text.html.HTML.Tag.TABLE;
             content.getAccessibleContext().setAccessibleName(table?"Markdown table":"Markdown code block");
             scroll=new javax.swing.JScrollPane(content,javax.swing.JScrollPane.VERTICAL_SCROLLBAR_NEVER,javax.swing.JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
-            scroll.setBorder(javax.swing.BorderFactory.createEmptyBorder());return scroll;
+            scroll.setBorder(javax.swing.BorderFactory.createEmptyBorder());
+            if(table)return scroll;
+            var copy=new javax.swing.JButton(WorkbenchIcons.COPY);copy.setToolTipText("Copy code");copy.setBorderPainted(false);copy.setContentAreaFilled(false);copy.getAccessibleContext().setAccessibleName("Copy code");copy.setMargin(new java.awt.Insets(2,3,2,3));
+            copy.addActionListener(event->{
+                try{
+                    String code=getDocument().getText(getStartOffset(),Math.min(getDocument().getLength(),getEndOffset())-getStartOffset());
+                    java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(code),null);
+                    copy.setToolTipText("Copied");
+                }catch(javax.swing.text.BadLocationException|IllegalStateException|java.awt.HeadlessException error){copy.setToolTipText("Unable to copy: "+error.getMessage());}
+            });
+            var panel=new javax.swing.JPanel(null){
+                @Override public void doLayout(){scroll.setBounds(0,0,getWidth(),getHeight());var size=copy.getPreferredSize();copy.setBounds(Math.max(0,getWidth()-size.width-8),6,size.width,size.height);}
+            };
+            panel.add(scroll);panel.add(copy);panel.setComponentZOrder(copy,0);return panel;
         }
         private void reloadContent(){
             var document=(HTMLDocument)getDocument();
@@ -148,8 +162,8 @@ final class MarkdownPreviewHtmlKit extends HTMLEditorKit {
             super.paint(graphics,allocation);
             if(scroll!=null&&getContainer()!=null&&!getContainer().isShowing()){
                 // ComponentView's AWT wrapper cannot paint children without a display peer
-                layout(scroll);var bounds=allocation.getBounds();var local=graphics.create(bounds.x,bounds.y,bounds.width,bounds.height);
-                try{scroll.paint(local);}finally{local.dispose();}
+                var component=(java.awt.Container)getComponent();layout(component);var bounds=allocation.getBounds();var local=graphics.create(bounds.x,bounds.y,bounds.width,bounds.height);
+                try{component.paint(local);}finally{local.dispose();}
             }
         }
         private static void layout(java.awt.Container container){

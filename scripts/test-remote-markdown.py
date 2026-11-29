@@ -22,7 +22,7 @@ def main():
     output = args.output.absolute()
     output.mkdir(parents=True, exist_ok=False)
     fixture = Fixture()
-    report = {'headless': True, 'live_https': True, 'jar_sha256': digest(jar), 'exit': 1}
+    report = {'headless': True, 'live_https': True, 'jar_sha256': digest(jar), 'readme_sha256': digest(ROOT / 'README.md'), 'exit': 1}
     try:
         fixture.validate()
         classes = fixture.run_root / 'classes'
@@ -33,7 +33,7 @@ def main():
                        env=fixture.env, check=True, timeout=30, capture_output=True, text=True)
         command = [str(jdk / 'bin/java'), '-Xmx512m', '-Djava.awt.headless=true',
                    f'-Duser.home={fixture.env["HOME"]}', f'-Djava.io.tmpdir={fixture.env["TMPDIR"]}',
-                   '-cp', str(classes) + ':' + str(jar), 'shed.MarkdownRemoteImageSmoke', str(output / 'loaded.png')]
+                   '-cp', str(classes) + ':' + str(jar), 'shed.MarkdownRemoteImageSmoke', str(output / 'loaded.png'), str(ROOT / 'README.md')]
         result = subprocess.run(command, env=fixture.env, stdin=subprocess.DEVNULL, capture_output=True,
                                 text=True, timeout=60)
         report.update(command=command, stdout=result.stdout, stderr=result.stderr,

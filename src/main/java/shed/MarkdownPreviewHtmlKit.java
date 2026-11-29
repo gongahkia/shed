@@ -18,7 +18,10 @@ final class MarkdownPreviewHtmlKit extends HTMLEditorKit {
         var stock=super.getViewFactory();
         return element->{
             Object tag=element.getAttributes().getAttribute(javax.swing.text.StyleConstants.NameAttribute);
-            if(tag==javax.swing.text.html.HTML.Tag.IMG)return new ResponsiveImage(element);
+            if(tag==javax.swing.text.html.HTML.Tag.IMG){
+                if(!nested&&"Mermaid diagram".equals(element.getAttributes().getAttribute(javax.swing.text.html.HTML.Attribute.ALT)))return new MarkdownDiagramView(element);
+                return new ResponsiveImage(element);
+            }
             if(!nested&&(tag==javax.swing.text.html.HTML.Tag.PRE||tag==javax.swing.text.html.HTML.Tag.TABLE))return new ScrollBlock(element);
             if(tag==javax.swing.text.html.HTML.Tag.CONTENT&&!nested)return new javax.swing.text.html.InlineView(element){
                 @Override public float getMinimumSpan(int axis){return axis==X_AXIS?0:super.getMinimumSpan(axis);}

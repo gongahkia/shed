@@ -14,7 +14,7 @@
 
 The parser is CommonMark with the formal [GFM extensions](https://github.github.com/gfm/): tables, task lists, strikethrough and extended autolinks. GitHub-style alerts, footnotes and heading anchors are also enabled. Alert kind is retained and rendered with a distinct border using a single CSS class that Swing can match.
 
-This is not a browser implementing every GitHub website feature. Raw HTML uses Shed's existing stricter sanitization and resource policy: scripts, iframes, event handlers and arbitrary styling remain unavailable. Videos remain explicit external links. Remote preview images are opt-in; relative/local images retain their existing policy. GFM itself does not specify math, Mermaid, footnotes or alerts; those are separately supported extensions.
+This is not a browser implementing every GitHub website feature. Raw HTML uses Shed's existing stricter sanitization and resource policy: scripts, iframes, event handlers and arbitrary styling remain unavailable. Videos remain explicit external links. Normal previews load bounded remote HTTPS images by default after a person opens the preview; setting `markdown.preview.remote.images` to `false` disables them. Offline audit fixtures and agent-opened previews keep remote requests disabled. Relative/local images retain their existing policy. GFM itself does not specify math, Mermaid, footnotes or alerts; those are separately supported extensions.
 
 The bundled MathJax TeX packages are base, AMS, newcommand, configmacros, textmacros, boldsymbol, cancel, mathtools, mhchem, braket, physics and color. Matrices, aligned equations, fractions, chemistry and cancellation are qualified by engine/raster tests. Macros are local to each expression. Dynamic package loading, arbitrary HTML, external links/images and complete LaTeX documents are unavailable; unsupported math remains source text. MathJax's own scope is described in its [TeX differences](https://docs.mathjax.org/en/latest/input/tex/differences.html). Offline direct linking follows the [official module approach](https://docs.mathjax.org/en/v4.1/server/direct.html).
 
@@ -56,3 +56,17 @@ The final packaged-JAR run completed all 36 samples and verified every trailing 
 - A disposable real-Git fixture passed 157 ignored-entry checks, including tracked exceptions, nested repositories, Unicode paths, batch boundaries, info and global exclusions. The committed `ExplorerIgnoreProbe` provides a read-only integration probe for reproducing these checks.
 - Raw runner evidence is copied into `target/markdown-preview-followup-evidence/`. Benchmark reports retain raw samples, commands and JAR/probe hashes. `git diff --check` passed.
 - No native desktop windows, browser automation, live HTTPS image downloads or compositor/fractional-scale tests were run. Mermaid zoom uses cached raster images; extreme enlargement may soften edges. The formal extensions and fixtures above are qualified, not every third-party Markdown dialect or arbitrary MathJax package.
+
+## Live remote-image verification
+
+The disabled badges in the offline scroll-capture audit reflect its explicit `() -> false` fixture, not the normal application's default. On 2026-11-29 the separate live packaged-JAR check downloaded, decoded and painted all three real README badges: two Shields SVGs (108×20 each) and the GitHub Actions SVG (183×20). It waits for Swing's image views to load before capturing. The report and actual rendered capture are in `target/remote-image-smoke-qualified/`.
+
+Run the explicit network check without opening a desktop window:
+
+```sh
+python3 scripts/test-remote-markdown.py \
+  --jdk "$(scripts/resolve-toolchain.sh home)" \
+  --output target/remote-images-live
+```
+
+The output directory must be new. This uses the packaged JAR and disposable home/cache directories; the ordinary offline test suite still makes no remote-image requests.

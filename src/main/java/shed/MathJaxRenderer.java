@@ -14,7 +14,7 @@ final class MathJaxRenderer {
     private static Value renderer;
     private MathJaxRenderer() { }
 
-    // callers serialize this shared Graal context with MarkdownPreviewAssets.MATH_LOCK
+    // a Graal context can be entered by only one preview worker at a time
     static synchronized String render(String formula, boolean display, float size, Color foreground, int maxWidth, int maxHeight) throws IOException {
         if (!Float.isFinite(size) || size <= 0 || size > 256) throw new IOException("invalid math size");
         try {

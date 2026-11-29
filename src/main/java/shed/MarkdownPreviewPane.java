@@ -25,6 +25,7 @@ import javax.swing.event.HyperlinkEvent;
 
 final class MarkdownPreviewPane extends JPanel {
     private static final int RENDER_DEBOUNCE_MS = 120;
+    private static final java.util.regex.Pattern MEDIA_FENCE=java.util.regex.Pattern.compile("(?im)^ {0,3}(?:`{3,}|~{3,})[ \t]*(?:mermaid|math)\\b");
     private static final int MAX_DEFERRED_SCROLL_SYNCS = 3;
     private final FileBuffer source;
     private final Supplier<Font> fontSupplier;
@@ -43,9 +44,12 @@ final class MarkdownPreviewPane extends JPanel {
     private final CaretListener sourceCaretListener;
     private final java.awt.event.AdjustmentListener sourceScrollListener;
     private String html = "";
-    private boolean disposed;
+    private volatile boolean disposed;
+    private boolean rendering;
+    private volatile long renderGeneration;
+    private java.util.concurrent.ThreadPoolExecutor renderWorker;
     private long renderedRevision=-1;
-    boolean currentForAgent(){return !disposed && renderedRevision==source.documentRevision() && !renderTimer.isRunning();}
+    boolean currentForAgent(){return !disposed && renderedRevision==source.documentRevision() && !renderTimer.isRunning() && !rendering;}
     javax.swing.JComponent viewportForAgent(){return scrollPane.getViewport();}
     private boolean syncQueued;
     private boolean syncToCaret;
@@ -148,7 +152,12 @@ final class MarkdownPreviewPane extends JPanel {
         source.getDocument().removeDocumentListener(sourceListener);
         sourcePane.getTextArea().removeCaretListener(sourceCaretListener);
         sourcePane.getScrollPane().getVerticalScrollBar().removeAdjustmentListener(sourceScrollListener);
-        assets.close();
+        renderGeneration++;
+        if(renderWorker==null)assets.close();
+        else {
+            // the active render owns the cache until it finishes; close it on the same worker
+            renderWorker.getQueue().clear();renderWorker.execute(assets::close);renderWorker.shutdown();
+        }
     }
 
     private void scheduleRender() {
@@ -157,19 +166,54 @@ final class MarkdownPreviewPane extends JPanel {
 
     private void renderNow() {
         if (disposed) return;
+        renderTimer.stop();
         int scrollPosition = scrollPane.getVerticalScrollBar().getValue();
         Font font = fontSupplier.get();
         Color background = backgroundSupplier.get();
         Color foreground = foregroundSupplier.get();
         title.setText("Markdown Preview — " + source.getDisplayName());
-        html = MarkdownPreviewRenderer.render(source.getFullContent(), source.getDisplayName(), font, background, foreground, assets, source.getFile());
-        preview.setText(html);
-        renderedRevision=source.documentRevision();
-        if (isScrollSyncEnabled()) {
-            queueSourceSync(false);
-        } else {
-            SwingUtilities.invokeLater(() -> scrollPane.getVerticalScrollBar().setValue(scrollPosition));
+        String content=source.getFullContent();String name=source.getDisplayName();java.io.File file=source.getFile();
+        long revision=source.documentRevision(),generation=++renderGeneration;
+        boolean backgroundRender=content.length()>16_384||content.indexOf('$')>=0||content.contains("\\(")||content.contains("\\[")||MEDIA_FENCE.matcher(content).find();
+        if(!backgroundRender){
+            rendering=false;
+            applyRender(MarkdownPreviewRenderer.render(content,name,font,background,foreground,assets,file),null,revision,generation,scrollPosition);
+            return;
         }
+        rendering=true;
+        if(renderWorker==null)renderWorker=new java.util.concurrent.ThreadPoolExecutor(1,1,0,java.util.concurrent.TimeUnit.MILLISECONDS,
+            new java.util.concurrent.ArrayBlockingQueue<>(1),task->{var thread=new Thread(task,"shed-markdown-render");thread.setDaemon(true);return thread;},
+            new java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy());
+        renderWorker.execute(()->{
+            try {
+                if(disposed||generation!=renderGeneration)return;
+                String result=MarkdownPreviewRenderer.render(content,name,font,background,foreground,assets,file);
+                if(disposed||generation!=renderGeneration)return;
+                var document=MarkdownPreviewHtmlKit.prepare(result,()->disposed||generation!=renderGeneration);
+                SwingUtilities.invokeLater(()->applyRender(result,document,revision,generation,scrollPosition));
+            }catch(Exception error){
+                SwingUtilities.invokeLater(()->{
+                    if(disposed||generation!=renderGeneration)return;
+                    rendering=false;title.setText("Markdown Preview — "+name+" (render failed)");title.setToolTipText(error.getMessage());
+                });
+            }
+        });
+    }
+
+    private void applyRender(String result,javax.swing.text.Document document,long revision,long generation,int scrollPosition){
+        if(disposed||generation!=renderGeneration||revision!=source.documentRevision())return;
+        rendering=false;title.setToolTipText(null);
+        if(!result.equals(html)){
+            html=result;
+            if(document==null){
+                try{document=MarkdownPreviewHtmlKit.prepare(html);}
+                catch(java.io.IOException|javax.swing.text.BadLocationException error){throw new IllegalStateException("Cannot parse generated preview",error);}
+            }
+            preview.setDocument(document);
+        }
+        renderedRevision=revision;
+        if (isScrollSyncEnabled()) queueSourceSync(false);
+        else SwingUtilities.invokeLater(()->{if(!disposed&&generation==renderGeneration)scrollPane.getVerticalScrollBar().setValue(scrollPosition);});
     }
 
     int getVerticalScrollPosition() {

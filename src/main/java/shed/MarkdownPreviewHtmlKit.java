@@ -10,6 +10,8 @@ import javax.swing.text.html.StyleSheet;
 /** Keeps HTMLReader's per-line ElementSpecs from copying an entire PRE text buffer. */
 final class MarkdownPreviewHtmlKit extends HTMLEditorKit {
     static final String FOCUS_HANDLER="shed.markdown.focusHandler",KEY_HANDLER="shed.markdown.keyHandler";
+    private static final String BLOCK_CSS="shed.markdown.blockCss";
+    private static final String PREPARED_BLOCKS="shed.markdown.preparedBlocks";
     private final boolean nested;
     MarkdownPreviewHtmlKit() { this(false); }
     private MarkdownPreviewHtmlKit(boolean nested) { this.nested=nested; }
@@ -89,14 +91,15 @@ final class MarkdownPreviewHtmlKit extends HTMLEditorKit {
             scroll.setBorder(javax.swing.BorderFactory.createEmptyBorder());return scroll;
         }
         private void reloadContent(){
-            var kit=(MarkdownPreviewHtmlKit)content.getEditorKit();
             var document=(HTMLDocument)getDocument();
             try{
-                var html=new java.io.StringWriter();new HTMLEditorKit().write(html,document,getStartOffset(),Math.min(document.getLength(),getEndOffset())-getStartOffset());
-                var child=(HTMLDocument)kit.createDefaultDocument();child.setBase(document.getBase());child.getStyleSheet().addStyleSheet(document.getStyleSheet());
-                kit.read(new java.io.StringReader(html.toString()),child,0);child.getStyleSheet().addRule("body{margin:0;padding:0;}");content.setDocument(child);
+                Object prepared=document.getProperty(PREPARED_BLOCKS);
+                var child=prepared instanceof java.util.Map<?,?> blocks&&blocks.get(getStartOffset()) instanceof HTMLDocument found
+                    ?found:blockDocument(document,getElement());
+                content.setDocument(child);
             }catch(java.io.IOException|javax.swing.text.BadLocationException error){content.setText("Unable to display block: "+error.getMessage());}
         }
+
         private boolean refreshQueued;
         private void refreshContent(){
             if(refreshQueued)return;refreshQueued=true;
@@ -133,6 +136,41 @@ final class MarkdownPreviewHtmlKit extends HTMLEditorKit {
         private static void layout(java.awt.Container container){
             container.doLayout();for(var child:container.getComponents())if(child instanceof java.awt.Container nested)layout(nested);
         }
+    }
+
+    /** Parse every embedded block before attaching views; no component or EDT work here. */
+    static HTMLDocument prepare(String html) throws java.io.IOException,javax.swing.text.BadLocationException {
+        return prepare(html,()->false);
+    }
+    static HTMLDocument prepare(String html,java.util.function.BooleanSupplier cancelled) throws java.io.IOException,javax.swing.text.BadLocationException {
+        var kit=new MarkdownPreviewHtmlKit();var document=(HTMLDocument)kit.createDefaultDocument();
+        kit.read(new java.io.StringReader(html),document,0);
+        int styleStart=html.indexOf("<style>"),styleEnd=html.indexOf("</style>");
+        if(styleStart>=0&&styleEnd>styleStart)document.putProperty(BLOCK_CSS,html.substring(styleStart+7,styleEnd));
+        var blocks=new java.util.HashMap<Integer,HTMLDocument>();
+        var elements=new javax.swing.text.ElementIterator(document);int end=-1;
+        for(var element=elements.first();element!=null;element=elements.next()){
+            if(cancelled.getAsBoolean())throw new java.util.concurrent.CancellationException("preview superseded");
+            if(element.getStartOffset()<end)continue;
+            Object tag=element.getAttributes().getAttribute(javax.swing.text.StyleConstants.NameAttribute);
+            if(tag==javax.swing.text.html.HTML.Tag.PRE||tag==javax.swing.text.html.HTML.Tag.TABLE){
+                blocks.put(element.getStartOffset(),blockDocument(document,element));end=element.getEndOffset();
+            }
+        }
+        document.putProperty(PREPARED_BLOCKS,blocks);return document;
+    }
+    private static HTMLDocument blockDocument(HTMLDocument parent,javax.swing.text.Element element) throws java.io.IOException,javax.swing.text.BadLocationException {
+        var html=new java.io.StringWriter();
+        var writer=new javax.swing.text.html.HTMLWriter(html,parent,element.getStartOffset(),Math.min(parent.getLength(),element.getEndOffset())-element.getStartOffset()){
+            // traverse only this block, rather than walking the full document once per block
+            @Override protected javax.swing.text.ElementIterator getElementIterator(){return new javax.swing.text.ElementIterator(element);}
+        };
+        writer.write();var kit=new MarkdownPreviewHtmlKit(true);var child=(HTMLDocument)kit.createDefaultDocument();
+        child.setBase(parent.getBase());
+        // flatten generated CSS: nested linked sheets multiply inherited attribute lookups in Swing
+        if(parent.getProperty(BLOCK_CSS) instanceof String css)child.getStyleSheet().addRule(css);
+        else {child.getStyleSheet().removeStyleSheet(kit.getStyleSheet());child.getStyleSheet().addStyleSheet(parent.getStyleSheet());}
+        kit.read(new java.io.StringReader(html.toString()),child,0);child.getStyleSheet().addRule("body{margin:0;padding:0;}");return child;
     }
 
     @Override public Document createDefaultDocument() {

@@ -13,13 +13,13 @@ class MarkdownDiagramViewTest {
             var scroll=find(panel,JScrollPane.class);var canvas=scroll.getViewport().getView();
             int initial=canvas.getPreferredSize().width;
             assertTrue(initial<=500);
-            button(panel,"100%").doClick();layout(panel);
+            button(panel,"100%").doClick(0);layout(panel);
             assertEquals(1600,canvas.getPreferredSize().width);assertTrue(scroll.getHorizontalScrollBar().isVisible());
-            button(panel,"+").doClick();layout(panel);assertEquals(2000,canvas.getPreferredSize().width);
-            button(panel,"−").doClick();assertEquals(1600,canvas.getPreferredSize().width);
-            button(panel,"Fit").doClick();layout(panel);assertTrue(canvas.getPreferredSize().width<=500);
-            for(int i=0;i<30;i++)button(panel,"+").doClick();assertEquals(12800,canvas.getPreferredSize().width);
-            for(int i=0;i<60;i++)button(panel,"−").doClick();assertEquals(160,canvas.getPreferredSize().width);
+            button(panel,"+").doClick(0);layout(panel);assertEquals(2000,canvas.getPreferredSize().width);
+            button(panel,"−").doClick(0);assertEquals(1600,canvas.getPreferredSize().width);
+            button(panel,"Fit").doClick(0);layout(panel);assertTrue(canvas.getPreferredSize().width<=500);
+            for(int i=0;i<30;i++)button(panel,"+").doClick(0);assertEquals(12800,canvas.getPreferredSize().width);
+            for(int i=0;i<60;i++)button(panel,"−").doClick(0);assertEquals(160,canvas.getPreferredSize().width);
         });
     }
     @Test void generatedMermaidUsesInteractiveViewInTheActualHtmlPreview() throws Exception {
@@ -32,7 +32,7 @@ class MarkdownDiagramViewTest {
                 var image=new BufferedImage(600,500,BufferedImage.TYPE_INT_RGB);var graphics=image.createGraphics();
                 try{pane.paint(graphics);}finally{graphics.dispose();}
                 assertNotNull(button(pane,"Fit"),"generated diagram must expose its zoom controls");
-                button(pane,"100%").doClick();button(pane,"+").doClick();
+                button(pane,"100%").doClick(0);button(pane,"+").doClick(0);
             });
         }
     }

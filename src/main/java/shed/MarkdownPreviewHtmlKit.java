@@ -42,10 +42,24 @@ final class MarkdownPreviewHtmlKit extends HTMLEditorKit {
     }
 
     private static final class ResponsiveImage extends javax.swing.text.html.ImageView {
+        private int lastWidth=-1,lastHeight=-1;
+        private boolean reflowQueued;
         ResponsiveImage(javax.swing.text.Element element){super(element);}
+        private java.awt.Dimension measured(int width,int height){
+            boolean changed=lastWidth>0&&(lastWidth!=width||lastHeight!=height);lastWidth=width;lastHeight=height;
+            if(changed&&!reflowQueued){
+                reflowQueued=true;
+                javax.swing.SwingUtilities.invokeLater(()->{
+                    reflowQueued=false;if(getParent()==null)return;
+                    preferenceChanged(null,true,true);
+                    if(getContainer() instanceof javax.swing.JComponent component){component.revalidate();component.repaint();}
+                });
+            }
+            return new java.awt.Dimension(width,height);
+        }
         private java.awt.Dimension dimensions(){
             var image=getImage();int w=image==null?-1:image.getWidth(null),h=image==null?-1:image.getHeight(null);
-            if(w<=0||h<=0)return new java.awt.Dimension(16,16);
+            if(w<=0||h<=0)return measured(16,16);
             int available=contentWidth(this);double scale=1;
             Object width=getElement().getAttributes().getAttribute(javax.swing.text.html.HTML.Attribute.WIDTH);
             Object height=getElement().getAttributes().getAttribute(javax.swing.text.html.HTML.Attribute.HEIGHT);
@@ -54,15 +68,20 @@ final class MarkdownPreviewHtmlKit extends HTMLEditorKit {
                 else if(height!=null&&!height.toString().endsWith("%"))scale=Double.parseDouble(height.toString())/h;
             }catch(NumberFormatException ignored){ }
             scale=Math.min(scale,(double)available/w);
-            return new java.awt.Dimension(Math.max(1,(int)Math.round(w*scale)),Math.max(1,(int)Math.round(h*scale)));
+            return measured(Math.max(1,(int)Math.round(w*scale)),Math.max(1,(int)Math.round(h*scale)));
         }
         @Override public float getPreferredSpan(int axis){var size=dimensions();return axis==X_AXIS?size.width:size.height;}
         @Override public float getMinimumSpan(int axis){return axis==X_AXIS?0:getPreferredSpan(axis);}
         @Override public float getMaximumSpan(int axis){return getPreferredSpan(axis);}
+        @Override public int getBreakWeight(int axis,float position,float length){return axis==X_AXIS?GoodBreakWeight:super.getBreakWeight(axis,position,length);}
         @Override public void paint(java.awt.Graphics graphics,java.awt.Shape allocation){
             var image=getImage();if(image==null||image.getWidth(null)<1){super.paint(graphics,allocation);return;}
             var bounds=allocation.getBounds();var size=dimensions();var g=(java.awt.Graphics2D)graphics.create();
-            try{g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);g.drawImage(image,bounds.x,bounds.y,size.width,size.height,null);}finally{g.dispose();}
+            try{
+                g.clip(bounds);g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                double scale=Math.min(1,Math.min(bounds.width/(double)size.width,bounds.height/(double)size.height));
+                g.drawImage(image,bounds.x,bounds.y,Math.max(1,(int)Math.round(size.width*scale)),Math.max(1,(int)Math.round(size.height*scale)),null);
+            }finally{g.dispose();}
         }
     }
 

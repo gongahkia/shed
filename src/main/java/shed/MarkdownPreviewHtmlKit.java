@@ -13,13 +13,16 @@ final class MarkdownPreviewHtmlKit extends HTMLEditorKit {
     private static final String BLOCK_CSS="shed.markdown.blockCss";
     private static final String PREPARED_BLOCKS="shed.markdown.preparedBlocks";
     private final boolean nested;
+    private MarkdownVideoRegistry videos;
     MarkdownPreviewHtmlKit() { this(false); }
+    MarkdownPreviewHtmlKit(MarkdownVideoRegistry videos){this(false);this.videos=videos;}
     private MarkdownPreviewHtmlKit(boolean nested) { this.nested=nested; }
 
     @Override public javax.swing.text.ViewFactory getViewFactory() {
         var stock=super.getViewFactory();
         return element->{
             Object tag=element.getAttributes().getAttribute(javax.swing.text.StyleConstants.NameAttribute);
+            if(!nested&&videos!=null&&tag==javax.swing.text.html.HTML.Tag.DIV&&MarkdownVideoRegistry.isVideo(element))return new MarkdownVideoView(element,videos);
             if(tag==javax.swing.text.html.HTML.Tag.IMG){
                 if(!nested&&"Mermaid diagram".equals(element.getAttributes().getAttribute(javax.swing.text.html.HTML.Attribute.ALT)))return new MarkdownDiagramView(element);
                 return new ResponsiveImage(element);

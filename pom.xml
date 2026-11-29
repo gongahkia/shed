@@ -36,6 +36,7 @@
           <include>logo/shed.png</include>
           <include>providers/**</include>
           <include>mathjax/**</include>
+          <include>video-runtime/**</include>
           <include>icons/codicons/**</include>
           <include>fonts/JetBrainsMono-Regular.ttf</include>
           <include>fonts/JetBrainsMono-OFL.txt</include>

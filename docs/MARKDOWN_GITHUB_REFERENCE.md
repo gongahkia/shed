@@ -35,3 +35,7 @@ The broad source-reviewed run before the final spacing adjustment completed **76
 - Final source-reviewed headless run with the eight-scenario offline scroll audit: **764 tests: 757 passed, six optional skips, one pre-existing screenshot-coordinate error** in `AgentChangeTourTest.chunkInsertionHasNoThinTrackingCaretAndRetainsTheExactSource`. No new failures remain in the tested preview flows. Raw results are copied to `target/readme-reference-evidence/`.
 - The new geometry test checks natural widths and separator spacing on a wide viewport, wrapping under narrower widths, rectangle non-overlap and that actual image pixels remain inside their allocations. Style tests check heading code/dividers, list indentation, inline-code paragraph flow and callout colors. Existing interaction, source immutability and code-contrast tests remain enabled.
 - No desktop window or browser was opened. Native clipboard transfer, embedded video playback and compositor-specific rendering are outside this headless verification. The video card opens its media externally; code syntax highlighting and GitHub's complete browser behavior are not claimed by this layout correction.
+
+## Native video follow-up
+
+The external-only card limitation above is superseded by the lazy in-app player. See [video playback and motion qualification](MARKDOWN_VIDEO_AND_MOTION.md). The safe external link remains as a fallback; no video is loaded until Play.

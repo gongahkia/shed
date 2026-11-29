@@ -39,6 +39,7 @@ final class MarkdownPreviewPane extends JPanel {
     private final JEditorPane preview;
     private final JScrollPane scrollPane;
     private final MarkdownPreviewAssets assets;
+    private final MarkdownVideoRegistry videos;
     private final Timer renderTimer;
     private final DocumentListener sourceListener;
     private final CaretListener sourceCaretListener;
@@ -70,10 +71,11 @@ final class MarkdownPreviewPane extends JPanel {
         assets = new MarkdownPreviewAssets(remoteImagesEnabled, () -> SwingUtilities.invokeLater(this::scheduleRender));
         title = new JLabel("Markdown Preview — " + source.getDisplayName(), SwingConstants.LEADING);
         title.setBorder(BorderFactory.createEmptyBorder(7, 10, 7, 10));
+        videos=new MarkdownVideoRegistry(source::getFile,remoteImagesEnabled,linkHandler,focusHandler);
         preview = new JEditorPane();
         preview.putClientProperty(MarkdownPreviewHtmlKit.FOCUS_HANDLER,focusHandler);
         preview.putClientProperty(MarkdownPreviewHtmlKit.KEY_HANDLER,editorKeyListener);
-        preview.setEditorKit(new MarkdownPreviewHtmlKit());
+        preview.setEditorKit(new MarkdownPreviewHtmlKit(videos));
         preview.setEditable(false);
         preview.addKeyListener(editorKeyListener);
         preview.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, Boolean.TRUE);
@@ -94,6 +96,7 @@ final class MarkdownPreviewPane extends JPanel {
             @Override public void mousePressed(java.awt.event.MouseEvent event) { focusHandler.run(); }
         });
         scrollPane = new JScrollPane(preview);
+        scrollPane.getViewport().addChangeListener(event->videos.visibilityChanged());
         add(title, BorderLayout.NORTH);
         add(scrollPane, BorderLayout.CENTER);
         renderTimer = new Timer(RENDER_DEBOUNCE_MS, event -> renderNow());
@@ -150,6 +153,7 @@ final class MarkdownPreviewPane extends JPanel {
     void disposePreview() {
         if (disposed) return;
         disposed = true;
+        videos.close();
         renderTimer.stop();
         source.getDocument().removeDocumentListener(sourceListener);
         sourcePane.getTextArea().removeCaretListener(sourceCaretListener);
@@ -211,7 +215,7 @@ final class MarkdownPreviewPane extends JPanel {
                 try{document=MarkdownPreviewHtmlKit.prepare(html);}
                 catch(java.io.IOException|javax.swing.text.BadLocationException error){throw new IllegalStateException("Cannot parse generated preview",error);}
             }
-            preview.setDocument(document);
+            videos.begin(document);try{preview.setDocument(document);}finally{videos.end();}
         }
         renderedRevision=revision;
         if (isScrollSyncEnabled()) queueSourceSync(false);

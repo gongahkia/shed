@@ -107,6 +107,7 @@ final class MarkdownPreviewRenderer {
             .append(".markdown-alert{padding:10px;border-left:4px solid "+(dark?"#79bcff":"#0969da")+";background:"+code+";}")
             .append(".markdown-alert-title{font-weight:bold;margin-top:0;}")
             .append(".video-card{padding:16px;margin-top:8px;margin-bottom:16px;border:1px solid "+border+";background:"+block+";}")
+            .append(".video-card-muted{padding:16px;margin-top:8px;margin-bottom:16px;border:1px solid "+border+";background:"+block+";}")
             .append(".blocked-image{font-style:italic;}.task-list-item{list-style-type:none;}");
         String[] kinds={"note","tip","important","warning","caution"};
         String[] accents=dark?new String[]{"#79bcff","#70c797","#bc9aff","#e7bd65","#ff939a"}:new String[]{"#0969da","#247847","#7952b3","#986600","#b32d3a"};
@@ -134,8 +135,9 @@ final class MarkdownPreviewRenderer {
                 if(nested.find())target=attribute(nested.group(1),"src");
             }
             String safe=safeUrl(target);
+            boolean muted=Pattern.compile("(?i)(?:^|\\s)muted(?:\\s|=|$)").matcher(videos.group(1)).find();
             String replacement=safe.isBlank()?"<p>Video unavailable: no supported source.</p>"
-                :"<div class=\"video-card\"><p><strong>Video</strong></p><p><a href=\""+escapeAttribute(safe)+"\">Open video</a> (opens outside the preview)</p></div>";
+                :"<div class=\""+(muted?"video-card-muted":"video-card")+"\"><p><strong>Video</strong></p><p><a href=\""+escapeAttribute(safe)+"\">Open video</a> (opens outside the preview)</p></div>";
             videos.appendReplacement(output,Matcher.quoteReplacement(replacement));
         }
         videos.appendTail(output);return output.toString();

@@ -23,7 +23,7 @@ final class ChangePulse implements AutoCloseable {
         if(!keys.isEmpty()){owner.putClientProperty("shed.changePulse",keys.size());timer.start();owner.repaint();}
     }
     private boolean ownerShowing(){return owner!=null&&owner.isShowing();}
-    private boolean animated(){return !"false".equalsIgnoreCase(System.getProperty("shed.caretAnimation"))&&!Boolean.FALSE.equals(owner.getClientProperty("shed.caretAnimation"));}
+    private boolean animated(){return UiMotion.enabled(owner);}
     void advance(){if(!ownerShowing()||!animated()||++ticks>=30)clear();else owner.repaint();}
     double strength(String key){return keys.contains(key)?.20*(1-ticks/30.0)*(.6+.4*Math.cos(ticks*.55)):0;}
     boolean running(){return timer.isRunning();}

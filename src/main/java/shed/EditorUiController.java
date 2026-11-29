@@ -1057,6 +1057,7 @@ final class EditorUiController {
     }
 
     private void applyUiFontWithProfile(StartupProfile profile) {
+        editor.getRootPane().putClientProperty("prefers.reduced.motion", editor.configManager.getUiReduceMotion());
         FontUIResource interfaceFont = new FontUIResource(resolveUiFont());
         for (String type : new String[] {"Label", "Button", "ToggleButton", "CheckBox", "RadioButton", "TextField", "TextArea",
             "PasswordField", "FormattedTextField", "ComboBox", "List", "Tree", "Table", "TableHeader", "TabbedPane",

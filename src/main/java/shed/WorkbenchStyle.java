@@ -13,6 +13,7 @@ public final class WorkbenchStyle {
 
     static void install(ConfigManager config) {
         SwingTextRendering.install();
+        UiMotion.installTooltips();
         UIManager.put("shed.zoom", config.getUiZoom());
         color("shed.surface", config.getNormalColor());
         color("shed.chrome", config.getStatusBarBackground());

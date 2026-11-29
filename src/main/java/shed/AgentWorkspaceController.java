@@ -260,7 +260,7 @@ final class AgentWorkspaceController implements AutoCloseable {
                     public java.awt.Component target(String action){return owner().inlineFindBar.agentTarget(action);}
                     public void invoke(String action){owner().inlineFindBar.agentInvoke(action);}
                     public boolean current(){return owner().isDisplayable() && !owner().isTreePaneActive();}
-                    public boolean motion(){return !Boolean.FALSE.equals(owner().writingArea.getClientProperty("shed.caretAnimation")) && !"false".equalsIgnoreCase(System.getProperty("shed.caretAnimation"));}
+                    public boolean motion(){return UiMotion.enabled(owner().writingArea);}
                 },presence());
                 if (operation.endsWith("actions")) return java.util.concurrent.CompletableFuture.completedFuture(uiActions.catalog());
                 if (operation.endsWith("state")) return java.util.concurrent.CompletableFuture.completedFuture(uiActions.state());

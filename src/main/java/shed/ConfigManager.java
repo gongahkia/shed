@@ -312,6 +312,7 @@ public class ConfigManager {
         defineDefault("ui.font.size", DEFAULT_UI_FONT_SIZE);
         defineDefault("ui.zoom", DEFAULT_UI_ZOOM);
         defineDefault("ui.density", "default");
+        defineDefault("ui.reduce.motion", false);
         defineDefault("terminal.font.family", DEFAULT_TERMINAL_FONT_FAMILY);
         defineDefault("terminal.font.size", DEFAULT_TERMINAL_FONT_SIZE);
         defineDefault("terminal.default.profile", DEFAULT_TERMINAL_DEFAULT_PROFILE);
@@ -461,6 +462,7 @@ public class ConfigManager {
             case "font.size" -> "Editor font size";
             case "ui.font.family" -> "Application UI font family; empty uses the shared sans-serif interface font";
             case "ui.font.size" -> "Application UI font size; zero uses the shared 13-point interface size";
+            case "ui.reduce.motion" -> "Reduce optional cursor, scrolling and agent motion while keeping state feedback visible";
             case "ui.zoom" -> "Application interface scale; Ctrl/Cmd + and Ctrl/Cmd - adjust it live; Ctrl/Cmd 0 resets it";
             case "ui.density" -> "Workbench spacing preset; independent of editor fonts and interface zoom";
             case "terminal.font.family" -> "Terminal font family";
@@ -1112,6 +1114,8 @@ public class ConfigManager {
     }
 
     public boolean getOpenEditorsVisible() { return getBoolean("ui.open_editors.visible", true); }
+
+    public boolean getUiReduceMotion() { return getBoolean("ui.reduce.motion", false); }
 
     public double getUiZoom() {
         return UiZoom.clamp(getDouble("ui.zoom", DEFAULT_UI_ZOOM));

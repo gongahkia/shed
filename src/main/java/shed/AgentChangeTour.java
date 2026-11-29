@@ -55,7 +55,7 @@ final class AgentChangeTour implements AutoCloseable {
         if(!animated()){fromY=viewport.getViewPosition().y;presentation.moveMarker(0,ranges.getFirst().end());reveal(ranges.getFirst().start(),1);end(false);return;}
         begin(System.nanoTime());timer.start();
     }
-    private boolean animated(){return !"false".equalsIgnoreCase(System.getProperty("shed.caretAnimation"))&&!Boolean.FALSE.equals(area.getClientProperty("shed.caretAnimation"));}
+    private boolean animated(){return UiMotion.enabled(area);}
     private void begin(long now){
         started=now;fromY=viewport.getViewPosition().y;presentation.showApplied(ranges);presentation.setAgentName(name);version=presentation.version();
         groupEnd=index+1;

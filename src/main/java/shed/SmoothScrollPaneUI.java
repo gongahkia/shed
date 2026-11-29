@@ -87,7 +87,7 @@ public final class SmoothScrollPaneUI extends BasicScrollPaneUI {
     private static boolean canScroll(JScrollBar bar){return bar!=null&&bar.isEnabled()&&bar.getMaximum()-bar.getVisibleAmount()>bar.getMinimum();}
     private static double clamp(JScrollBar bar,double value){return Math.max(bar.getMinimum(),Math.min(bar.getMaximum()-bar.getVisibleAmount(),value));}
     private boolean animated(){
-        if("false".equalsIgnoreCase(System.getProperty("shed.caretAnimation"))||Boolean.getBoolean("prefers.reduced.motion"))return false;
+        if(!UiMotion.enabled(view)||!UiMotion.enabled(scrollpane))return false;
         if(view instanceof JComponent component&&Boolean.FALSE.equals(component.getClientProperty("shed.caretAnimation")))return false;
         for(Component current=scrollpane;current!=null;current=current.getParent())if(current instanceof JComponent component&&(Boolean.FALSE.equals(component.getClientProperty("shed.caretAnimation"))||Boolean.FALSE.equals(component.getClientProperty("shed.smoothScrolling"))))return false;
         return true;

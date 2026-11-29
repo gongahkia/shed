@@ -72,7 +72,7 @@ final class AgentTerminalDecoration implements AutoCloseable {
             }
         }finally{g.dispose();}
     }
-    private boolean animated(){return !Boolean.FALSE.equals(input.getClientProperty("shed.caretAnimation"))&&!"false".equalsIgnoreCase(System.getProperty("shed.caretAnimation"));}
+    private boolean animated(){return UiMotion.enabled(input);}
     void pulse(){
         long now=System.nanoTime();if(closed||now-lastPaint<50_000_000L)return;lastPaint=now;
         int w=terminal.getWidth(),h=terminal.getHeight();terminal.repaint(0,0,w,3);terminal.repaint(0,h-3,w,3);terminal.repaint(0,0,3,h);terminal.repaint(w-3,0,3,h);

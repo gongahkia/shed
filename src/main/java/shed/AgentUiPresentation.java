@@ -66,7 +66,7 @@ final class AgentUiPresentation extends JComponent implements AutoCloseable {
             if(screen!=null){SwingUtilities.convertPointFromScreen(screen,this);point=new Point2D.Double(screen.x,screen.y);}
             else point = new Point2D.Double(initial.x - 35, initial.y + 25);
         }
-        this.target = new WeakReference<>(control); this.agent = agent; this.motion = motion;
+        this.target = new WeakReference<>(control); this.agent = agent; this.motion = motion && UiMotion.enabled(control);
         explicitPoint = null; activity = ""; badgeOnly=false;
         color=AgentTextPulse.color(control,"success");logo = ProviderIcons.forValue(agent, color);
         origin = new Point2D.Double(point.x, point.y); progress = 0; typing = false; settled = false;
@@ -87,6 +87,7 @@ final class AgentUiPresentation extends JComponent implements AutoCloseable {
     void frame(float progress, boolean typing) {
         requireEdt();
         Rectangle old = drawingBounds();
+        motion = motion && UiMotion.enabled(target.get());
         this.progress = Math.clamp(progress, 0, 1); this.typing = typing;
         cursorAlpha=motion?Math.clamp(cursorAlpha+(badgeOnly?-.16f:.16f),0,1):badgeOnly?0:1;
         if(typing&&!following)explicitPoint=null;

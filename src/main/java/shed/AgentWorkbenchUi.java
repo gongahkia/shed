@@ -52,7 +52,7 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
     public void completed(String operation,String target){editor.agentDelegation().uiCompleted(operation);}
     public boolean current(){return !closed&&live.getAsBoolean()&&editor.isDisplayable()&&Objects.equals(root,editor.workspaceController.activeRoot())&&generation==editor.workspaceRoots.generation();}
     public boolean permitted(AgentUiPermission permission){return editor.agentDelegation().uiAllowed(permission);}
-    public boolean motion(){return !Boolean.FALSE.equals(editor.writingArea.getClientProperty("shed.caretAnimation"))&&!"false".equalsIgnoreCase(System.getProperty("shed.caretAnimation"));}
+    public boolean motion(){return UiMotion.enabled(editor.writingArea);}
     public JRootPane root(){return editor.getRootPane();}
     public String contextKey(){var key=new StringBuilder().append(generation).append(':').append(editor.getActivePane()==null?"none":editor.getActivePane().observationId());for(var pane:editor.editorPanes)if(!pane.isDisposed()&&pane.getBuffer()!=null)key.append(pane.observationId()).append(':').append(editor.agentDocumentIdentity(pane.getBuffer())).append(':').append(pane.getBuffer().documentRevision());return key.toString();}
     private boolean allowed(FileBuffer buffer){

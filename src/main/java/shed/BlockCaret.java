@@ -120,8 +120,7 @@ class BlockCaret extends DefaultCaret {
 
     private boolean animate(JTextComponent component) {
         return component.isShowing() && getDot() == getMark()
-            && !Boolean.FALSE.equals(component.getClientProperty("shed.caretAnimation"))
-            && !"false".equalsIgnoreCase(System.getProperty("shed.caretAnimation"))
+            && UiMotion.enabled(component)
             && !(component.getUI() instanceof InlineCompletionDisplay preview && preview.showing());
     }
 

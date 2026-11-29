@@ -115,8 +115,7 @@ final class AgentEditPresentation implements AutoCloseable {
     }
     void finishTour() { checkEdt(); touring=false; repaintRanges(); }
     private boolean animated() {
-        return !"false".equalsIgnoreCase(System.getProperty("shed.caretAnimation"))
-            && !Boolean.FALSE.equals(area.getClientProperty("shed.caretAnimation"));
+        return UiMotion.enabled(area);
     }
     boolean available() {
         return document.getLength() <= EditorNavigation.MAX_BOUNDARY_UNITS

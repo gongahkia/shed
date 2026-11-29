@@ -16,8 +16,8 @@ class AnimatedTerminalPanel extends TerminalPanel {
     private boolean disposed;
     private final CaretMotion motion = new CaretMotion();
     private final Timer animation = new Timer(16, event -> {
-        if (disposed || !isShowing() || !isFocusOwner()&&!Boolean.TRUE.equals(getClientProperty("shed.agentControl"))) resetMotion();
-        repaint(0, 0, getWidth(), getHeight());
+        if (disposed || !isShowing() || !UiMotion.enabled(this) || !isFocusOwner()&&!Boolean.TRUE.equals(getClientProperty("shed.agentControl"))) {resetMotion();return;}
+        if(this.target!=null){var dirty=motion.bounds().union(this.target);dirty.grow(3,3);repaint(dirty);}
     });
     private volatile Point cursor = new Point(0, 1);
     private volatile boolean cursorVisible = true;
@@ -92,8 +92,7 @@ class AnimatedTerminalPanel extends TerminalPanel {
         CursorShape effectiveShape = shape == null ? defaultShape : shape;
         Rectangle bounds = cursorBounds(effectiveShape);
         boolean enabled = !disposed && isShowing() && (isFocusOwner() || Boolean.TRUE.equals(getClientProperty("shed.agentControl"))) && cursorVisible && !composing && getSelection() == null
-            && !Boolean.FALSE.equals(getClientProperty("shed.caretAnimation"))
-            && !"false".equalsIgnoreCase(System.getProperty("shed.caretAnimation"));
+            && UiMotion.enabled(this);
         boolean alternate = getTerminalTextBuffer().isUsingAlternateBuffer();
         long now = System.nanoTime();
         if (!enabled || target == null || bounds.isEmpty() || scrollOrigin != myClientScrollOrigin

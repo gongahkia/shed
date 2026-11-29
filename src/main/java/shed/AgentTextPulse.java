@@ -69,7 +69,8 @@ final class AgentTextPulse extends LayeredHighlighter.LayerPainter implements Au
         if(field.getDocument()!=document||field.getHighlighter()!=highlighter||!(graphics instanceof Graphics2D))return;
         Rectangle line=rectangle.intersection(field.getVisibleRect());if(line.isEmpty())return;boolean reading=activity.equals("reading");
         Color color=color(field,reading?"warning":activity.equals("deleting")?"error":"success");var g=(Graphics2D)graphics.create();
-        try{fill(g,line,color,alpha(motion,reading,true,(int)(elapsed/50)));if(motion)sweep(g,line,color,reading?"top-to-bottom":activity.equals("deleting")?"right-to-left":"left-to-right",progress,reading?field.modelToView2D(start):null,reading?field.modelToView2D(end):null,field.getFontMetrics(field.getFont()).getHeight());}finally{g.dispose();}
+        boolean animated=motion&&UiMotion.enabled(field);
+        try{fill(g,line,color,alpha(animated,reading,true,(int)(elapsed/50)));if(animated)sweep(g,line,color,reading?"top-to-bottom":activity.equals("deleting")?"right-to-left":"left-to-right",progress,reading?field.modelToView2D(start):null,reading?field.modelToView2D(end):null,field.getFontMetrics(field.getFont()).getHeight());}finally{g.dispose();}
     }
     @Override public void close(){if(tag!=null){highlighter.removeHighlight(tag);tag=null;}}
 }

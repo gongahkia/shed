@@ -142,7 +142,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         if(right){rightTabs.setSelectedComponent(presentations.get(tab));editor.workbenchDocks.showRight(true);}
         else {tabs.setSelectedComponent(presentations.get(tab));editor.workbenchDocks.preferBottomHeight(preferredHeight(tab));editor.showToolWindow();}
         if(reports.containsKey(tab))reports.get(tab).primary();
-        editor.editorUiController.applyUiTheme(chatDock);editor.editorUiController.applyUiFont(chatDock);surface.refreshAppearance();surface.refresh();
+        surface.refreshAppearance();surface.refresh();
     }
     GitChangesToolPanel gitPanel(){return sourceControlPanel().git();}
     SourceControlPanel sourceControlPanel(){return (SourceControlPanel)surface(Tab.GIT);}
@@ -150,7 +150,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
     void toggleRight(Tab tab){if(isSelected(tab)&&(tab==Tab.GIT||tab==Tab.AGENT))editor.workbenchDocks.showRight(false);else showTab(tab);}
     JPanel rightDock(){return chatDock;}
     boolean rightVisible(){return editor.workbenchDocks!=null&&editor.workbenchDocks.rightVisible();}
-    void showReport(Tab tab,String title,String text){showTab(tab);var report=reports.get(tab);if(report!=null){report.show(title,text);report.appearance(editor.resolveUiFont(),editor.resolveEditorFont());}}
+    void showReport(Tab tab,String title,String text){showTab(tab);var report=reports.get(tab);if(report!=null){if(report.show(title,text)){editor.editorUiController.applyUiTheme(report);editor.editorUiController.applyUiFont(report);}report.appearance(editor.resolveUiFont(),editor.resolveEditorFont());}}
     void addSelectionToChat(EditorPane pane){
         if(pane==null||pane.isDisposed()||!editor.editorPanes.contains(pane)||pane.getBuffer()==null||pane.getBuffer().isLargeFile()||pane.getAlternateComponent()!=null||pane.isMarkdownPreview()||pane.getTerminalPane()!=null||editor.agentOwnsEditor())return;
         var area=pane.getTextArea();int start=area.getSelectionStart(),end=area.getSelectionEnd();

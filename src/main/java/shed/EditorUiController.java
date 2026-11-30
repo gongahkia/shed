@@ -17,12 +17,10 @@ import javax.swing.text.Highlighter;
 import javax.swing.text.Segment;
 import javax.swing.text.TabExpander;
 import javax.swing.text.Utilities;
-import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowEvent;
-import java.awt.image.BufferedImage;
 import java.awt.geom.Rectangle2D;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.Transferable;
@@ -33,7 +31,6 @@ import java.awt.dnd.DropTargetDragEvent;
 import java.awt.dnd.DropTargetDropEvent;
 import java.awt.dnd.DropTargetEvent;
 import java.io.File;
-import java.io.InputStream;
 import java.util.*;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -590,7 +587,16 @@ final class EditorUiController {
 
 
     private void installEditorContextMenu(JTextArea textArea) {
-        JPopupMenu menu = new JPopupMenu();
+        textArea.setComponentPopupMenu(new JPopupMenu() {
+            private boolean populated;
+            @Override public void show(Component invoker, int x, int y) {
+                if (!populated) { populateEditorContextMenu(textArea, this); populated = true; }
+                super.show(invoker, x, y);
+            }
+        });
+    }
+
+    private void populateEditorContextMenu(JTextArea textArea, JPopupMenu menu) {
         JMenuItem undo = editorContextItem(menu, "Undo", () -> {
             editor.clearExtraCursors();
             if (textArea.isEditable() && editor.undoManager.canUndo()) editor.undoManager.undo();
@@ -634,7 +640,6 @@ final class EditorUiController {
             @Override public void popupMenuWillBecomeInvisible(PopupMenuEvent event) { textArea.putClientProperty("shed.agent.context",null); }
             @Override public void popupMenuCanceled(PopupMenuEvent event) { textArea.putClientProperty("shed.agent.context",null); }
         });
-        textArea.setComponentPopupMenu(menu);
     }
 
     private static JMenuItem editorContextItem(JPopupMenu menu, String label, Runnable action) {
@@ -1579,14 +1584,14 @@ final class EditorUiController {
 
 
     private void setApplicationIcon() {
-        try (InputStream resource = EditorUiController.class.getClassLoader().getResourceAsStream("assets/logo/shed.png")) {
-            BufferedImage icon = resource == null ? null : ImageIO.read(resource);
+        try {
+            Image icon = ApplicationIcon.image();
             if (icon == null) return;
             editor.setIconImages(List.of(icon));
             if (GraphicsEnvironment.isHeadless() || !Taskbar.isTaskbarSupported()) return;
             Taskbar taskbar = Taskbar.getTaskbar();
             if (taskbar.isSupported(Taskbar.Feature.ICON_IMAGE)) taskbar.setIconImage(icon);
-        } catch (java.io.IOException | SecurityException | UnsupportedOperationException ignored) {}
+        } catch (SecurityException | UnsupportedOperationException ignored) {}
     }
 
 

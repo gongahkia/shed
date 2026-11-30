@@ -30,21 +30,21 @@ final class InlineFindBar extends JPanel {
     private record Scan(FileBuffer buffer, VersionedTextSnapshot text, SearchPattern pattern, List<SearchPattern.Range> ranges, boolean truncated) { }
 
     private final Texteditor editor;
-    private final JLabel title = new JLabel();
-    private final JTextField query = new JTextField();
-    private final JTextField replacement = new JTextField();
-    private final javax.swing.JCheckBox matchCase = new javax.swing.JCheckBox("Match case", true);
-    private final javax.swing.JCheckBox regex = new javax.swing.JCheckBox("Regex");
-    private final javax.swing.JCheckBox wholeWord = new javax.swing.JCheckBox("Whole word");
-    private final JPanel optionsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 0));
-    private final JLabel feedback = new JLabel(" ");
-    private final JPanel replaceRow = new JPanel(new BorderLayout(8, 0));
-    private final JButton previous = button("Previous", this::previous);
-    private final JButton next = button("Next", this::next);
-    private final JButton close = button("Close", this::close);
-    private final JButton go = button("Go", this::goToLine);
-    private final JButton replaceOne = button("Replace", this::replaceOne);
-    private final JButton replaceAll = button("Replace All", this::replaceAll);
+    private JLabel title;
+    private JTextField query;
+    private JTextField replacement;
+    private javax.swing.JCheckBox matchCase;
+    private javax.swing.JCheckBox regex;
+    private javax.swing.JCheckBox wholeWord;
+    private JPanel optionsRow;
+    private JLabel feedback;
+    private JPanel replaceRow;
+    private JButton previous;
+    private JButton next;
+    private JButton close;
+    private JButton go;
+    private JButton replaceOne;
+    private JButton replaceAll;
     private final Timer scanTimer;
     private final List<Object> highlightTags = new ArrayList<>();
     private Highlighter highlightedIn;
@@ -60,7 +60,30 @@ final class InlineFindBar extends JPanel {
     InlineFindBar(Texteditor editor) {
         super(new BorderLayout(0, 3));
         this.editor = editor;
-        setName("find");query.setName("find.query");replacement.setName("find.replacement");
+        setName("find");
+        scanTimer = new Timer(90, event -> submitScan());
+        scanTimer.setRepeats(false);
+        setVisible(false);
+    }
+
+    void ensureControls() {
+        if (query != null) return;
+        title = new JLabel();
+        query = new JTextField();
+        replacement = new JTextField();
+        matchCase = new javax.swing.JCheckBox("Match case", true);
+        regex = new javax.swing.JCheckBox("Regex");
+        wholeWord = new javax.swing.JCheckBox("Whole word");
+        optionsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 0));
+        feedback = new JLabel(" ");
+        replaceRow = new JPanel(new BorderLayout(8, 0));
+        previous = button("Previous", this::previous);
+        next = button("Next", this::next);
+        close = button("Close", this::close);
+        go = button("Go", this::goToLine);
+        replaceOne = button("Replace", this::replaceOne);
+        replaceAll = button("Replace All", this::replaceAll);
+        query.setName("find.query");replacement.setName("find.replacement");
         AgentUiTargets.action(replaceOne,AgentUiPermission.EDIT,this::replaceOne);AgentUiTargets.action(replaceAll,AgentUiPermission.EDIT,this::replaceAll);
         setBorder(BorderFactory.createCompoundBorder(
             BorderFactory.createMatteBorder(0, 0, 1, 0, editor.configManager.getStatusBarBackground()),
@@ -113,8 +136,7 @@ final class InlineFindBar extends JPanel {
 
         AccessibilitySupport.describe(query, "Find text", "Search the active editor without closing the editor.");
         AccessibilitySupport.describe(replacement, "Replacement text", "Replace matches in the active editor. Regex replacements support $1 and ${name} groups.");
-        scanTimer = new Timer(90, event -> submitScan());
-        scanTimer.setRepeats(false);
+
         query.getDocument().addDocumentListener(new SimpleDocumentListener(this::queryChanged));
         query.addCaretListener(event -> uiRevision++);
         replacement.getDocument().addDocumentListener(new SimpleDocumentListener(this::updateFeedback));
@@ -123,11 +145,13 @@ final class InlineFindBar extends JPanel {
         installKey(query);
         installKey(replacement);
         setVisible(false);
+        editor.editorUiController.applyUiTheme(this);
         refreshAppearance();
     }
 
-    SearchPattern searchPattern() { return new SearchPattern(query.getText(), matchCase.isSelected(), regex.isSelected(), wholeWord.isSelected()); }
+    SearchPattern searchPattern() { ensureControls(); return new SearchPattern(query.getText(), matchCase.isSelected(), regex.isSelected(), wholeWord.isSelected()); }
     void showFind(SearchPattern pattern) {
+        ensureControls();
         matchCase.setSelected(pattern.caseSensitive()); regex.setSelected(pattern.regex()); wholeWord.setSelected(pattern.wholeWord());
         showMode(Mode.FIND, pattern.query());
     }
@@ -135,10 +159,11 @@ final class InlineFindBar extends JPanel {
     void showReplace(String initial) { showMode(Mode.REPLACE, initial); }
     void showGoToLine() { showMode(Mode.GO_TO_LINE, ""); }
 
-    boolean hasSearchQuery() { return mode != Mode.GO_TO_LINE && !query.getText().isBlank(); }
+    boolean hasSearchQuery() { return query != null && mode != Mode.GO_TO_LINE && !query.getText().isBlank(); }
     String queryText() { return hasSearchQuery() ? query.getText() : ""; }
 
     java.awt.Component agentTarget(String action) {
+        ensureControls();
         return switch (action) {
             case "find.open", "find.query" -> query;
             case "find.next" -> next;
@@ -158,11 +183,11 @@ final class InlineFindBar extends JPanel {
 
     java.util.Map<String,Object> agentState() {
         if (!SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("Find state belongs on the EDT");
-        String text = query.getText();
+        String text = query == null ? "" : query.getText();
         if (text.length() > AgentUiActions.MAX_TEXT) throw new WorkspaceApiException(WorkspaceApiException.Code.LIMIT_EXCEEDED, "Find query exceeds control limit");
         var fingerprint = java.util.Map.<String,Object>of("visible", isVisible(), "mode", mode.name().toLowerCase(java.util.Locale.ROOT),
-            "query", text, "caret", query.getCaretPosition(), "start", query.getSelectionStart(), "end", query.getSelectionEnd(),
-            "case", matchCase.isSelected(), "regex", regex.isSelected(), "word", wholeWord.isSelected());
+            "query", text, "caret", query == null ? 0 : query.getCaretPosition(), "start", query == null ? 0 : query.getSelectionStart(), "end", query == null ? 0 : query.getSelectionEnd(),
+            "case", matchCase == null || matchCase.isSelected(), "regex", regex != null && regex.isSelected(), "word", wholeWord != null && wholeWord.isSelected());
         if (!fingerprint.equals(uiFingerprint)) { uiFingerprint = fingerprint; uiRevision++; }
         var state = new java.util.LinkedHashMap<String,Object>(fingerprint);
         state.put("kind", "ui"); state.put("schemaVersion", 1); state.put("revision", uiRevision);
@@ -173,6 +198,7 @@ final class InlineFindBar extends JPanel {
     }
 
     void navigate(boolean forward) {
+        ensureControls();
         if (scan == null || scan.buffer() != editor.getCurrentBuffer()
             || scan.text() != editor.getCurrentBuffer().textSnapshot()) {
             showFind(query.getText());
@@ -201,6 +227,7 @@ final class InlineFindBar extends JPanel {
     }
 
     void refreshAppearance() {
+        if (query == null) return;
         setBackground(editor.configManager.getCommandBarBackground());
         title.setForeground(editor.configManager.getCommandBarForeground());
         feedback.setForeground(editor.configManager.getCommandBarForeground());
@@ -233,6 +260,7 @@ final class InlineFindBar extends JPanel {
     }
 
     private void showMode(Mode nextMode, String initial) {
+        ensureControls();
         mode = nextMode;
         title.setText(nextMode == Mode.GO_TO_LINE ? "Go to line" : "Find");
         optionsRow.setVisible(nextMode != Mode.GO_TO_LINE);

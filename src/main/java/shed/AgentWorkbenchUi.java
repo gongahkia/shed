@@ -142,6 +142,7 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         }
         for(MenuElement element:MenuSelectionManager.defaultManager().getSelectedPath())if(element instanceof JPopupMenu popup&&popup.isShowing()&&popup.getInvoker()!=null&&SwingUtilities.getWindowAncestor(popup.getInvoker())==editor)AgentUiTargets.collect(popup,"popup",AgentUiPermission.NAVIGATE,targets);
         AgentUiTargets.collect(editor.getJMenuBar(),"menu",AgentUiPermission.NAVIGATE,targets);
+        editor.inlineFindBar.ensureControls();
         AgentUiTargets.collect(editor.inlineFindBar,"find",AgentUiPermission.NAVIGATE,targets);
         if(editor.fileExplorer!=null)AgentUiTargets.collect(editor.fileExplorer,"explorer",AgentUiPermission.NAVIGATE,targets);
         if(editor.outlinePanel!=null){AgentUiTargets.collect(editor.outlinePanel,"outline",AgentUiPermission.NAVIGATE,targets);add(targets,"outline.reveal","Reveal outline symbol",AgentUiPermission.NAVIGATE,v->editor.outlinePanel.revealAgent());}

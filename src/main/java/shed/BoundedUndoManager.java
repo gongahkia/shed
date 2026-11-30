@@ -90,8 +90,13 @@ final class BoundedUndoManager extends UndoManager {
     @Override
     protected synchronized void trimEdits(int from, int to) {
         if (from > to) return;
+        UndoableEdit[] removed = new UndoableEdit[to - from + 1];
+        for (int i = from; i <= to; i++) removed[i - from] = edits.elementAt(i);
         super.trimEdits(from, to);
-        retainByteMetadata();
+        for (UndoableEdit edit : removed) {
+            if (!edits.contains(edit)) editBytes.remove(edit);
+        }
+        if (editBytes.size() > edits.size()) retainByteMetadata();
     }
 
     private void retainByteMetadata() {

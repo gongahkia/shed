@@ -141,4 +141,17 @@ public class BoundedUndoManagerTest {
         manager.undo(); assertEquals("a", document.getText(0, document.getLength()));
         manager.redo(); assertEquals("ade", document.getText(0, document.getLength()));
     }
+
+    @Test void replacementEditsDoNotAccumulateDiscardedByteMetadata() throws Exception {
+        var manager = new BoundedUndoManager(new UndoHistoryPolicy(10, 4096));
+        var metadata = BoundedUndoManager.class.getDeclaredField("editBytes"); metadata.setAccessible(true);
+        for (int i = 0; i < 2000; i++) {
+            manager.addEdit(new javax.swing.undo.AbstractUndoableEdit() {
+                @Override public boolean replaceEdit(javax.swing.undo.UndoableEdit edit) { return true; }
+            });
+            assertEquals(1, manager.retainedEditCount()); assertEquals(64, manager.retainedBytes());
+            assertEquals(1, ((java.util.Map<?,?>) metadata.get(manager)).size());
+        }
+        manager.undo(); assertTrue(manager.canRedo()); manager.redo();
+    }
 }

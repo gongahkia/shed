@@ -70,6 +70,7 @@ final class BoundedUndoManager extends UndoManager {
         if (accepted && edits.contains(edit)) {
             editBytes.put(edit, estimatedBytes);
         }
+        if (editBytes.size() > edits.size()) retainByteMetadata();
         trimToLimits();
         return accepted;
     }
@@ -90,6 +91,10 @@ final class BoundedUndoManager extends UndoManager {
     protected synchronized void trimEdits(int from, int to) {
         if (from > to) return;
         super.trimEdits(from, to);
+        retainByteMetadata();
+    }
+
+    private void retainByteMetadata() {
         Map<UndoableEdit, Long> retained = new IdentityHashMap<>();
         for (UndoableEdit edit : edits) {
             Long bytes = editBytes.get(edit);

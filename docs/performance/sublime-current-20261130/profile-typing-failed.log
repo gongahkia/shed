@@ -1,0 +1,6 @@
+candidate 0 2163
+Traceback (most recent call last):
+  File "/home/gongahkia/coding/projects/shed/target/sublime-current/profile-typing.py", line 41, in <module>
+    values.sort();report['metrics'][name][metric]={'p50':values[math.ceil(len(values)*.5)-1],'p95':values[math.ceil(len(values)*.95)-1],'samples':len(values)}
+                                                         ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+IndexError: list index out of range

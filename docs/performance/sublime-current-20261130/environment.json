@@ -1,0 +1,6 @@
+{
+  "load": "11.58 8.69 6.67 9/1622 449820",
+  "governor": "powersave",
+  "power_profile": "performance",
+  "cpu_model": "model name\t: 13th Gen Intel(R) Core(TM) i7-1355U"
+}

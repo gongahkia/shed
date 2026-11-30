@@ -1,0 +1,159 @@
+{
+  "runs": [
+    {
+      "editor": "candidate",
+      "pair": 0,
+      "load_before": [
+        4.20068359375,
+        8.439453125,
+        7.6806640625
+      ],
+      "window_ms": 1009.31005859375,
+      "source_ready_ms": 1193.31005859375,
+      "startup_ms": 1239.31005859375,
+      "rss_mib": 218.3984375,
+      "heap_used_mib": 60.900733947753906,
+      "heap_committed_mib": 64.0,
+      "edit_paint_ms": [
+        3.237291,
+        4.921506,
+        5.84943,
+        3.834448,
+        4.014227,
+        2.868322,
+        2.826926,
+        3.347491,
+        2.87042,
+        3.207345,
+        3.20633,
+        2.886912,
+        6.198099,
+        3.092593,
+        2.513748,
+        4.408953,
+        4.659138,
+        5.241802,
+        5.03933,
+        4.86864,
+        4.750286,
+        2.608679,
+        2.641207,
+        2.450592,
+        2.928952
+      ],
+      "edit_cpu_ms": [
+        3.209907,
+        4.734608,
+        5.792118,
+        3.756175,
+        3.968268,
+        2.856211,
+        2.817552,
+        3.189109,
+        2.858158,
+        3.188152,
+        3.193256,
+        2.871833,
+        4.153034,
+        3.077021,
+        2.504117,
+        4.339212,
+        4.635432,
+        5.202177,
+        4.825554,
+        4.853001,
+        4.726275,
+        2.598833,
+        2.631787,
+        2.44355,
+        2.738761
+      ],
+      "picker_ms": [
+        10.076983,
+        10.247078,
+        10.508843,
+        10.155707,
+        10.862236,
+        12.417858,
+        10.559995,
+        10.036392,
+        9.956217,
+        10.091215,
+        9.954213,
+        9.885844,
+        9.722587,
+        10.080207,
+        11.159331,
+        10.185523,
+        10.090572,
+        10.342724,
+        10.368869,
+        10.175682,
+        10.365794,
+        10.631565,
+        10.518828,
+        10.592217,
+        10.351014
+      ],
+      "perf": "Perf\n========================================\n\nstatus.render count=15 last=407us avg=464us p95=1167us max=1167us lines=15001\nstartup.window-visible count=1 last=602326us avg=602326us p95=602326us max=602326us constructor to visible\ndiagnostic.paint count=114 last=15us avg=13us p95=21us max=150us ranges=0\nsymbol.cache count=1 last=318us avg=318us p95=318us max=318us chars=0 lines=1\nfile.open.load count=1 last=97521us avg=97521us p95=97521us max=97521us bytes=1095000\nfile.open.install count=1 last=29901us avg=29901us p95=29901us max=29901us chars=1095000\nstartup.files-installed count=1 last=740674us avg=740674us p95=740674us max=740674us files=1\nsyntax.highlight count=4 last=1549us avg=5047us p95=15658us max=15658us scanChars=11023 readChars=16384 scanStart=0 checkpoints=2 totalChars=1095000 tokens=1057\nlsp.startup.failed count=1 last=42448us avg=42448us p95=42448us max=42448us .java\ngit.blame count=8 last=1765us avg=1903us p95=2163us max=2163us line=1\ndiff.gutter.incremental count=70 last=53us avg=81us p95=129us max=428us fixture.java\n\nSlow edits (at least 16ms, newest first):\nnone\n",
+      "open_buffers": 1,
+      "language_servers": 0,
+      "java": "21.0.13+9",
+      "os": "Linux 7.2.15-4-omarchy amd64",
+      "load_after": [
+        4.1845703125,
+        8.36572265625,
+        7.66064453125
+      ]
+    }
+  ],
+  "jar_hashes": {
+    "baseline": "3d51f7a59b4ee5ab7b4fda253ed96bcdea35f3e123a4502431ea69eedaef419a",
+    "candidate": "f0ece027f3b3ed067286d13af8f35e074962a304f515f59186dcd542adad0854"
+  },
+  "probe_sha256": "d8f0a729fa0318acf1b1dad63d6607f13d21fe1a661f7eb6c3acbd0f580c5794",
+  "metrics": {
+    "candidate": {
+      "window_ms": {
+        "p50": 1009.31005859375,
+        "p95": 1009.31005859375,
+        "samples": 1
+      },
+      "source_ready_ms": {
+        "p50": 1193.31005859375,
+        "p95": 1193.31005859375,
+        "samples": 1
+      },
+      "startup_ms": {
+        "p50": 1239.31005859375,
+        "p95": 1239.31005859375,
+        "samples": 1
+      },
+      "rss_mib": {
+        "p50": 218.3984375,
+        "p95": 218.3984375,
+        "samples": 1
+      },
+      "heap_used_mib": {
+        "p50": 60.900733947753906,
+        "p95": 60.900733947753906,
+        "samples": 1
+      },
+      "edit_paint_ms": {
+        "p50": 3.237291,
+        "p95": 5.84943,
+        "samples": 25
+      },
+      "edit_cpu_ms": {
+        "p50": 3.193256,
+        "p95": 5.202177,
+        "samples": 25
+      },
+      "picker_ms": {
+        "p50": 10.247078,
+        "p95": 11.159331,
+        "samples": 25
+      }
+    }
+  }
+}

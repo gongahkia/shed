@@ -1,0 +1,119 @@
+{
+  "note": "Execution and native-method sampling from one candidate process; only stacks containing EditorWorkflowProbe insertion/paint call lines 53..55 qualify for timed-operation attribution. Other EDT samples include startup and restoration and cannot be attributed to a measured edit. Small profile, not timing shares.",
+  "all_edt_samples": 23,
+  "timed_edit_paint_samples": 1,
+  "timed_operation_stacks": [
+    {
+      "frames": [
+        "javax/swing/JComponent._paintImmediately:5158",
+        "javax/swing/JComponent.paintImmediately:5076",
+        "javax/swing/JComponent.paintImmediately:5088",
+        "shed/EditorWorkflowProbe.lambda$main$5:55",
+        "shed.EditorWorkflowProbe$$Lambda/0x00007f84cc316ee8.call:-1"
+      ],
+      "samples": 1
+    }
+  ],
+  "all_phase_stacks": [
+    {
+      "frames": [
+        "sun/font/FontConfigManager.getFontConfig:-1",
+        "sun/font/FontConfigManager.initFontConfigFonts:191",
+        "sun/font/FontConfigManager.loadFontConfig:448",
+        "sun/font/FcFontConfiguration.init:97",
+        "sun/font/FcFontConfiguration.<init>:75"
+      ],
+      "samples": 3
+    },
+    {
+      "frames": [
+        "sun/font/SunLayoutEngine.shape:-1",
+        "sun/font/SunLayoutEngine.layout:172",
+        "sun/font/GlyphLayout$EngineRecord.layout:669",
+        "sun/font/GlyphLayout.layout:459",
+        "sun/font/ExtendedTextSourceLabel.createGV:333"
+      ],
+      "samples": 2
+    },
+    {
+      "frames": [
+        "java/util/zip/Inflater.inflateBytesBytes:-1",
+        "java/util/zip/Inflater.inflate:376",
+        "java/util/zip/InflaterInputStream.read:177",
+        "jdk/internal/loader/Resource.getBytes:126",
+        "jdk/internal/loader/URLClassPath$JarLoader$2.getBytes:862"
+      ],
+      "samples": 1
+    },
+    {
+      "frames": [
+        "java/util/concurrent/locks/AbstractQueuedSynchronizer.release:1093",
+        "java/util/concurrent/locks/ReentrantLock.unlock:494",
+        "jdk/internal/misc/InternalLock.unlock:78",
+        "java/io/BufferedWriter.write:315",
+        "java/io/Writer.write:278"
+      ],
+      "samples": 1
+    },
+    {
+      "frames": [
+        "sun/awt/FcFontManager.getFontPathNative:-1",
+        "sun/awt/X11FontManager.getFontPath:710",
+        "sun/font/SunFontManager.getPlatformFontPath:2928",
+        "sun/font/SunFontManager.getPlatformFontDirs:2814",
+        "sun/font/SunFontManager.getFullNameToFileMap:1603"
+      ],
+      "samples": 1
+    },
+    {
+      "frames": [
+        "sun/nio/ch/UnixFileDispatcherImpl.read0:-1",
+        "sun/nio/ch/UnixFileDispatcherImpl.read:51",
+        "sun/nio/ch/IOUtil.readIntoNativeBuffer:340",
+        "sun/nio/ch/IOUtil.read:306",
+        "sun/nio/ch/IOUtil.read:283"
+      ],
+      "samples": 1
+    },
+    {
+      "frames": [
+        "java/util/TreeMap.put:861",
+        "java/util/TreeMap.put:569",
+        "sun/font/SunFontManager.getAllInstalledFonts:3310",
+        "sun/font/SunFontManager.getInstalledNames:2654",
+        "sun/font/SunFontManager.registerFont:2709"
+      ],
+      "samples": 1
+    },
+    {
+      "frames": [
+        "sun/awt/X11/XInputMethod.openXIMNative:-1",
+        "sun/awt/X11/XInputMethod.openXIM:64",
+        "sun/awt/X11InputMethodBase.initXIM:187",
+        "sun/awt/X11InputMethodBase.<init>:170",
+        "sun/awt/X11InputMethod.<init>:51"
+      ],
+      "samples": 1
+    },
+    {
+      "frames": [
+        "javax/swing/text/Utilities.getTabbedTextWidth:358",
+        "javax/swing/text/Utilities.getTabbedTextWidth:287",
+        "javax/swing/text/Utilities.getTabbedTextWidth:252",
+        "shed/SourcePlainView.width:105",
+        "shed/SourcePlainView.put:122"
+      ],
+      "samples": 1
+    },
+    {
+      "frames": [
+        "shed/VersionedTextSnapshot.offsetOfNewline:174",
+        "shed/VersionedTextSnapshot.offsetOfNewline:177",
+        "shed/VersionedTextSnapshot.offsetOfNewline:169",
+        "shed/VersionedTextSnapshot.lineEndOffset:82",
+        "shed/SyntaxUiController.syntaxViewport:714"
+      ],
+      "samples": 1
+    }
+  ]
+}

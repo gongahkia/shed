@@ -1,0 +1,17 @@
+{
+  "candidate_commit": "24751b38b3f116f1a3f43f17265b3a28f244b8df",
+  "candidate_product_change": "808a56e4a",
+  "baseline_commit": "3962beb6f946e74c4437dd5c55d1526233c2d0ba",
+  "jars": {
+    "baseline": "3d51f7a59b4ee5ab7b4fda253ed96bcdea35f3e123a4502431ea69eedaef419a",
+    "candidate": "f0ece027f3b3ed067286d13af8f35e074962a304f515f59186dcd542adad0854"
+  },
+  "sublime_version": "Sublime Text Build 4215",
+  "java": "openjdk version \"21.0.13\" 2026-10-20\nOpenJDK Runtime Environment (build 21.0.13+9)\nOpenJDK 64-Bit Server VM (build 21.0.13+9, mixed mode, sharing)\n",
+  "boundary": "trusted fixtures and private Xvfb; no OS confinement; no personal desktop or configuration changes",
+  "verification": "three visual detector tests passed; production JAR unchanged from previously reviewed 788-test suite; full Java suite not repeated for benchmark-label/docs-only change",
+  "recipes": "machine-specific paths; copy into target directory beside a preserved baseline.jar and review paths before reuse; warm archive must be trained for exact candidate JAR/path; binaries and archives not committed",
+  "profile_export": "jfr print --stack-depth 256 --json --events jdk.ExecutionSample,jdk.NativeMethodSample target/sublime-current/edit-paint-long.jfr",
+  "excluded_profile_attempt": "candidate-only summary attempted missing baseline; corrected and rerun; failed wrapper log retained",
+  "profiles": "raw JFR binaries retained in target/sublime-current, not committed; stack summaries and recipes committed; profiled timings excluded from primary comparisons"
+}

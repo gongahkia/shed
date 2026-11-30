@@ -1,0 +1,113 @@
+{
+  "method": "fresh profile per launch, common first verified source pixels; 20 ms requested polling, captures and scheduling add overhead; no OS cache purge",
+  "runs": [
+    {
+      "editor": "baseline",
+      "mapped_window_ms": 1816.2622079998982,
+      "verified_source_pixels_ms": 2279.2371109999294,
+      "polls": 12,
+      "maximum_poll_gap_ms": 76.80014000015944,
+      "processes": 1,
+      "rss_sum_mib": 239.9140625,
+      "pss_mib": 226.7373046875,
+      "load": [
+        10.99951171875,
+        12.8720703125,
+        9.0498046875
+      ]
+    },
+    {
+      "editor": "candidate",
+      "mapped_window_ms": 1776.4745529998436,
+      "verified_source_pixels_ms": 2388.044467999862,
+      "polls": 17,
+      "maximum_poll_gap_ms": 63.38658899994698,
+      "processes": 1,
+      "rss_sum_mib": 202.109375,
+      "pss_mib": 189.6953125,
+      "load": [
+        10.83935546875,
+        12.8076171875,
+        9.04931640625
+      ]
+    },
+    {
+      "editor": "sublime",
+      "mapped_window_ms": 699.0923929997734,
+      "verified_source_pixels_ms": 805.7811669996227,
+      "polls": 4,
+      "maximum_poll_gap_ms": 31.562054000005446,
+      "processes": 6,
+      "rss_sum_mib": 195.35546875,
+      "pss_mib": 150.17578125,
+      "load": [
+        10.53173828125,
+        12.7109375,
+        9.0380859375
+      ]
+    }
+  ],
+  "artifacts": {
+    "baseline": "b04efa89cfb839d8ed2d266291a0849f994e2778da7772c81d0ecf0b9d8adc81",
+    "candidate": "fa83386ef378a72ca52304df6d9fec8ebfc7f4b9d5d07337457fb7395d13667c",
+    "sublime": "8b105b1839d7809f60ec186b6c6dcb2d107e22ad23f42c5f8ba7dec67ab43d92"
+  },
+  "errors": [],
+  "exit": 0,
+  "metrics": {
+    "baseline": {
+      "verified_source_pixels_ms": {
+        "median": 2279.2371109999294,
+        "p95": 2279.2371109999294
+      },
+      "mapped_window_ms": {
+        "median": 1816.2622079998982,
+        "p95": 1816.2622079998982
+      },
+      "rss_sum_mib": {
+        "median": 239.9140625,
+        "p95": 239.9140625
+      },
+      "pss_mib": {
+        "median": 226.7373046875,
+        "p95": 226.7373046875
+      }
+    },
+    "candidate": {
+      "verified_source_pixels_ms": {
+        "median": 2388.044467999862,
+        "p95": 2388.044467999862
+      },
+      "mapped_window_ms": {
+        "median": 1776.4745529998436,
+        "p95": 1776.4745529998436
+      },
+      "rss_sum_mib": {
+        "median": 202.109375,
+        "p95": 202.109375
+      },
+      "pss_mib": {
+        "median": 189.6953125,
+        "p95": 189.6953125
+      }
+    },
+    "sublime": {
+      "verified_source_pixels_ms": {
+        "median": 805.7811669996227,
+        "p95": 805.7811669996227
+      },
+      "mapped_window_ms": {
+        "median": 699.0923929997734,
+        "p95": 699.0923929997734
+      },
+      "rss_sum_mib": {
+        "median": 195.35546875,
+        "p95": 195.35546875
+      },
+      "pss_mib": {
+        "median": 150.17578125,
+        "p95": 150.17578125
+      }
+    }
+  }
+}

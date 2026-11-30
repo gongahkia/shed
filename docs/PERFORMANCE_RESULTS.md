@@ -1,5 +1,7 @@
 # Recorded performance
 
+Latest ThinkPad-only optimization and same-machine comparator: [deferred tools, Sublime Text and Neovim reference](PERFORMANCE_THINKPAD_FAST_EDITORS.md). Final alternating Shed runs pass the existing budgets; cross-editor results use a separately defined visual source-readiness check.
+
 Latest separate measurement: [ThinkPad results, 2026-11-30](PERFORMANCE_THINKPAD_20261130.md). Ten launches on a private Linux virtual display passed the existing workflow budgets; the 500,000-line model benchmark also passed. The historical Mac comparison uses the same desktop probe, fixture and heap, but differs in hardware, platform, display and source revision. It is not an isolated speedup measurement.
 
 ## Production UI modernization: current verification status

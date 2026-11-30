@@ -1,0 +1,13 @@
+{
+  "method": "fresh profile per launch, common first verified source pixels; 20 ms requested polling, captures and scheduling add overhead; no OS cache purge",
+  "runs": [],
+  "artifacts": {
+    "baseline": "b04efa89cfb839d8ed2d266291a0849f994e2778da7772c81d0ecf0b9d8adc81",
+    "candidate": "fa83386ef378a72ca52304df6d9fec8ebfc7f4b9d5d07337457fb7395d13667c",
+    "sublime": "8b105b1839d7809f60ec186b6c6dcb2d107e22ad23f42c5f8ba7dec67ab43d92"
+  },
+  "errors": [
+    "sublime: OCR did not verify source marker; see calibration image"
+  ],
+  "exit": 1
+}

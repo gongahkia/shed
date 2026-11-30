@@ -1,0 +1,14 @@
+{
+  "source_commit": "9708aa36adcf72feac858e586c2b186fb0ee4c20",
+  "kernel": "7.2.15-4-omarchy",
+  "cpu_model": "13th Gen Intel(R) Core(TM) i7-1355U",
+  "jdk": "21.0.13+9",
+  "display": "Private Xvfb 1440x900x24, 96 DPI; measured windows resized to 1120x760",
+  "sublime_build": 4215,
+  "sublime_archive_url": "https://download.sublimetext.com/sublime_text_build_4215_x64.tar.xz",
+  "sublime_archive_sha256": "c153f418d3ab26b90ecce8c02a82e4e961025ed7a65f7e25060a5457d43e88d9",
+  "memory": "PSS sums include all scoped helpers; RSS sums double-count shared pages; Xvfb excluded",
+  "baseline_source_commit": "859d5fceb",
+  "baseline_jar_sha256": "b04efa89cfb839d8ed2d266291a0849f994e2778da7772c81d0ecf0b9d8adc81",
+  "candidate_jar_sha256": "fa83386ef378a72ca52304df6d9fec8ebfc7f4b9d5d07337457fb7395d13667c"
+}

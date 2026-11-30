@@ -1,0 +1,33 @@
+[0.690s][info][jfr,startup] Started recording 1.
+[0.690s][info][jfr,startup] 
+[0.690s][info][jfr,startup] Use jcmd 96453 JFR.dump name=1 to copy recording data to file.
+SHED_WINDOW 1796011508143
+SHED_SOURCE 1796011508784
+SHED_READY 1796011508820
+SHED_RESULT {"heap_used_mib":51.76448059082031,"heap_committed_mib":86.0,"edit_paint_ms":[8.863329,13.810134,8.247903,3.947797,7.313531,6.933999,7.371514,2.904236,4.46923,5.676238,5.432576,5.575684,6.521079,6.170693,5.757643,6.582794,6.054262,5.9481,7.582681,11.85388,5.619007,22.939102,5.952769,4.328749,4.893852],"picker_ms":[27.574725,15.121711,25.790933,21.462956,14.21985,14.495521,28.252942,14.334706,12.237765,16.197194,15.383047,14.336117,12.835819,14.132894,13.629692,13.487232,15.508509,18.90987,18.221844,13.674197,14.211357,16.825614,15.670942,16.772841,12.296145],"perf":"Perf\n========================================\n\nstatus.render count=17 last=440us avg=1782us p95=6002us max=6002us lines=20001\nstartup.window-visible count=1 last=2643065us avg=2643065us p95=2643065us max=2643065us constructor to visible\nsymbol.cache count=2 last=99017us avg=49805us p95=99017us max=99017us chars=1380000 lines=20001\nfile.open.load count=1 last=264831us avg=264831us p95=264831us max=264831us bytes=1380000\ndiagnostic.paint count=113 last=13us avg=32us p95=62us max=720us ranges=0\nsyntax.highlight count=4 last=1501us avg=18392us p95=44595us max=44595us scanChars=10418 totalChars=1380000 tokens=151\nfile.open.install count=1 last=111060us avg=111060us p95=111060us max=111060us chars=1380000\nstartup.files-installed count=1 last=3126993us avg=3126993us p95=3126993us max=3126993us files=1\ngit.blame count=8 last=7116us avg=5552us p95=21064us max=21064us line=1\ndiff.gutter.incremental count=70 last=163us avg=220us p95=296us max=3017us fixture.txt\ncompletion.input-to-paint count=1 last=122032us avg=122032us p95=122032us max=122032us first suggestion paint\n\nSlow edits (at least 16ms, newest first):\nnone\n","open_buffers":1,"language_servers":0,"java":"21.0.13+9","os":"Linux 7.2.15-4-omarchy amd64"}
+
+Shed startup (prebuilt JAR; Swing window visible)
+  configuration                36.7 ms
+  services                    205.8 ms
+  local state                   0.2 ms
+  controllers                 491.8 ms
+  UI application icon          89.8 ms
+  UI first font value           0.3 ms
+  UI font values                0.1 ms
+  UI font tree refresh          1.1 ms
+  UI font footer                0.1 ms
+  UI font other windows         0.1 ms
+  UI menu                      94.2 ms
+  UI menu font                  1.7 ms
+  UI window placement           3.9 ms
+  UI editor pane              397.0 ms
+  UI layout                     5.2 ms
+  UI footer input              20.7 ms
+  UI tool window host         849.7 ms
+  UI remainder                 24.6 ms
+  theme and mode              175.3 ms
+  open startup content         66.4 ms
+  status bar                    1.0 ms
+  setVisible                  177.1 ms
+  constructor total          2643.2 ms
+  JVM launch to visible        3756 ms

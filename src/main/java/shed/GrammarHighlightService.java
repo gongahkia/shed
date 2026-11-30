@@ -253,7 +253,7 @@ final class GrammarHighlightService {
         try {
             while (line <= lastLine) {
                 if (obsolete.getAsBoolean()) return null;
-                Checkpoint candidate = plan.suffix().remove(line);
+                Checkpoint candidate = plan.suffix().isEmpty() ? null : plan.suffix().remove(line);
                 if (candidate != null && candidate.offset() == offset && candidate.state().equals(state) && candidate.context().equals(context)) {
                     // Same lexical state at an unchanged line boundary proves the remaining
                     // unchanged suffix has identical states. No source/token cache is needed.
@@ -282,7 +282,10 @@ final class GrammarHighlightService {
                     state = code(source.codeText, origin, source.codeEnd, cache.fileType, state.mode, line < firstLine ? null : local)
                         .withEmbedded(state.embedded, state.marker);
                 }
-                for (Token token : local) tokens.add(new Token(offset + token.start() - origin, offset + token.end() - origin, token.scope()));
+                for (int i = 0; i < local.size(); i++) {
+                    Token token = local.get(i);
+                    tokens.add(new Token(offset + token.start() - origin, offset + token.end() - origin, token.scope()));
+                }
                 int consumed = length + (offset + length < text.length() ? 1 : 0);
                 characters += consumed;
                 offset += consumed;

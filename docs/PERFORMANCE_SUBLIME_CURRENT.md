@@ -1,5 +1,7 @@
 # Current ThinkPad comparison with Sublime Text
 
+The subsequent [undo, endpoint-lookup and painting optimization](PERFORMANCE_EDIT_PATH_OPTIMIZATIONS.md) has newer paired Shed typing results. The Sublime measurements here remain the preceding snapshot; they were not rerun after that product change.
+
 Sublime remains ahead on window startup, and Shed still uses more proportional memory. Warm application-class caching narrows the small-file text-readiness gap. Shed reaches the large-file text-marker criterion earlier, but that does not establish faster equivalent highlighting or editing. This run does not establish Sublime parity.
 
 ## Conditions

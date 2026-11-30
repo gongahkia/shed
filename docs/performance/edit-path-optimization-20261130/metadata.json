@@ -1,0 +1,35 @@
+{
+  "baseline_commit": "76142da54",
+  "baseline_product_commit": "808a56e4a",
+  "candidate_product_commit": "a92171128",
+  "candidate_local_commit": "7b8143670be46591e86e7ed3549287e1d15b4ed7",
+  "candidate_ci_commit": "ea3b5fb04d9c9bd7aa20fb0302fc79e07045892e",
+  "baseline_ci_commit": "adb11cd19aa2f728ec640ccb5277d9ebdb9e838e",
+  "ci_run": "https://github.com/gongahkia/shed/actions/runs/46375166410",
+  "initial_ci_run": "https://github.com/gongahkia/shed/actions/runs/46373971437",
+  "jar_hashes": {
+    "baseline": "f0ece027f3b3ed067286d13af8f35e074962a304f515f59186dcd542adad0854",
+    "candidate": "cb28a1b4ae66f1722213b76020e92ac86187ffcf6e191a33ecca0724480a0747"
+  },
+  "verification": {
+    "total": 795,
+    "passed": 788,
+    "skipped": 7,
+    "failures": 0,
+    "errors": 0
+  },
+  "rejected_experiment": "Initial full-map metadata rebuild allocated more at default history limit and regressed time. Replaced with removal-scoped cleanup; prototype raw results retained and excluded from final figures.",
+  "native_boundary": "private Xvfb and trusted fixtures, not OS confinement; no personal desktop or config changes",
+  "recipes": "Typing/native experiment wrappers contain explicit machine paths. Copy into target beside preserved baseline.jar; review paths. Binaries not committed.",
+  "native_ci": {
+    "linux": "62 reviewed tests and paired source/edit-path probes passed",
+    "windows": "standalone source/edit-path probes passed; reviewed JUnit runner unsupported",
+    "macos": "59 selected tests passed, three original stock/source pixel comparisons failed in both baseline and candidate; both invariant probes and all cache/pixel controls passed; job remains failed"
+  },
+  "macos_reproduced_baseline_failures": [
+    "coloredRunsRetainTabsWrappingSelectionHighlightsAndDocumentGeometry",
+    "completionDismissalRestoresTheColoredSourceView",
+    "overlappingLexicalAndSemanticTokensPaintEachGlyphOnce"
+  ],
+  "production_source_diff_from_ci": ""
+}

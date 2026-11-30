@@ -54,6 +54,11 @@ final class VersionedTextSnapshot {
         Parts first = split(root, start);
         Parts second = split(first.right, remove);
         Node next = merge(merge(first.left, nodes(insertedText)), second.right);
+        if (first.left == null && second.right == null) {
+            VersionedTextSnapshot result = new VersionedTextSnapshot(next, version + 1L);
+            result.materialized = new java.lang.ref.WeakReference<>(insertedText == null ? "" : insertedText);
+            return result;
+        }
         long deleted = deletedCharacters + remove;
         // bound obsolete backing retained by slices, including repeated small deletions
         if (deleted > Math.max(CHUNK_SIZE, chars(next) / 2)) {

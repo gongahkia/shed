@@ -25,6 +25,10 @@ class VersionedTextSnapshotTest {
         String source="α😀 é\n".repeat(30000);
         var original=VersionedTextSnapshot.of(source);
         assertEquals(1,sources(original).size());assertSame(source,sources(original).iterator().next());
+        String replacement="fresh\n".repeat(30000);
+        var swapped=original.replace(0,source.length(),replacement);
+        assertEquals(1,sources(swapped).size());assertSame(replacement,sources(swapped).iterator().next());
+        assertSame(replacement,swapped.text());assertEquals(original.version()+1,swapped.version());
         var changed=original.replace(8191,3,"inserted\n");
         assertEquals(source.substring(0,8191)+"inserted\n"+source.substring(8194),changed.text());
         assertTrue(sources(changed).contains(source));

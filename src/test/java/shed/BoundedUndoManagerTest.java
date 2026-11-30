@@ -108,4 +108,37 @@ public class BoundedUndoManagerTest {
     private void append(PlainDocument document, String text) throws Exception {
         document.insertString(document.getLength(), text, null);
     }
+
+    @Test void branchingAndRepeatedEvictionKeepByteAccountingAndUndoValid() throws Exception {
+        PlainDocument document = new PlainDocument();
+        BoundedUndoManager manager = new BoundedUndoManager(new UndoHistoryPolicy(50, 330));
+        document.addUndoableEditListener(manager);
+        for (int i = 0; i < 100; i++) append(document, "x");
+        assertEquals(5, manager.retainedEditCount());
+        assertEquals(330, manager.retainedBytes());
+        manager.undo(); manager.undo();
+        append(document, "y");
+        assertFalse(manager.canRedo());
+        assertEquals(4, manager.retainedEditCount());
+        assertEquals(264, manager.retainedBytes());
+        for (int i = 0; i < 4; i++) manager.undo();
+        assertEquals("x".repeat(95), document.getText(0, document.getLength()));
+        for (int i = 0; i < 4; i++) manager.redo();
+        assertEquals("x".repeat(98) + "y", document.getText(0, document.getLength()));
+        manager.discardAllEdits(); assertEquals(0, manager.retainedBytes());
+    }
+
+    @Test void compoundCancellationAndPolicyTrimmingKeepAccountingConsistent() throws Exception {
+        PlainDocument document = new PlainDocument();
+        BoundedUndoManager manager = new BoundedUndoManager(new UndoHistoryPolicy(20, 4096));
+        document.addUndoableEditListener(manager);
+        append(document, "a");
+        manager.beginCompoundEdit(); append(document, "b"); append(document, "c"); manager.cancelCompoundEdit();
+        assertEquals("a", document.getText(0, document.getLength())); assertEquals(66, manager.retainedBytes());
+        manager.beginCompoundEdit(); append(document, "d"); append(document, "e"); manager.endCompoundEdit();
+        assertEquals(198, manager.retainedBytes());
+        manager.configure(new UndoHistoryPolicy(1, 4096)); assertEquals(132, manager.retainedBytes());
+        manager.undo(); assertEquals("a", document.getText(0, document.getLength()));
+        manager.redo(); assertEquals("ade", document.getText(0, document.getLength()));
+    }
 }

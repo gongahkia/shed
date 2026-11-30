@@ -88,8 +88,15 @@ final class BoundedUndoManager extends UndoManager {
 
     @Override
     protected synchronized void trimEdits(int from, int to) {
+        if (from > to) return;
         super.trimEdits(from, to);
-        editBytes.keySet().removeIf(edit -> !edits.contains(edit));
+        Map<UndoableEdit, Long> retained = new IdentityHashMap<>();
+        for (UndoableEdit edit : edits) {
+            Long bytes = editBytes.get(edit);
+            if (bytes != null) retained.put(edit, bytes);
+        }
+        editBytes.clear();
+        editBytes.putAll(retained);
     }
 
     private void trimToLimits() {

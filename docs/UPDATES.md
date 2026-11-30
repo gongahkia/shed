@@ -31,3 +31,9 @@ Unknown, duplicate, missing, non-HTTPS, malformed, oversized, unsigned, or signa
 | `updates.check.timeout.ms` | `5000` | Connection and request timeout; `1000..30000` |
 
 Update configuration is global only: project `.shed.toml` cannot set its endpoint, key, timeout, or consent. The current repository has no published signed metadata endpoint or public signing key, so enabling consent without configuring both values records no request and reports the local error. Public update readiness therefore cannot be verified here.
+
+## GitHub Releases
+
+CI now publishes the verified installer bundle, portable JAR and `SHA256SUMS` to GitHub Releases when a pushed `v<version>` tag exactly matches `pom.xml`. Publishing waits for the platform builds and artifact verification. Only the publishing job receives `contents: write`; ordinary pushes and pull requests do not publish. The GitHub CLI's `--verify-tag` requires an existing remote tag and `--generate-notes` supplies release notes. No release/tag is created by a local build.
+
+This workflow has been inspected locally; a real tagged GitHub Actions run is still required to qualify publication. This change does not configure automatic in-app discovery. The existing signed-metadata checker needs a trusted public key and compatible metadata endpoint; GitHub release assets alone do not provide its required custom signature header. A future GitHub-native checker should fetch a release manifest plus detached signature from release assets, verify a pinned signing key, and retain the existing explicit installer handoff. A plain GitHub release JSON response must not be treated as signed update metadata.

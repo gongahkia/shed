@@ -1,5 +1,7 @@
 # ThinkPad large-source and typing measurements
 
+The subsequent allocation/checkpoint work and native Linux/macOS/Windows qualification are recorded in [Source allocation and lexical checkpoint qualification](PERFORMANCE_SOURCE_OPTIMIZATIONS.md). This document retains the preceding baseline and its limitations.
+
 The lexer now shares immutable keyword tables between highlighting workers and groups candidates by word length. Previously every worker constructed keyword sets for all languages, and every identifier checked all of that language's keywords. Document/lexical-state caches remain worker-owned. This removes repeated setup/allocation; the current noisy timing samples do not establish a general IDE speedup.
 
 ## Model loading

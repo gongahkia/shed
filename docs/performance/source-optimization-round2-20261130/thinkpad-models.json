@@ -1,0 +1,2625 @@
+{
+  "os": "Linux-7.2.15-4-omarchy-x86_64-with-glibc2.44",
+  "architecture": "x86_64",
+  "jars": {
+    "baseline": "3d51f7a59b4ee5ab7b4fda253ed96bcdea35f3e123a4502431ea69eedaef419a",
+    "candidate": "1a6883cb63f6c7f35b3bbce5dfb1554d7118458f4edd6fab10e8f378ecf0a13c"
+  },
+  "probe_sha256": "fa194a51e194fa6d37e6ad3481dd0e149739976c4227a3cf584bee189ddbf50d",
+  "runner_sha256": "c6b5885f35fce363f6ab56dd1279b78c3a1f15d918c36cc95bda09107ac4a8a9",
+  "pairs": 3,
+  "samples": 5,
+  "boundary": "trusted headless model/lexer probe in disposable configuration; no OS sandbox, native GUI, model or PTY",
+  "runs": [
+    {
+      "editor": "baseline",
+      "pair": 0,
+      "load_before": [
+        4.76953125,
+        4.20947265625,
+        4.7998046875
+      ],
+      "elapsed_s": 17.524086708999675,
+      "result": {
+        "checks": {
+          "checkpoint_api": false,
+          "encoding_save_roundtrips": true,
+          "java": "21.0.13+9",
+          "os": "Linux",
+          "arch": "amd64",
+          "samples": 5
+        },
+        "samples": [
+          {
+            "operation": "load-ascii-1",
+            "ms": 99.790268,
+            "allocated_bytes": 27277576,
+            "retained_heap_delta": 8053400,
+            "sample": 0,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 31.798901,
+            "allocated_bytes": 27268448,
+            "retained_heap_delta": 8050200,
+            "sample": 1,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 20.942144,
+            "allocated_bytes": 27283256,
+            "retained_heap_delta": 8050200,
+            "sample": 2,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 83.781826,
+            "allocated_bytes": 27256480,
+            "retained_heap_delta": 8050496,
+            "sample": 3,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 56.373949,
+            "allocated_bytes": 27257624,
+            "retained_heap_delta": 8050200,
+            "sample": 4,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 364.927299,
+            "allocated_bytes": 261056672,
+            "retained_heap_delta": 71848392,
+            "sample": 0,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 311.577704,
+            "allocated_bytes": 260339808,
+            "retained_heap_delta": 71917752,
+            "sample": 1,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 262.336785,
+            "allocated_bytes": 260341488,
+            "retained_heap_delta": 71834544,
+            "sample": 2,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 371.743496,
+            "allocated_bytes": 260392800,
+            "retained_heap_delta": 71804256,
+            "sample": 3,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 244.742457,
+            "allocated_bytes": 260442792,
+            "retained_heap_delta": 71857536,
+            "sample": 4,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 186.513013,
+            "allocated_bytes": 74889800,
+            "retained_heap_delta": 11291264,
+            "sample": 0,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 38.844069,
+            "allocated_bytes": 74376056,
+            "retained_heap_delta": 11119784,
+            "sample": 1,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 49.605419,
+            "allocated_bytes": 74361872,
+            "retained_heap_delta": 11118360,
+            "sample": 2,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 56.467381,
+            "allocated_bytes": 74351024,
+            "retained_heap_delta": 11135576,
+            "sample": 3,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 54.250878,
+            "allocated_bytes": 74361440,
+            "retained_heap_delta": 11127960,
+            "sample": 4,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 575.361684,
+            "allocated_bytes": 731940528,
+            "retained_heap_delta": 102525624,
+            "sample": 0,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 459.451337,
+            "allocated_bytes": 731399696,
+            "retained_heap_delta": 102433896,
+            "sample": 1,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 399.408737,
+            "allocated_bytes": 731408960,
+            "retained_heap_delta": 102443256,
+            "sample": 2,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 477.274187,
+            "allocated_bytes": 731396816,
+            "retained_heap_delta": 102395784,
+            "sample": 3,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 411.082339,
+            "allocated_bytes": 731417576,
+            "retained_heap_delta": 102768664,
+            "sample": 4,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 76.356986,
+            "allocated_bytes": 29390728,
+            "retained_heap_delta": 9110720,
+            "sample": 0,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 32.128145,
+            "allocated_bytes": 29364760,
+            "retained_heap_delta": 9110672,
+            "sample": 1,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 19.908197,
+            "allocated_bytes": 29376928,
+            "retained_heap_delta": 9110672,
+            "sample": 2,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 26.767607,
+            "allocated_bytes": 29367928,
+            "retained_heap_delta": 9110672,
+            "sample": 3,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 33.591553,
+            "allocated_bytes": 29402536,
+            "retained_heap_delta": 9110672,
+            "sample": 4,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 261.279266,
+            "allocated_bytes": 282664752,
+            "retained_heap_delta": 81980704,
+            "sample": 0,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 226.847146,
+            "allocated_bytes": 282092472,
+            "retained_heap_delta": 81920648,
+            "sample": 1,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 249.082289,
+            "allocated_bytes": 282043200,
+            "retained_heap_delta": 81901040,
+            "sample": 2,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 339.395164,
+            "allocated_bytes": 282184008,
+            "retained_heap_delta": 81924632,
+            "sample": 3,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 377.485349,
+            "allocated_bytes": 282170328,
+            "retained_heap_delta": 81898080,
+            "sample": 4,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 66.656325,
+            "allocated_bytes": 58000224,
+            "retained_heap_delta": 456,
+            "sample": 0,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 37.311104,
+            "allocated_bytes": 58000224,
+            "retained_heap_delta": 456,
+            "sample": 1,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 37.596196,
+            "allocated_bytes": 58000224,
+            "retained_heap_delta": 456,
+            "sample": 2,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 37.906673,
+            "allocated_bytes": 58000224,
+            "retained_heap_delta": 456,
+            "sample": 3,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 52.724378,
+            "allocated_bytes": 58000224,
+            "retained_heap_delta": 456,
+            "sample": 4,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 32.591795,
+            "allocated_bytes": 29697408,
+            "retained_heap_delta": 18898464,
+            "sample": 0,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 32.927326,
+            "allocated_bytes": 29697408,
+            "retained_heap_delta": 18898280,
+            "sample": 1,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 40.855938,
+            "allocated_bytes": 29697408,
+            "retained_heap_delta": 18897856,
+            "sample": 2,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 39.557253,
+            "allocated_bytes": 29697408,
+            "retained_heap_delta": 18897912,
+            "sample": 3,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 47.248142,
+            "allocated_bytes": 29697408,
+            "retained_heap_delta": 18897736,
+            "sample": 4,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "cold-deep",
+            "sample": 0,
+            "ms": 122.707006,
+            "allocated_bytes": 29876256
+          },
+          {
+            "operation": "warm-deep",
+            "sample": 0,
+            "ms": 64.230437,
+            "allocated_bytes": 29733072
+          },
+          {
+            "operation": "warm-deep",
+            "sample": 1,
+            "ms": 33.088802,
+            "allocated_bytes": 29733072
+          },
+          {
+            "operation": "warm-deep",
+            "sample": 2,
+            "ms": 53.991654,
+            "allocated_bytes": 29733072
+          },
+          {
+            "operation": "warm-deep",
+            "sample": 3,
+            "ms": 50.531246,
+            "allocated_bytes": 29721168
+          },
+          {
+            "operation": "warm-deep",
+            "sample": 4,
+            "ms": 37.402399,
+            "allocated_bytes": 29721168
+          },
+          {
+            "operation": "after-prefix-edit",
+            "sample": 0,
+            "ms": 33.81953,
+            "allocated_bytes": 29721264
+          },
+          {
+            "operation": "after-prefix-edit",
+            "sample": 1,
+            "ms": 194.57077,
+            "allocated_bytes": 29721264
+          },
+          {
+            "operation": "after-prefix-edit",
+            "sample": 2,
+            "ms": 174.982018,
+            "allocated_bytes": 29721264
+          },
+          {
+            "operation": "after-prefix-edit",
+            "sample": 3,
+            "ms": 201.386257,
+            "allocated_bytes": 29721264
+          },
+          {
+            "operation": "after-prefix-edit",
+            "sample": 4,
+            "ms": 165.323281,
+            "allocated_bytes": 29721264
+          }
+        ]
+      }
+    },
+    {
+      "editor": "candidate",
+      "pair": 0,
+      "load_before": [
+        5.8310546875,
+        4.46142578125,
+        4.869140625
+      ],
+      "elapsed_s": 17.843159267000374,
+      "result": {
+        "samples": [
+          {
+            "operation": "load-ascii-1",
+            "ms": 170.975483,
+            "allocated_bytes": 14751296,
+            "retained_heap_delta": 7004816,
+            "sample": 0,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 24.586603,
+            "allocated_bytes": 14742096,
+            "retained_heap_delta": 7001768,
+            "sample": 1,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 43.293378,
+            "allocated_bytes": 14756904,
+            "retained_heap_delta": 7001656,
+            "sample": 2,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 36.801194,
+            "allocated_bytes": 14730128,
+            "retained_heap_delta": 7001952,
+            "sample": 3,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 33.278569,
+            "allocated_bytes": 14731272,
+            "retained_heap_delta": 7001656,
+            "sample": 4,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 392.813961,
+            "allocated_bytes": 137019352,
+            "retained_heap_delta": 61326064,
+            "sample": 0,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 341.279839,
+            "allocated_bytes": 136302488,
+            "retained_heap_delta": 61318008,
+            "sample": 1,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 401.051733,
+            "allocated_bytes": 136304168,
+            "retained_heap_delta": 61467464,
+            "sample": 2,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 288.438569,
+            "allocated_bytes": 136355480,
+            "retained_heap_delta": 61503952,
+            "sample": 3,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 293.014945,
+            "allocated_bytes": 136405472,
+            "retained_heap_delta": 61440184,
+            "sample": 4,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 215.539659,
+            "allocated_bytes": 49455736,
+            "retained_heap_delta": 9195312,
+            "sample": 0,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 72.16441,
+            "allocated_bytes": 48949800,
+            "retained_heap_delta": 9024904,
+            "sample": 1,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 96.205877,
+            "allocated_bytes": 48935616,
+            "retained_heap_delta": 9060000,
+            "sample": 2,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 57.312348,
+            "allocated_bytes": 48924768,
+            "retained_heap_delta": 9096952,
+            "sample": 3,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 83.803768,
+            "allocated_bytes": 48935184,
+            "retained_heap_delta": 9064048,
+            "sample": 4,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 507.909336,
+            "allocated_bytes": 478895776,
+            "retained_heap_delta": 81516424,
+            "sample": 0,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 448.946568,
+            "allocated_bytes": 478262784,
+            "retained_heap_delta": 81452768,
+            "sample": 1,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 352.15863,
+            "allocated_bytes": 478272048,
+            "retained_heap_delta": 81797632,
+            "sample": 2,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 617.581301,
+            "allocated_bytes": 478259904,
+            "retained_heap_delta": 81658944,
+            "sample": 3,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 636.54393,
+            "allocated_bytes": 478280664,
+            "retained_heap_delta": 81436408,
+            "sample": 4,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 101.572797,
+            "allocated_bytes": 15805088,
+            "retained_heap_delta": 8011760,
+            "sample": 0,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 63.62405,
+            "allocated_bytes": 15788312,
+            "retained_heap_delta": 8011760,
+            "sample": 1,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 26.642721,
+            "allocated_bytes": 15800480,
+            "retained_heap_delta": 8011760,
+            "sample": 2,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 23.474814,
+            "allocated_bytes": 15791480,
+            "retained_heap_delta": 8011760,
+            "sample": 3,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 33.598043,
+            "allocated_bytes": 15826088,
+            "retained_heap_delta": 8011760,
+            "sample": 4,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 263.949391,
+            "allocated_bytes": 147803928,
+            "retained_heap_delta": 71421280,
+            "sample": 0,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 232.36802,
+            "allocated_bytes": 147206016,
+            "retained_heap_delta": 71449472,
+            "sample": 1,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 246.618192,
+            "allocated_bytes": 147157104,
+            "retained_heap_delta": 71420056,
+            "sample": 2,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 304.766708,
+            "allocated_bytes": 147297552,
+            "retained_heap_delta": 71484384,
+            "sample": 3,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 214.22435,
+            "allocated_bytes": 147283872,
+            "retained_heap_delta": 71411128,
+            "sample": 4,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 59.967142,
+            "allocated_bytes": 40000608,
+            "retained_heap_delta": 456,
+            "sample": 0,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 54.70482,
+            "allocated_bytes": 40000608,
+            "retained_heap_delta": 456,
+            "sample": 1,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 33.312443,
+            "allocated_bytes": 40000608,
+            "retained_heap_delta": 456,
+            "sample": 2,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 50.675698,
+            "allocated_bytes": 40000608,
+            "retained_heap_delta": 456,
+            "sample": 3,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 75.202226,
+            "allocated_bytes": 40000608,
+            "retained_heap_delta": 456,
+            "sample": 4,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 62.745852,
+            "allocated_bytes": 29894248,
+            "retained_heap_delta": 18899120,
+            "sample": 0,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 71.990863,
+            "allocated_bytes": 29894248,
+            "retained_heap_delta": 18898072,
+            "sample": 1,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 47.80589,
+            "allocated_bytes": 29894248,
+            "retained_heap_delta": 18897912,
+            "sample": 2,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 57.375772,
+            "allocated_bytes": 29894248,
+            "retained_heap_delta": 18897800,
+            "sample": 3,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 116.484054,
+            "allocated_bytes": 29894248,
+            "retained_heap_delta": 18897824,
+            "sample": 4,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "scannedCharacters": 10050000,
+            "readCharacters": 10050000,
+            "checkpoints": 257,
+            "operation": "cold-deep",
+            "sample": 0,
+            "ms": 133.324777,
+            "allocated_bytes": 7914672
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 257,
+            "operation": "warm-deep",
+            "sample": 0,
+            "ms": 1.439017,
+            "allocated_bytes": 59144
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 257,
+            "operation": "warm-deep",
+            "sample": 1,
+            "ms": 0.783592,
+            "allocated_bytes": 59144
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 257,
+            "operation": "warm-deep",
+            "sample": 2,
+            "ms": 0.687029,
+            "allocated_bytes": 59144
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 257,
+            "operation": "warm-deep",
+            "sample": 3,
+            "ms": 0.573208,
+            "allocated_bytes": 47240
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 257,
+            "operation": "warm-deep",
+            "sample": 4,
+            "ms": 0.538029,
+            "allocated_bytes": 47240
+          },
+          {
+            "scannedCharacters": 43428,
+            "readCharacters": 53306,
+            "checkpoints": 259,
+            "operation": "after-prefix-edit",
+            "sample": 0,
+            "ms": 6.512718,
+            "allocated_bytes": 325896
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 259,
+            "operation": "after-prefix-edit",
+            "sample": 1,
+            "ms": 0.552056,
+            "allocated_bytes": 47304
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 259,
+            "operation": "after-prefix-edit",
+            "sample": 2,
+            "ms": 0.453672,
+            "allocated_bytes": 47320
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 259,
+            "operation": "after-prefix-edit",
+            "sample": 3,
+            "ms": 0.261133,
+            "allocated_bytes": 47320
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 259,
+            "operation": "after-prefix-edit",
+            "sample": 4,
+            "ms": 0.722134,
+            "allocated_bytes": 47320
+          }
+        ],
+        "checks": {
+          "checkpoint_api": true,
+          "encoding_save_roundtrips": true,
+          "java": "21.0.13+9",
+          "os": "Linux",
+          "arch": "amd64",
+          "samples": 5
+        }
+      }
+    },
+    {
+      "editor": "candidate",
+      "pair": 1,
+      "load_before": [
+        8.3798828125,
+        5.080078125,
+        5.06494140625
+      ],
+      "elapsed_s": 16.211322682000173,
+      "result": {
+        "checks": {
+          "checkpoint_api": true,
+          "encoding_save_roundtrips": true,
+          "java": "21.0.13+9",
+          "os": "Linux",
+          "arch": "amd64",
+          "samples": 5
+        },
+        "samples": [
+          {
+            "operation": "load-ascii-1",
+            "ms": 215.252275,
+            "allocated_bytes": 14751296,
+            "retained_heap_delta": 7004816,
+            "sample": 0,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 35.721513,
+            "allocated_bytes": 14742096,
+            "retained_heap_delta": 7001768,
+            "sample": 1,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 25.477444,
+            "allocated_bytes": 14756904,
+            "retained_heap_delta": 7001656,
+            "sample": 2,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 30.208358,
+            "allocated_bytes": 14730128,
+            "retained_heap_delta": 7001952,
+            "sample": 3,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 15.550779,
+            "allocated_bytes": 14731272,
+            "retained_heap_delta": 7001656,
+            "sample": 4,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 301.989037,
+            "allocated_bytes": 137019352,
+            "retained_heap_delta": 61335168,
+            "sample": 0,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 240.394515,
+            "allocated_bytes": 136302488,
+            "retained_heap_delta": 61306728,
+            "sample": 1,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 211.445418,
+            "allocated_bytes": 136304168,
+            "retained_heap_delta": 61300424,
+            "sample": 2,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 288.599125,
+            "allocated_bytes": 136355480,
+            "retained_heap_delta": 61446688,
+            "sample": 3,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 233.678724,
+            "allocated_bytes": 136405472,
+            "retained_heap_delta": 61422672,
+            "sample": 4,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 187.517994,
+            "allocated_bytes": 49455968,
+            "retained_heap_delta": 9224512,
+            "sample": 0,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 60.105235,
+            "allocated_bytes": 48940632,
+            "retained_heap_delta": 9010576,
+            "sample": 1,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 24.577451,
+            "allocated_bytes": 48926448,
+            "retained_heap_delta": 9010576,
+            "sample": 2,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 61.404042,
+            "allocated_bytes": 48915600,
+            "retained_heap_delta": 9010576,
+            "sample": 3,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 27.368387,
+            "allocated_bytes": 48926016,
+            "retained_heap_delta": 9010576,
+            "sample": 4,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 485.178684,
+            "allocated_bytes": 478653064,
+            "retained_heap_delta": 81643832,
+            "sample": 0,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 347.768164,
+            "allocated_bytes": 478262784,
+            "retained_heap_delta": 81600048,
+            "sample": 1,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 488.256414,
+            "allocated_bytes": 478272048,
+            "retained_heap_delta": 81408648,
+            "sample": 2,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 509.670304,
+            "allocated_bytes": 478259904,
+            "retained_heap_delta": 81435920,
+            "sample": 3,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 589.037534,
+            "allocated_bytes": 478280664,
+            "retained_heap_delta": 81449840,
+            "sample": 4,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 140.012778,
+            "allocated_bytes": 15805088,
+            "retained_heap_delta": 8011760,
+            "sample": 0,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 15.769802,
+            "allocated_bytes": 15779168,
+            "retained_heap_delta": 8011760,
+            "sample": 1,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 16.072104,
+            "allocated_bytes": 15791336,
+            "retained_heap_delta": 8011760,
+            "sample": 2,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 20.580874,
+            "allocated_bytes": 15782336,
+            "retained_heap_delta": 8011760,
+            "sample": 3,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 17.926415,
+            "allocated_bytes": 15816944,
+            "retained_heap_delta": 8011760,
+            "sample": 4,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 176.034079,
+            "allocated_bytes": 147778296,
+            "retained_heap_delta": 71452920,
+            "sample": 0,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 246.732898,
+            "allocated_bytes": 147206016,
+            "retained_heap_delta": 71454184,
+            "sample": 1,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 194.939143,
+            "allocated_bytes": 147157104,
+            "retained_heap_delta": 71395872,
+            "sample": 2,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 352.030352,
+            "allocated_bytes": 147297552,
+            "retained_heap_delta": 71401280,
+            "sample": 3,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 210.5815,
+            "allocated_bytes": 147283872,
+            "retained_heap_delta": 71402152,
+            "sample": 4,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 68.493541,
+            "allocated_bytes": 40000608,
+            "retained_heap_delta": 456,
+            "sample": 0,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 95.57861,
+            "allocated_bytes": 40000608,
+            "retained_heap_delta": 456,
+            "sample": 1,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 39.86861,
+            "allocated_bytes": 40000608,
+            "retained_heap_delta": 456,
+            "sample": 2,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 31.988142,
+            "allocated_bytes": 40000608,
+            "retained_heap_delta": 456,
+            "sample": 3,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 33.4832,
+            "allocated_bytes": 40000608,
+            "retained_heap_delta": 456,
+            "sample": 4,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 33.531453,
+            "allocated_bytes": 29894248,
+            "retained_heap_delta": 18898440,
+            "sample": 0,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 21.769081,
+            "allocated_bytes": 29894248,
+            "retained_heap_delta": 18898280,
+            "sample": 1,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 26.048576,
+            "allocated_bytes": 29894248,
+            "retained_heap_delta": 18897888,
+            "sample": 2,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 28.794526,
+            "allocated_bytes": 29894248,
+            "retained_heap_delta": 18897800,
+            "sample": 3,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 25.145212,
+            "allocated_bytes": 29894248,
+            "retained_heap_delta": 18897824,
+            "sample": 4,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "scannedCharacters": 10050000,
+            "readCharacters": 10050000,
+            "checkpoints": 257,
+            "operation": "cold-deep",
+            "sample": 0,
+            "ms": 66.578813,
+            "allocated_bytes": 7914720
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 257,
+            "operation": "warm-deep",
+            "sample": 0,
+            "ms": 0.515226,
+            "allocated_bytes": 59144
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 257,
+            "operation": "warm-deep",
+            "sample": 1,
+            "ms": 0.395842,
+            "allocated_bytes": 59144
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 257,
+            "operation": "warm-deep",
+            "sample": 2,
+            "ms": 0.354771,
+            "allocated_bytes": 59144
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 257,
+            "operation": "warm-deep",
+            "sample": 3,
+            "ms": 0.226832,
+            "allocated_bytes": 47240
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 257,
+            "operation": "warm-deep",
+            "sample": 4,
+            "ms": 0.202688,
+            "allocated_bytes": 47240
+          },
+          {
+            "scannedCharacters": 43428,
+            "readCharacters": 53306,
+            "checkpoints": 259,
+            "operation": "after-prefix-edit",
+            "sample": 0,
+            "ms": 2.664319,
+            "allocated_bytes": 325896
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 259,
+            "operation": "after-prefix-edit",
+            "sample": 1,
+            "ms": 0.23837,
+            "allocated_bytes": 47304
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 259,
+            "operation": "after-prefix-edit",
+            "sample": 2,
+            "ms": 0.202382,
+            "allocated_bytes": 47320
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 259,
+            "operation": "after-prefix-edit",
+            "sample": 3,
+            "ms": 0.203455,
+            "allocated_bytes": 47320
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 259,
+            "operation": "after-prefix-edit",
+            "sample": 4,
+            "ms": 0.197485,
+            "allocated_bytes": 47320
+          }
+        ]
+      }
+    },
+    {
+      "editor": "baseline",
+      "pair": 1,
+      "load_before": [
+        7.96923828125,
+        5.21728515625,
+        5.11181640625
+      ],
+      "elapsed_s": 20.874374758001068,
+      "result": {
+        "checks": {
+          "checkpoint_api": false,
+          "encoding_save_roundtrips": true,
+          "java": "21.0.13+9",
+          "os": "Linux",
+          "arch": "amd64",
+          "samples": 5
+        },
+        "samples": [
+          {
+            "operation": "load-ascii-1",
+            "ms": 79.894205,
+            "allocated_bytes": 27277408,
+            "retained_heap_delta": 8053232,
+            "sample": 0,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 22.21569,
+            "allocated_bytes": 27268448,
+            "retained_heap_delta": 8050200,
+            "sample": 1,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 18.971493,
+            "allocated_bytes": 27283256,
+            "retained_heap_delta": 8050200,
+            "sample": 2,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 43.118871,
+            "allocated_bytes": 27256480,
+            "retained_heap_delta": 8050496,
+            "sample": 3,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 21.476219,
+            "allocated_bytes": 27257624,
+            "retained_heap_delta": 8050200,
+            "sample": 4,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 374.918046,
+            "allocated_bytes": 261056672,
+            "retained_heap_delta": 71863144,
+            "sample": 0,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 358.038995,
+            "allocated_bytes": 260339808,
+            "retained_heap_delta": 71858072,
+            "sample": 1,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 343.988141,
+            "allocated_bytes": 260341488,
+            "retained_heap_delta": 71844128,
+            "sample": 2,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 353.099728,
+            "allocated_bytes": 260392800,
+            "retained_heap_delta": 71791024,
+            "sample": 3,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 357.507132,
+            "allocated_bytes": 260442792,
+            "retained_heap_delta": 71808192,
+            "sample": 4,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 194.038312,
+            "allocated_bytes": 74889616,
+            "retained_heap_delta": 11292216,
+            "sample": 0,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 102.064403,
+            "allocated_bytes": 74385456,
+            "retained_heap_delta": 11123944,
+            "sample": 1,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 114.558047,
+            "allocated_bytes": 74361872,
+            "retained_heap_delta": 11170336,
+            "sample": 2,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 69.809529,
+            "allocated_bytes": 74351024,
+            "retained_heap_delta": 11172240,
+            "sample": 3,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 70.253843,
+            "allocated_bytes": 74361440,
+            "retained_heap_delta": 11165512,
+            "sample": 4,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 708.676612,
+            "allocated_bytes": 731940528,
+            "retained_heap_delta": 102667792,
+            "sample": 0,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 733.098116,
+            "allocated_bytes": 731399696,
+            "retained_heap_delta": 102692864,
+            "sample": 1,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 592.257383,
+            "allocated_bytes": 731408960,
+            "retained_heap_delta": 102828248,
+            "sample": 2,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 680.323485,
+            "allocated_bytes": 731396816,
+            "retained_heap_delta": 102598200,
+            "sample": 3,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 947.456612,
+            "allocated_bytes": 731417576,
+            "retained_heap_delta": 102632592,
+            "sample": 4,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 117.968432,
+            "allocated_bytes": 29384392,
+            "retained_heap_delta": 9110720,
+            "sample": 0,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 50.670554,
+            "allocated_bytes": 29364760,
+            "retained_heap_delta": 9110672,
+            "sample": 1,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 35.304595,
+            "allocated_bytes": 29376928,
+            "retained_heap_delta": 9110672,
+            "sample": 2,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 42.993175,
+            "allocated_bytes": 29367928,
+            "retained_heap_delta": 9110672,
+            "sample": 3,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 46.289645,
+            "allocated_bytes": 29402536,
+            "retained_heap_delta": 9110672,
+            "sample": 4,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 377.929248,
+            "allocated_bytes": 282664752,
+            "retained_heap_delta": 81887368,
+            "sample": 0,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 466.316953,
+            "allocated_bytes": 282092472,
+            "retained_heap_delta": 81929776,
+            "sample": 1,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 572.249455,
+            "allocated_bytes": 282043200,
+            "retained_heap_delta": 81925696,
+            "sample": 2,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 581.433412,
+            "allocated_bytes": 282184008,
+            "retained_heap_delta": 81897176,
+            "sample": 3,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 483.511973,
+            "allocated_bytes": 282170328,
+            "retained_heap_delta": 81924928,
+            "sample": 4,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 84.216037,
+            "allocated_bytes": 58000224,
+            "retained_heap_delta": 456,
+            "sample": 0,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 76.753433,
+            "allocated_bytes": 58000224,
+            "retained_heap_delta": 456,
+            "sample": 1,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 78.881572,
+            "allocated_bytes": 58000224,
+            "retained_heap_delta": 456,
+            "sample": 2,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 93.298679,
+            "allocated_bytes": 58000224,
+            "retained_heap_delta": 456,
+            "sample": 3,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 71.759155,
+            "allocated_bytes": 58000224,
+            "retained_heap_delta": 456,
+            "sample": 4,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 54.274298,
+            "allocated_bytes": 29697408,
+            "retained_heap_delta": 18898440,
+            "sample": 0,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 67.869497,
+            "allocated_bytes": 29697408,
+            "retained_heap_delta": 18898304,
+            "sample": 1,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 63.774317,
+            "allocated_bytes": 29697408,
+            "retained_heap_delta": 18897888,
+            "sample": 2,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 68.610546,
+            "allocated_bytes": 29697408,
+            "retained_heap_delta": 18897912,
+            "sample": 3,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 51.849313,
+            "allocated_bytes": 29697408,
+            "retained_heap_delta": 18897744,
+            "sample": 4,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "cold-deep",
+            "sample": 0,
+            "ms": 215.94431,
+            "allocated_bytes": 29876256
+          },
+          {
+            "operation": "warm-deep",
+            "sample": 0,
+            "ms": 58.906859,
+            "allocated_bytes": 29733072
+          },
+          {
+            "operation": "warm-deep",
+            "sample": 1,
+            "ms": 37.119254,
+            "allocated_bytes": 29733072
+          },
+          {
+            "operation": "warm-deep",
+            "sample": 2,
+            "ms": 42.045408,
+            "allocated_bytes": 29733072
+          },
+          {
+            "operation": "warm-deep",
+            "sample": 3,
+            "ms": 57.49206,
+            "allocated_bytes": 29721168
+          },
+          {
+            "operation": "warm-deep",
+            "sample": 4,
+            "ms": 42.196014,
+            "allocated_bytes": 29721168
+          },
+          {
+            "operation": "after-prefix-edit",
+            "sample": 0,
+            "ms": 42.187196,
+            "allocated_bytes": 29721264
+          },
+          {
+            "operation": "after-prefix-edit",
+            "sample": 1,
+            "ms": 36.304894,
+            "allocated_bytes": 29721264
+          },
+          {
+            "operation": "after-prefix-edit",
+            "sample": 2,
+            "ms": 29.796993,
+            "allocated_bytes": 29721264
+          },
+          {
+            "operation": "after-prefix-edit",
+            "sample": 3,
+            "ms": 32.308801,
+            "allocated_bytes": 29721264
+          },
+          {
+            "operation": "after-prefix-edit",
+            "sample": 4,
+            "ms": 46.524516,
+            "allocated_bytes": 29721264
+          }
+        ]
+      }
+    },
+    {
+      "editor": "baseline",
+      "pair": 2,
+      "load_before": [
+        7.11279296875,
+        5.2021484375,
+        5.1083984375
+      ],
+      "elapsed_s": 24.69830194899987,
+      "result": {
+        "samples": [
+          {
+            "operation": "load-ascii-1",
+            "ms": 161.266508,
+            "allocated_bytes": 27277576,
+            "retained_heap_delta": 8053288,
+            "sample": 0,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 50.227275,
+            "allocated_bytes": 27268448,
+            "retained_heap_delta": 8050312,
+            "sample": 1,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 28.148079,
+            "allocated_bytes": 27283256,
+            "retained_heap_delta": 8050200,
+            "sample": 2,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 55.339464,
+            "allocated_bytes": 27256480,
+            "retained_heap_delta": 8050496,
+            "sample": 3,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 47.160489,
+            "allocated_bytes": 27257624,
+            "retained_heap_delta": 8050200,
+            "sample": 4,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 526.226285,
+            "allocated_bytes": 261056672,
+            "retained_heap_delta": 71800504,
+            "sample": 0,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 556.318775,
+            "allocated_bytes": 260339808,
+            "retained_heap_delta": 71795360,
+            "sample": 1,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 441.034115,
+            "allocated_bytes": 260341488,
+            "retained_heap_delta": 71826096,
+            "sample": 2,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 681.656886,
+            "allocated_bytes": 260392800,
+            "retained_heap_delta": 71874432,
+            "sample": 3,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 448.497299,
+            "allocated_bytes": 260442792,
+            "retained_heap_delta": 71807792,
+            "sample": 4,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 300.507494,
+            "allocated_bytes": 74889800,
+            "retained_heap_delta": 11292576,
+            "sample": 0,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 95.454607,
+            "allocated_bytes": 74376056,
+            "retained_heap_delta": 11165288,
+            "sample": 1,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 158.492553,
+            "allocated_bytes": 74361872,
+            "retained_heap_delta": 11158944,
+            "sample": 2,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 102.74027,
+            "allocated_bytes": 74351024,
+            "retained_heap_delta": 11152496,
+            "sample": 3,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 150.091842,
+            "allocated_bytes": 74361440,
+            "retained_heap_delta": 11164608,
+            "sample": 4,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 972.826671,
+            "allocated_bytes": 731940528,
+            "retained_heap_delta": 102614368,
+            "sample": 0,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 947.40586,
+            "allocated_bytes": 731399696,
+            "retained_heap_delta": 102551320,
+            "sample": 1,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 1066.481466,
+            "allocated_bytes": 731408960,
+            "retained_heap_delta": 102688360,
+            "sample": 2,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 734.776039,
+            "allocated_bytes": 731396816,
+            "retained_heap_delta": 102767824,
+            "sample": 3,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 913.952485,
+            "allocated_bytes": 731417576,
+            "retained_heap_delta": 102582664,
+            "sample": 4,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 158.041308,
+            "allocated_bytes": 29390728,
+            "retained_heap_delta": 9111296,
+            "sample": 0,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 63.338534,
+            "allocated_bytes": 29364760,
+            "retained_heap_delta": 9110672,
+            "sample": 1,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 38.732848,
+            "allocated_bytes": 29376928,
+            "retained_heap_delta": 9110672,
+            "sample": 2,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 56.136448,
+            "allocated_bytes": 29367928,
+            "retained_heap_delta": 9110672,
+            "sample": 3,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 44.74961,
+            "allocated_bytes": 29402536,
+            "retained_heap_delta": 9110672,
+            "sample": 4,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 564.130569,
+            "allocated_bytes": 282664752,
+            "retained_heap_delta": 81914048,
+            "sample": 0,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 839.252791,
+            "allocated_bytes": 282092472,
+            "retained_heap_delta": 81915976,
+            "sample": 1,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 452.575401,
+            "allocated_bytes": 282043200,
+            "retained_heap_delta": 81913320,
+            "sample": 2,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 538.274444,
+            "allocated_bytes": 282184008,
+            "retained_heap_delta": 81899248,
+            "sample": 3,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 606.668222,
+            "allocated_bytes": 282170328,
+            "retained_heap_delta": 81924200,
+            "sample": 4,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 125.927815,
+            "allocated_bytes": 58000224,
+            "retained_heap_delta": 456,
+            "sample": 0,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 89.754676,
+            "allocated_bytes": 58000224,
+            "retained_heap_delta": 456,
+            "sample": 1,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 49.969318,
+            "allocated_bytes": 58000224,
+            "retained_heap_delta": 456,
+            "sample": 2,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 54.036564,
+            "allocated_bytes": 58000224,
+            "retained_heap_delta": 456,
+            "sample": 3,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 57.023744,
+            "allocated_bytes": 58000224,
+            "retained_heap_delta": 456,
+            "sample": 4,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 57.254622,
+            "allocated_bytes": 29697408,
+            "retained_heap_delta": 18898440,
+            "sample": 0,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 80.586238,
+            "allocated_bytes": 29697408,
+            "retained_heap_delta": 18898280,
+            "sample": 1,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 83.085451,
+            "allocated_bytes": 29697408,
+            "retained_heap_delta": 18897856,
+            "sample": 2,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 88.428041,
+            "allocated_bytes": 29697408,
+            "retained_heap_delta": 18897912,
+            "sample": 3,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 56.376952,
+            "allocated_bytes": 29697408,
+            "retained_heap_delta": 18897744,
+            "sample": 4,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "cold-deep",
+            "sample": 0,
+            "ms": 155.66633,
+            "allocated_bytes": 29876256
+          },
+          {
+            "operation": "warm-deep",
+            "sample": 0,
+            "ms": 56.84601,
+            "allocated_bytes": 29733072
+          },
+          {
+            "operation": "warm-deep",
+            "sample": 1,
+            "ms": 40.203954,
+            "allocated_bytes": 29733072
+          },
+          {
+            "operation": "warm-deep",
+            "sample": 2,
+            "ms": 71.592434,
+            "allocated_bytes": 29733072
+          },
+          {
+            "operation": "warm-deep",
+            "sample": 3,
+            "ms": 50.914624,
+            "allocated_bytes": 29721168
+          },
+          {
+            "operation": "warm-deep",
+            "sample": 4,
+            "ms": 34.193957,
+            "allocated_bytes": 29721168
+          },
+          {
+            "operation": "after-prefix-edit",
+            "sample": 0,
+            "ms": 36.058103,
+            "allocated_bytes": 29721264
+          },
+          {
+            "operation": "after-prefix-edit",
+            "sample": 1,
+            "ms": 56.599086,
+            "allocated_bytes": 29721264
+          },
+          {
+            "operation": "after-prefix-edit",
+            "sample": 2,
+            "ms": 54.716107,
+            "allocated_bytes": 29721264
+          },
+          {
+            "operation": "after-prefix-edit",
+            "sample": 3,
+            "ms": 58.763531,
+            "allocated_bytes": 29721264
+          },
+          {
+            "operation": "after-prefix-edit",
+            "sample": 4,
+            "ms": 78.259763,
+            "allocated_bytes": 29721264
+          }
+        ],
+        "checks": {
+          "checkpoint_api": false,
+          "encoding_save_roundtrips": true,
+          "java": "21.0.13+9",
+          "os": "Linux",
+          "arch": "amd64",
+          "samples": 5
+        }
+      }
+    },
+    {
+      "editor": "candidate",
+      "pair": 2,
+      "load_before": [
+        7.12548828125,
+        5.3779296875,
+        5.16943359375
+      ],
+      "elapsed_s": 14.666785608000282,
+      "result": {
+        "checks": {
+          "checkpoint_api": true,
+          "encoding_save_roundtrips": true,
+          "java": "21.0.13+9",
+          "os": "Linux",
+          "arch": "amd64",
+          "samples": 5
+        },
+        "samples": [
+          {
+            "operation": "load-ascii-1",
+            "ms": 177.400128,
+            "allocated_bytes": 14751296,
+            "retained_heap_delta": 7004816,
+            "sample": 0,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 21.016478,
+            "allocated_bytes": 14742096,
+            "retained_heap_delta": 7001768,
+            "sample": 1,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 30.318528,
+            "allocated_bytes": 14756904,
+            "retained_heap_delta": 7001656,
+            "sample": 2,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 29.498737,
+            "allocated_bytes": 14730128,
+            "retained_heap_delta": 7001952,
+            "sample": 3,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-1",
+            "ms": 48.06713,
+            "allocated_bytes": 14731272,
+            "retained_heap_delta": 7001656,
+            "sample": 4,
+            "file_bytes": 1048550
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 786.284834,
+            "allocated_bytes": 137019352,
+            "retained_heap_delta": 61352032,
+            "sample": 0,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 335.580337,
+            "allocated_bytes": 136302488,
+            "retained_heap_delta": 61316352,
+            "sample": 1,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 434.373516,
+            "allocated_bytes": 136304168,
+            "retained_heap_delta": 61311464,
+            "sample": 2,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 356.334573,
+            "allocated_bytes": 136355480,
+            "retained_heap_delta": 61296832,
+            "sample": 3,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-ascii-10",
+            "ms": 202.828325,
+            "allocated_bytes": 136405472,
+            "retained_heap_delta": 61296608,
+            "sample": 4,
+            "file_bytes": 10485701
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 137.719113,
+            "allocated_bytes": 49455688,
+            "retained_heap_delta": 9209992,
+            "sample": 0,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 29.501466,
+            "allocated_bytes": 48949800,
+            "retained_heap_delta": 9025360,
+            "sample": 1,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 28.834438,
+            "allocated_bytes": 48935616,
+            "retained_heap_delta": 9064240,
+            "sample": 2,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 60.219203,
+            "allocated_bytes": 48924768,
+            "retained_heap_delta": 9069424,
+            "sample": 3,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-1",
+            "ms": 29.658623,
+            "allocated_bytes": 48935184,
+            "retained_heap_delta": 9024608,
+            "sample": 4,
+            "file_bytes": 1107600
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 373.588503,
+            "allocated_bytes": 478895776,
+            "retained_heap_delta": 81409392,
+            "sample": 0,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 337.067458,
+            "allocated_bytes": 478262784,
+            "retained_heap_delta": 81496856,
+            "sample": 1,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 326.260594,
+            "allocated_bytes": 478272048,
+            "retained_heap_delta": 81632368,
+            "sample": 2,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 321.44781,
+            "allocated_bytes": 478259904,
+            "retained_heap_delta": 81424960,
+            "sample": 3,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-unicode-10",
+            "ms": 317.093518,
+            "allocated_bytes": 478280664,
+            "retained_heap_delta": 81409544,
+            "sample": 4,
+            "file_bytes": 11076450
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 59.143346,
+            "allocated_bytes": 15805088,
+            "retained_heap_delta": 8011760,
+            "sample": 0,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 24.531791,
+            "allocated_bytes": 15788312,
+            "retained_heap_delta": 8011760,
+            "sample": 1,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 18.912136,
+            "allocated_bytes": 15800480,
+            "retained_heap_delta": 8011760,
+            "sample": 2,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 13.985394,
+            "allocated_bytes": 15791480,
+            "retained_heap_delta": 8011760,
+            "sample": 3,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-1",
+            "ms": 20.368789,
+            "allocated_bytes": 15826088,
+            "retained_heap_delta": 8011760,
+            "sample": 4,
+            "file_bytes": 1048560
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 157.863837,
+            "allocated_bytes": 147869856,
+            "retained_heap_delta": 71416072,
+            "sample": 0,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 150.050838,
+            "allocated_bytes": 147205320,
+            "retained_heap_delta": 71500656,
+            "sample": 1,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 152.658194,
+            "allocated_bytes": 147157104,
+            "retained_heap_delta": 71406216,
+            "sample": 2,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 152.360665,
+            "allocated_bytes": 147297552,
+            "retained_heap_delta": 71425048,
+            "sample": 3,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "load-crlf-10",
+            "ms": 153.051873,
+            "allocated_bytes": 147283872,
+            "retained_heap_delta": 71441688,
+            "sample": 4,
+            "file_bytes": 10485736
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 39.825071,
+            "allocated_bytes": 40000608,
+            "retained_heap_delta": 456,
+            "sample": 0,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 27.32005,
+            "allocated_bytes": 40000608,
+            "retained_heap_delta": 456,
+            "sample": 1,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 31.098288,
+            "allocated_bytes": 40000608,
+            "retained_heap_delta": 456,
+            "sample": 2,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 27.462081,
+            "allocated_bytes": 40000608,
+            "retained_heap_delta": 456,
+            "sample": 3,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-repeated",
+            "ms": 27.211439,
+            "allocated_bytes": 40000608,
+            "retained_heap_delta": 456,
+            "sample": 4,
+            "words": 3,
+            "checksum": -2021732057
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 22.481907,
+            "allocated_bytes": 29894248,
+            "retained_heap_delta": 18898528,
+            "sample": 0,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 22.012467,
+            "allocated_bytes": 29894248,
+            "retained_heap_delta": 18898304,
+            "sample": 1,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 25.011659,
+            "allocated_bytes": 29894248,
+            "retained_heap_delta": 18897888,
+            "sample": 2,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 24.080874,
+            "allocated_bytes": 29894248,
+            "retained_heap_delta": 18897800,
+            "sample": 3,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "operation": "completion-diverse",
+            "ms": 22.719506,
+            "allocated_bytes": 29894248,
+            "retained_heap_delta": 18897824,
+            "sample": 4,
+            "words": 150001,
+            "checksum": 1285193284
+          },
+          {
+            "scannedCharacters": 10050000,
+            "readCharacters": 10050000,
+            "checkpoints": 257,
+            "operation": "cold-deep",
+            "sample": 0,
+            "ms": 60.414677,
+            "allocated_bytes": 7914672
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 257,
+            "operation": "warm-deep",
+            "sample": 0,
+            "ms": 0.609277,
+            "allocated_bytes": 59144
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 257,
+            "operation": "warm-deep",
+            "sample": 1,
+            "ms": 0.363385,
+            "allocated_bytes": 59144
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 257,
+            "operation": "warm-deep",
+            "sample": 2,
+            "ms": 0.355581,
+            "allocated_bytes": 59144
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 257,
+            "operation": "warm-deep",
+            "sample": 3,
+            "ms": 0.244584,
+            "allocated_bytes": 47240
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 257,
+            "operation": "warm-deep",
+            "sample": 4,
+            "ms": 0.201009,
+            "allocated_bytes": 47240
+          },
+          {
+            "scannedCharacters": 43428,
+            "readCharacters": 53306,
+            "checkpoints": 259,
+            "operation": "after-prefix-edit",
+            "sample": 0,
+            "ms": 2.381303,
+            "allocated_bytes": 325896
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 259,
+            "operation": "after-prefix-edit",
+            "sample": 1,
+            "ms": 0.227526,
+            "allocated_bytes": 47304
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 259,
+            "operation": "after-prefix-edit",
+            "sample": 2,
+            "ms": 0.19376,
+            "allocated_bytes": 47320
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 259,
+            "operation": "after-prefix-edit",
+            "sample": 3,
+            "ms": 0.186008,
+            "allocated_bytes": 47320
+          },
+          {
+            "scannedCharacters": 4154,
+            "readCharacters": 4154,
+            "checkpoints": 259,
+            "operation": "after-prefix-edit",
+            "sample": 4,
+            "ms": 0.201354,
+            "allocated_bytes": 47320
+          }
+        ]
+      }
+    }
+  ],
+  "exit": 0,
+  "errors": [],
+  "fixture_removed": true
+}

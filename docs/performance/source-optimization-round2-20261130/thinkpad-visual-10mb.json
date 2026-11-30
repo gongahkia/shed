@@ -1,0 +1,300 @@
+{
+  "benchmark_script_sha256": "f0a9d870fb54d1b62db3cdb88bbccd93ed4ca713bfad6ecabf0a676b5b606e14",
+  "method": "fresh profile per launch, common first verified source pixels; 20 ms requested polling, captures and scheduling add overhead; no OS cache purge",
+  "runs": [
+    {
+      "editor": "baseline",
+      "mapped_window_ms": 760.0087360006,
+      "verified_source_pixels_ms": 1229.288089001784,
+      "polls": 17,
+      "maximum_poll_gap_ms": 32.17951899932814,
+      "processes": 1,
+      "rss_sum_mib": 438.6171875,
+      "pss_mib": 425.5546875,
+      "load": [
+        3.7578125,
+        5.13671875,
+        5.14892578125
+      ]
+    },
+    {
+      "editor": "candidate",
+      "mapped_window_ms": 726.177552000081,
+      "verified_source_pixels_ms": 1234.3440709992137,
+      "polls": 18,
+      "maximum_poll_gap_ms": 32.02124500057835,
+      "processes": 1,
+      "rss_sum_mib": 308.58984375,
+      "pss_mib": 295.6318359375,
+      "load": [
+        3.61669921875,
+        5.08447265625,
+        5.1318359375
+      ]
+    },
+    {
+      "editor": "sublime",
+      "mapped_window_ms": 381.0395470009098,
+      "verified_source_pixels_ms": 3853.304822001519,
+      "polls": 122,
+      "maximum_poll_gap_ms": 33.6900689999311,
+      "processes": 6,
+      "rss_sum_mib": 247.46875,
+      "pss_mib": 197.044921875,
+      "load": [
+        3.61669921875,
+        5.08447265625,
+        5.1318359375
+      ]
+    },
+    {
+      "editor": "sublime",
+      "mapped_window_ms": 232.86939900026482,
+      "verified_source_pixels_ms": 3329.127367000183,
+      "polls": 112,
+      "maximum_poll_gap_ms": 29.157320999729563,
+      "processes": 6,
+      "rss_sum_mib": 244.82421875,
+      "pss_mib": 194.53125,
+      "load": [
+        3.56689453125,
+        5.0498046875,
+        5.1201171875
+      ]
+    },
+    {
+      "editor": "candidate",
+      "mapped_window_ms": 678.7562899990007,
+      "verified_source_pixels_ms": 1113.9939250006137,
+      "polls": 16,
+      "maximum_poll_gap_ms": 30.588435000026948,
+      "processes": 1,
+      "rss_sum_mib": 293.62109375,
+      "pss_mib": 280.5703125,
+      "load": [
+        3.361328125,
+        4.982421875,
+        5.09765625
+      ]
+    },
+    {
+      "editor": "baseline",
+      "mapped_window_ms": 725.7402380000713,
+      "verified_source_pixels_ms": 1191.571124998518,
+      "polls": 17,
+      "maximum_poll_gap_ms": 30.395190999115584,
+      "processes": 1,
+      "rss_sum_mib": 395.421875,
+      "pss_mib": 382.490234375,
+      "load": [
+        3.171875,
+        4.916015625,
+        5.0751953125
+      ]
+    },
+    {
+      "editor": "baseline",
+      "mapped_window_ms": 701.1090790001617,
+      "verified_source_pixels_ms": 1196.0457599998335,
+      "polls": 18,
+      "maximum_poll_gap_ms": 30.348353000590578,
+      "processes": 1,
+      "rss_sum_mib": 395.35546875,
+      "pss_mib": 382.4541015625,
+      "load": [
+        3.171875,
+        4.916015625,
+        5.0751953125
+      ]
+    },
+    {
+      "editor": "candidate",
+      "mapped_window_ms": 703.8977820011496,
+      "verified_source_pixels_ms": 1134.8702200011758,
+      "polls": 16,
+      "maximum_poll_gap_ms": 30.688726999869687,
+      "processes": 1,
+      "rss_sum_mib": 294.03515625,
+      "pss_mib": 281.1904296875,
+      "load": [
+        2.99755859375,
+        4.8505859375,
+        5.05322265625
+      ]
+    },
+    {
+      "editor": "sublime",
+      "mapped_window_ms": 231.87583800063294,
+      "verified_source_pixels_ms": 3238.008964999608,
+      "polls": 109,
+      "maximum_poll_gap_ms": 28.8937139994232,
+      "processes": 6,
+      "rss_sum_mib": 247.33984375,
+      "pss_mib": 196.96875,
+      "load": [
+        2.99755859375,
+        4.8505859375,
+        5.05322265625
+      ]
+    },
+    {
+      "editor": "sublime",
+      "mapped_window_ms": 231.98830200090015,
+      "verified_source_pixels_ms": 3259.3222630002856,
+      "polls": 110,
+      "maximum_poll_gap_ms": 29.89466600047308,
+      "processes": 6,
+      "rss_sum_mib": 245.3671875,
+      "pss_mib": 194.7568359375,
+      "load": [
+        2.998046875,
+        4.81982421875,
+        5.0419921875
+      ]
+    },
+    {
+      "editor": "candidate",
+      "mapped_window_ms": 721.9573889997264,
+      "verified_source_pixels_ms": 1185.258616000283,
+      "polls": 17,
+      "maximum_poll_gap_ms": 30.51902399965911,
+      "processes": 1,
+      "rss_sum_mib": 310.31640625,
+      "pss_mib": 297.390625,
+      "load": [
+        2.91796875,
+        4.77294921875,
+        5.025390625
+      ]
+    },
+    {
+      "editor": "baseline",
+      "mapped_window_ms": 909.3813050003519,
+      "verified_source_pixels_ms": 1401.489297999433,
+      "polls": 18,
+      "maximum_poll_gap_ms": 31.679951998739853,
+      "processes": 1,
+      "rss_sum_mib": 424.3046875,
+      "pss_mib": 411.37109375,
+      "load": [
+        2.91796875,
+        4.77294921875,
+        5.025390625
+      ]
+    },
+    {
+      "editor": "baseline",
+      "mapped_window_ms": 751.7320339993603,
+      "verified_source_pixels_ms": 1251.6409479994763,
+      "polls": 18,
+      "maximum_poll_gap_ms": 34.30327499881969,
+      "processes": 1,
+      "rss_sum_mib": 411.62109375,
+      "pss_mib": 398.65625,
+      "load": [
+        3.0048828125,
+        4.759765625,
+        5.01953125
+      ]
+    },
+    {
+      "editor": "candidate",
+      "mapped_window_ms": 772.7477629996429,
+      "verified_source_pixels_ms": 1287.319586999729,
+      "polls": 18,
+      "maximum_poll_gap_ms": 35.884943999917596,
+      "processes": 1,
+      "rss_sum_mib": 303.58203125,
+      "pss_mib": 290.654296875,
+      "load": [
+        2.76416015625,
+        4.6806640625,
+        4.9921875
+      ]
+    },
+    {
+      "editor": "sublime",
+      "mapped_window_ms": 305.62916999951995,
+      "verified_source_pixels_ms": 3707.643391999227,
+      "polls": 120,
+      "maximum_poll_gap_ms": 49.550343999726465,
+      "processes": 6,
+      "rss_sum_mib": 245.25390625,
+      "pss_mib": 194.845703125,
+      "load": [
+        2.76416015625,
+        4.6806640625,
+        4.9921875
+      ]
+    }
+  ],
+  "artifacts": {
+    "baseline": "3d51f7a59b4ee5ab7b4fda253ed96bcdea35f3e123a4502431ea69eedaef419a",
+    "candidate": "1a6883cb63f6c7f35b3bbce5dfb1554d7118458f4edd6fab10e8f378ecf0a13c",
+    "sublime": "8b105b1839d7809f60ec186b6c6dcb2d107e22ad23f42c5f8ba7dec67ab43d92"
+  },
+  "errors": [],
+  "exit": 0,
+  "fixture": {
+    "bytes": 10949948,
+    "lines": 150000,
+    "language": "java",
+    "sha256": "93ad43d779aee0084009b77d3e4af92a46c86b81b8e40c89cceaac08b2de908d"
+  },
+  "metrics": {
+    "baseline": {
+      "verified_source_pixels_ms": {
+        "median": 1229.288089001784,
+        "p95": 1401.489297999433
+      },
+      "mapped_window_ms": {
+        "median": 751.7320339993603,
+        "p95": 909.3813050003519
+      },
+      "rss_sum_mib": {
+        "median": 411.62109375,
+        "p95": 438.6171875
+      },
+      "pss_mib": {
+        "median": 398.65625,
+        "p95": 425.5546875
+      }
+    },
+    "candidate": {
+      "verified_source_pixels_ms": {
+        "median": 1185.258616000283,
+        "p95": 1287.319586999729
+      },
+      "mapped_window_ms": {
+        "median": 721.9573889997264,
+        "p95": 772.7477629996429
+      },
+      "rss_sum_mib": {
+        "median": 303.58203125,
+        "p95": 310.31640625
+      },
+      "pss_mib": {
+        "median": 290.654296875,
+        "p95": 297.390625
+      }
+    },
+    "sublime": {
+      "verified_source_pixels_ms": {
+        "median": 3329.127367000183,
+        "p95": 3853.304822001519
+      },
+      "mapped_window_ms": {
+        "median": 232.86939900026482,
+        "p95": 381.0395470009098
+      },
+      "rss_sum_mib": {
+        "median": 245.3671875,
+        "p95": 247.46875
+      },
+      "pss_mib": {
+        "median": 194.845703125,
+        "p95": 197.044921875
+      }
+    }
+  }
+}

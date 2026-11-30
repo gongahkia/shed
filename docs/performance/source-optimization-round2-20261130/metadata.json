@@ -1,0 +1,43 @@
+{
+  "baseline_commit": "3962beb6f946e74c4437dd5c55d1526233c2d0ba",
+  "candidate_local_commit": "4558efd5e87b05dc7ccf85a7f950bb0ac1588ea0",
+  "ci_head": "cce9798b45ff86adf4aaa288f1deb073fa33722c",
+  "ci_run": "https://github.com/gongahkia/shed/actions/runs/46367763306",
+  "ci_source_diff_from_local": "empty for src, scripts and source-performance.yml; CI branch alone removes ordinary publishing workflow",
+  "local_java": "openjdk version \"21.0.13\" 2026-10-20\nOpenJDK Runtime Environment (build 21.0.13+9)\nOpenJDK 64-Bit Server VM (build 21.0.13+9, mixed mode, sharing)\n",
+  "observed_sublime_version": "Sublime Text Build 4215",
+  "verification": {
+    "reviewed_suite": {
+      "total": 788,
+      "passed": 781,
+      "skipped": 7,
+      "failed": 0,
+      "errors": 0
+    },
+    "build": "make build passed after exact final suite",
+    "private_code_viewport": "passed; no live desktop windows",
+    "native_ci": "three paired model jobs passed; 36 reviewed tests passed on Linux and macOS; Windows JUnit fixture unsupported and skipped"
+  },
+  "excluded_attempts": [
+    {
+      "run": 46366555767,
+      "cause": "short baseline SHA treated as a branch; no benchmark results"
+    },
+    {
+      "run": 46366806175,
+      "cause": "direct Maven tests correctly blocked by reviewed fixture gate"
+    },
+    {
+      "run": 46367339063,
+      "cause": "offline Surefire provider missing on fresh runners; obsolete run cancelled"
+    },
+    {
+      "path": "target/optimization-round2/models-final",
+      "cause": "rejected chunk-scanning prototype; pre-final code"
+    },
+    {
+      "path": "target/optimization-round2/pilot-typing-* and visual-java-10mb",
+      "cause": "timings overlapped local build/test work; visual pass interrupted; excluded"
+    }
+  ]
+}

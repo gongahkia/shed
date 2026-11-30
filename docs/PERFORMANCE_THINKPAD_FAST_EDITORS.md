@@ -1,5 +1,7 @@
 # ThinkPad optimization and fast-editor comparison
 
+Follow-up: [deferred Find/report UI and Linux application-class caching](PERFORMANCE_THINKPAD_STARTUP_CACHE.md), with a corrected geometry check and a separate higher-load matched run.
+
 Shed now defers unopened tool controls until first use. On this ThinkPad, final matched runs show lower startup time and startup memory. Sublime Text still reaches visible source substantially sooner. This is a local, small-sample comparison, not a universal editor ranking.
 
 ## Product change

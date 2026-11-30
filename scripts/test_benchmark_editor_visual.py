@@ -2,6 +2,8 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
 import sys
 sys.dont_write_bytecode = True
 from PIL import Image, ImageDraw, ImageOps
@@ -25,6 +27,17 @@ class VisualReadinessTest(unittest.TestCase):
     def test_coloring_changes_do_not_wait_for_background_syntax(self):
         template = ImageOps.autocontrast(self.word('VISUALBENCHMARKREADY', '#000000', '#ffffff').convert('L'))
         self.assertTrue(module.source_pixels_ready(self.word('VISUALBENCHMARKREADY', '#c04030', '#ffffff'), template))
+
+    def test_late_window_centering_requires_geometry_correction_before_sampling(self):
+        result = SimpleNamespace(stdout='X=108\nY=67\nWIDTH=1224\nHEIGHT=765\n')
+        with patch.object(module.subprocess, 'run', return_value=result) as run:
+            self.assertFalse(module.window_geometry_ready('fixture-window', {}))
+            self.assertEqual(run.call_count, 2)
+            self.assertIn('windowmove', run.call_args.args[0])
+        result = SimpleNamespace(stdout='X=0\nY=0\nWIDTH=1120\nHEIGHT=760\n')
+        with patch.object(module.subprocess, 'run', return_value=result) as run:
+            self.assertTrue(module.window_geometry_ready('fixture-window', {}))
+            self.assertEqual(run.call_count, 1)
 
 
 if __name__ == '__main__':

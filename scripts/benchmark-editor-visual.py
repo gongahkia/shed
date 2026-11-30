@@ -8,6 +8,7 @@ import math
 import os
 from pathlib import Path
 import signal
+import shutil
 import subprocess
 import sys
 import time
@@ -54,12 +55,24 @@ def source_pixels_ready(image, template):
     return max(ImageStat.Stat(ImageChops.difference(normalized, template)).mean) < 5
 
 
+def window_geometry_ready(window, env):
+    result = subprocess.run(['xdotool', 'getwindowgeometry', '--shell', window], env=env, capture_output=True, text=True, check=True)
+    geometry = dict(line.split('=', 1) for line in result.stdout.splitlines() if '=' in line)
+    if all(geometry.get(key) == value for key, value in {'X': '0', 'Y': '0', 'WIDTH': '1120', 'HEIGHT': '760'}.items()):
+        return True
+    # delayed application layout can override the first resize/move after window mapping
+    subprocess.run(['xdotool', 'windowsize', window, '1120', '760', 'windowmove', window, '0', '0'], env=env, check=True, capture_output=True)
+    return False
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--baseline', required=True, type=Path)
     parser.add_argument('--candidate', required=True, type=Path)
     parser.add_argument('--sublime', required=True, type=Path)
     parser.add_argument('--jdk', required=True, type=Path)
+    parser.add_argument('--candidate-cds-archive', type=Path, help='Also measure the candidate with an already trained AppCDS archive')
+    parser.add_argument('--shed-launcher', type=Path, help='Use this launcher for all Shed variants, including Java selection and automatic cache selection')
     parser.add_argument('--runs', type=int, default=5)
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args()
@@ -69,8 +82,15 @@ def main():
         parser.error('requires a private X11 display, such as xvfb-run')
     output = args.output.absolute(); output.mkdir(parents=True, exist_ok=False)
     paths = {name: getattr(args, name).resolve(strict=True) for name in ['baseline', 'candidate', 'sublime']}
+    archive = args.candidate_cds_archive.resolve(strict=True) if args.candidate_cds_archive else None
+    if archive:
+        paths['candidate-cds'] = paths['candidate']
     templates = {}; observations = []
     report = {'benchmark_script_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), 'method': 'fresh profile per launch, common first verified source pixels; 20 ms requested polling, captures and scheduling add overhead; no OS cache purge', 'runs': observations, 'artifacts': {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in paths.items()}, 'errors': [], 'exit': 1}
+    if archive:
+        report['cds_archive'] = {'path': str(archive), 'sha256': hashlib.sha256(archive.read_bytes()).hexdigest(), 'bytes': archive.stat().st_size}
+    if args.shed_launcher:
+        report['launcher'] = {'path': str(args.shed_launcher.resolve(strict=True)), 'sha256': hashlib.sha256(args.shed_launcher.read_bytes()).hexdigest(), 'cache_helper_sha256': hashlib.sha256((ROOT / 'scripts/shed-cds.sh').read_bytes()).hexdigest()}
 
     def run(name, calibration=False):
         fixture = Fixture(); process = None
@@ -87,7 +107,15 @@ def main():
             if name == 'sublime':
                 command = [str(paths[name]), '--stay', '--multiinstance', '--new-window', str(document)]
             else:
-                command = [str(args.jdk / 'bin/java'), '-Xms64m', '-Xmx512m', f'-Duser.home={home}', f'-Djava.io.tmpdir={fixture.run_root / "tmp"}', f'-Djava.util.prefs.userRoot={fixture.run_root / "config/prefs"}', '-jar', str(paths[name]), str(document)]
+                cds = ['-Xshare:auto', f'-XX:SharedArchiveFile={archive}'] if name == 'candidate-cds' else []
+                command = [str(args.jdk / 'bin/java'), '-Xms64m', '-Xmx512m', *cds, f'-Duser.home={home}', f'-Djava.io.tmpdir={fixture.run_root / "tmp"}', f'-Djava.util.prefs.userRoot={fixture.run_root / "config/prefs"}', '-jar', str(paths[name]), str(document)]
+                if args.shed_launcher:
+                    env.update(JAVA=str(args.jdk / 'bin/java'), SHED_JAR=str(paths[name]), SHED_CDS='1' if cds else '0')
+                    env['JAVA_TOOL_OPTIONS'] = f'-Xms64m -Xmx512m -Duser.home={home} -Djava.io.tmpdir={fixture.run_root / "tmp"} -Djava.util.prefs.userRoot={fixture.run_root / "config/prefs"}'
+                    if cds:
+                        selected = subprocess.run([str(ROOT / 'scripts/shed-cds.sh'), env['JAVA'], str(paths[name])], env=env, capture_output=True, text=True, check=True)
+                        shutil.copyfile(archive, Path(selected.stdout.strip()))
+                    command = [str(args.shed_launcher.resolve()), str(document)]
             log_path = output / f'{name}-{len(observations)}-{"calibration" if calibration else "run"}.log'
             with log_path.open('w') as log:
                 load = os.getloadavg(); started = time.monotonic()
@@ -98,12 +126,15 @@ def main():
                     if query.returncode == 0 and query.stdout.strip():
                         window = query.stdout.splitlines()[-1]; break
                     time.sleep(.02)
-                if window is None: raise RuntimeError(f'{name}: no visible document window')
+                if window is None: raise RuntimeError(f'{name}: no visible document window; process exit={process.poll()}')
                 mapped_ms = (time.monotonic() - started) * 1000
                 subprocess.run(['xdotool', 'windowsize', window, '1120', '760', 'windowmove', window, '0', '0'], env=env, check=True, capture_output=True)
                 if calibration:
                     time.sleep(1)
                     for attempt in range(12):
+                        if not window_geometry_ready(window, env):
+                            time.sleep(.2)
+                            continue
                         screenshot = ImageGrab.grab(xdisplay=env['DISPLAY']); png = output / f'{name}-calibration.png'; screenshot.save(png)
                         ocr_png=output/f'{name}-ocr.png'
                         ImageOps.autocontrast(screenshot.crop((0,45,1120,180)).convert('L')).resize((2240,270)).save(ocr_png)
@@ -119,11 +150,16 @@ def main():
                     return
                 box, template = templates[name]; polls = 0; gaps = []; previous = time.monotonic()
                 while time.monotonic() - started < 30:
+                    if not window_geometry_ready(window, env):
+                        time.sleep(.02)
+                        continue
                     screenshot = ImageGrab.grab(xdisplay=env['DISPLAY']); captured = time.monotonic(); gaps.append((captured - previous)*1000); previous = captured; polls += 1
                     if source_pixels_ready(screenshot.crop(box), template):
                         ready_ms = (captured - started)*1000; break
                     time.sleep(.02)
-                else: raise RuntimeError(f'{name}: expected source pixels did not appear')
+                else:
+                    screenshot.save(output / f'{name}-failed.png')
+                    raise RuntimeError(f'{name}: expected source pixels did not appear')
                 time.sleep(1)
                 memory = process_memory(process.pid, fixture.root, helper_directory)
                 if memory['processes'] < 1: raise RuntimeError('no owned live process for memory sample')

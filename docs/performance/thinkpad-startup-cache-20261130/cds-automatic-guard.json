@@ -1,0 +1,17 @@
+{
+  "training": {
+    "exit": 0,
+    "archive_bytes": 27115520,
+    "shared_editor": false
+  },
+  "cached": {
+    "exit": 0,
+    "archive_bytes": 27115520,
+    "shared_editor": true
+  },
+  "corrupt": {
+    "exit": 0,
+    "archive_bytes": 15,
+    "shared_editor": false
+  }
+}

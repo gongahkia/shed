@@ -1,0 +1,41 @@
+{
+  "platform": "Linux-7.2.15-4-omarchy-x86_64-with-glibc2.44",
+  "machine": "x86_64",
+  "implementation_commits": [
+    "f9c979936",
+    "5080e843e",
+    "9a35c6c5a",
+    "fede34e71"
+  ],
+  "baseline_implementation": "769ba287a (lazy tool controls already enabled)",
+  "heap": "64\u2013512 MiB for both Shed JARs",
+  "display": "private Xvfb 1440x900x24, 96 dpi; requested app window 1120x760",
+  "java": "openjdk version \"21.0.13\" 2026-10-20\nOpenJDK Runtime Environment (build 21.0.13+9)\nOpenJDK 64-Bit Server VM (build 21.0.13+9, mixed mode, sharing)\n",
+  "jar_sha256": "44b8e2fe3696ca8cbae438a90bb50da21a08cd6fb1d1f9b1636e016916a42e84",
+  "baseline_jar_sha256": "fa83386ef378a72ca52304df6d9fec8ebfc7f4b9d5d07337457fb7395d13667c",
+  "launcher_sha256": "858e6cf20926d86999c32ca83814804a26e20ebe8ffffd79d91fdd29686a67ee",
+  "visual_script_sha256": "7cf76c09782dc59dc541a6a65e1f4d460c032bdf104015966cf4d38fe82fc06b",
+  "reviewed_tests": {
+    "tests": 782,
+    "passes": 775,
+    "skipped": 7,
+    "failures": 0,
+    "errors": 0
+  },
+  "notes": [
+    "Trusted local private-display fixtures, not OS confinement. No PTY/model commands.",
+    "Automatic archives reused across fresh profiles by pre-copying the trained archive into each private cache before timing.",
+    "Launcher and Java selection included for all Shed variants. Sublime uses its portable foreground entry point.",
+    "Host load fell from about 9.5 to 7.3 during the final visual run. No unrelated processes were stopped.",
+    "Pilot errors are retained; geometry-failure.png proves a late application position/size change invalidated the fixed crop. One launcher pilot also timed out before mapping, and its log contains a generic NoClassDefFoundError; phase/cause unverified.",
+    "After the 20-launch run, a once-per-JVM-identity flag-support guard was added. Its final native cold/warm/corrupt check is retained separately; the timing table measures the preceding helper. The guard adds a JVM flag probe on first use and a support-marker file test on warm use; that incremental timing was not benchmarked."
+  ],
+  "measured_cache_helper_sha256": "1592941b6874f3045bc627632d243d3f681cd56c828fa25d3f90c8422c9ed1ee",
+  "final_cache_helper_sha256": "5707575b065cabb9f9b8f519968dbada0b568d30dc43c5cf9661f6edc7c6fd82",
+  "packaged_main_classes_matching": 1701,
+  "python_tests": {
+    "startup_cache": 9,
+    "toolchain_resolver": 7,
+    "visual_readiness": 3
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "benchmark_script_sha256": "8c99b3dd9fdea8f3b66b120e1bc28e3a4c04fde3c544833a3b454fbd26562667",
+  "method": "fresh profile per launch, common first verified source pixels; 20 ms requested polling, captures and scheduling add overhead; no OS cache purge",
+  "runs": [],
+  "artifacts": {
+    "baseline": "fa83386ef378a72ca52304df6d9fec8ebfc7f4b9d5d07337457fb7395d13667c",
+    "candidate": "44b8e2fe3696ca8cbae438a90bb50da21a08cd6fb1d1f9b1636e016916a42e84",
+    "sublime": "8b105b1839d7809f60ec186b6c6dcb2d107e22ad23f42c5f8ba7dec67ab43d92",
+    "candidate-cds": "44b8e2fe3696ca8cbae438a90bb50da21a08cd6fb1d1f9b1636e016916a42e84"
+  },
+  "errors": [
+    "baseline: expected source pixels did not appear"
+  ],
+  "exit": 1,
+  "cds_archive": {
+    "path": "/home/gongahkia/coding/projects/shed/target/thinkpad-startup-next/application.jsa",
+    "sha256": "cb5ed6745a893c791679d450d162e938a94f25d977df17db77499e2f9936a2e9",
+    "bytes": 27115520
+  },
+  "launcher": {
+    "path": "/home/gongahkia/coding/projects/shed/scripts/shed",
+    "sha256": "858e6cf20926d86999c32ca83814804a26e20ebe8ffffd79d91fdd29686a67ee",
+    "cache_helper_sha256": "1592941b6874f3045bc627632d243d3f681cd56c828fa25d3f90c8422c9ed1ee"
+  },
+  "fixture": {
+    "bytes": 1379952,
+    "lines": 20000,
+    "sha256": "4c1ea4f849a55638cb125ec2c2731789b787b675984e0ac846faad7fde32ce9a"
+  }
+}

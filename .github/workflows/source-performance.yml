@@ -57,6 +57,7 @@ jobs:
           version=$(python -c 'import xml.etree.ElementTree as E; print(E.parse("pom.xml").findtext("{http://maven.apache.org/POM/4.0.0}version"))')
           baseline_version=$(python -c 'import xml.etree.ElementTree as E; print(E.parse("target/performance-baseline/pom.xml").findtext("{http://maven.apache.org/POM/4.0.0}version"))')
           python scripts/benchmark-source-optimizations.py --baseline "target/performance-baseline/target/shed-$baseline_version.jar" --candidate "target/shed-$version.jar" --jdk "$JAVA_HOME" --pairs "$PAIRS" --samples 5 --output target/source-performance
+          python scripts/benchmark-edit-paths.py --baseline "target/performance-baseline/target/shed-$baseline_version.jar" --candidate "target/shed-$version.jar" --jdk "$JAVA_HOME" --pairs "$PAIRS" --output target/edit-path-performance
       - name: Retain measurements and logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -64,5 +65,6 @@ jobs:
           name: source-performance-${{ matrix.os }}
           path: |
             target/source-performance/
+            target/edit-path-performance/
             target/source-correctness.json
           if-no-files-found: warn

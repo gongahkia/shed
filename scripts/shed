@@ -1,6 +1,12 @@
 #!/usr/bin/env sh
 set -eu
 
+# Java 21 uses XWayland here; preserve explicit overrides from the caller
+if [ "${XDG_SESSION_TYPE:-}" = wayland ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    : "${_JAVA_AWT_WM_NONREPARENTING:=1}"
+    export _JAVA_AWT_WM_NONREPARENTING
+fi
+
 launcher_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 jar=${SHED_JAR:-}
 

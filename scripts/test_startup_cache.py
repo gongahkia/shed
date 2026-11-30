@@ -25,7 +25,9 @@ class StartupCacheTest(unittest.TestCase):
                              'import json,os,sys\n'
                              'from pathlib import Path\n'
                              'if "-version" in sys.argv: print(\'openjdk version "21.0.9"\')\n'
-                             'else: Path(os.environ["CAPTURE"]).write_text(json.dumps(sys.argv[1:]))\n')
+                             'else:\n'
+                             ' Path(os.environ["CAPTURE"]).write_text(json.dumps(sys.argv[1:]))\n'
+                             ' Path(os.environ["CAPTURE"]+".env").write_text(os.environ.get("_JAVA_AWT_WM_NONREPARENTING","unset"))\n')
         self.java.chmod(0o700)
         self.jar = self.fixture.run_root / 'app space/shed.jar'
         self.jar.parent.mkdir()
@@ -120,6 +122,15 @@ class StartupCacheTest(unittest.TestCase):
         for command in ['ctl', 'delegate', 'visualize', '--workspace-api', '--help']:
             self.assertNotIn('-Xshare:auto', self.launch([command]))
         self.assertFalse(self.cache.exists())
+
+    def test_wayland_launcher_sets_awt_compatibility_and_respects_overrides(self):
+        capture = self.fixture.run_root / 'argv.json.env'
+        self.launch(SHED_CDS='0')
+        self.assertEqual(capture.read_text(), 'unset')
+        self.launch(SHED_CDS='0', WAYLAND_DISPLAY='fixture-wayland')
+        self.assertEqual(capture.read_text(), '1')
+        self.launch(SHED_CDS='0', XDG_SESSION_TYPE='wayland', _JAVA_AWT_WM_NONREPARENTING='0')
+        self.assertEqual(capture.read_text(), '0')
 
     def test_unavailable_cache_falls_back_and_explicit_archive_is_supported(self):
         self.assertNotIn('-Xshare:auto', self.launch(XDG_CACHE_HOME='relative'))

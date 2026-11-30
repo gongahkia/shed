@@ -14,11 +14,15 @@ final class VersionedTextSnapshot {
 
     private final Node root;
     private final long version;
+    private final long deletedCharacters;
     private volatile java.lang.ref.WeakReference<String> materialized;
 
-    private VersionedTextSnapshot(Node root, long version) {
+    private VersionedTextSnapshot(Node root, long version) { this(root, version, 0); }
+
+    private VersionedTextSnapshot(Node root, long version, long deletedCharacters) {
         this.root = root;
         this.version = version;
+        this.deletedCharacters = deletedCharacters;
     }
 
     static VersionedTextSnapshot empty() {
@@ -27,11 +31,7 @@ final class VersionedTextSnapshot {
 
     static VersionedTextSnapshot of(String text) {
         String value = text == null ? "" : text;
-        Node built = null;
-        for (int offset = 0; offset < value.length(); offset += CHUNK_SIZE) {
-            built = merge(built, leaf(value.substring(offset, Math.min(value.length(), offset + CHUNK_SIZE))));
-        }
-        VersionedTextSnapshot result = new VersionedTextSnapshot(built, 0L);
+        VersionedTextSnapshot result = new VersionedTextSnapshot(nodes(value), 0L);
         result.materialized = new java.lang.ref.WeakReference<>(value);
         return result;
     }
@@ -53,7 +53,18 @@ final class VersionedTextSnapshot {
         int remove = Math.max(0, Math.min(removedLength, length() - start));
         Parts first = split(root, start);
         Parts second = split(first.right, remove);
-        return new VersionedTextSnapshot(merge(merge(first.left, nodes(insertedText)), second.right), version + 1L);
+        Node next = merge(merge(first.left, nodes(insertedText)), second.right);
+        long deleted = deletedCharacters + remove;
+        // bound obsolete backing retained by slices, including repeated small deletions
+        if (deleted > Math.max(CHUNK_SIZE, chars(next) / 2)) {
+            StringBuilder flat = new StringBuilder(chars(next));
+            append(next, 0, chars(next), 0, flat);
+            String value = flat.toString();
+            VersionedTextSnapshot result = new VersionedTextSnapshot(nodes(value), version + 1L);
+            result.materialized = new java.lang.ref.WeakReference<>(value);
+            return result;
+        }
+        return new VersionedTextSnapshot(next, version + 1L, deleted);
     }
 
     Position positionAt(int offset) {
@@ -121,12 +132,12 @@ final class VersionedTextSnapshot {
         if (value == null || value.isEmpty()) return null;
         Node result = null;
         for (int offset = 0; offset < value.length(); offset += CHUNK_SIZE) {
-            result = merge(result, leaf(value.substring(offset, Math.min(value.length(), offset + CHUNK_SIZE))));
+            result = merge(result, leaf(new Piece(value, offset, Math.min(value.length(), offset + CHUNK_SIZE))));
         }
         return result;
     }
 
-    private static Node leaf(String text) {
+    private static Node leaf(Piece text) {
         return text == null || text.isEmpty() ? null : new Node(null, null, text, priority());
     }
 
@@ -158,7 +169,7 @@ final class VersionedTextSnapshot {
         if (within == 0) return new Parts(node.left, new Node(null, node.right, node.text, node.priority));
         if (within == node.text.length()) return new Parts(new Node(node.left, null, node.text, node.priority), node.right);
         Node left = merge(node.left, leaf(node.text.substring(0, within)));
-        Node right = merge(leaf(node.text.substring(within)), node.right);
+        Node right = merge(leaf(node.text.substring(within, node.text.length())), node.right);
         return new Parts(left, right);
     }
 
@@ -192,7 +203,7 @@ final class VersionedTextSnapshot {
         int textBase = base + leftChars;
         int start = Math.max(0, from - textBase);
         int end = Math.min(node.text.length(), to - textBase);
-        if (end > start) target.append(node.text, start, end);
+        if (end > start) target.append(node.text.source, node.text.start + start, node.text.start + end);
         append(node.right, from, to, textBase + node.text.length(), target);
     }
 
@@ -211,11 +222,14 @@ final class VersionedTextSnapshot {
         return node == null ? Stats.EMPTY : new Stats(node.newlines, node.trailingCharacters);
     }
 
-    private static Stats stats(String value, int limit) {
+    private static Stats stats(Piece piece, int limit) {
+        return limit >= piece.length() ? piece.summary : stats(piece.source, piece.start, piece.start + Math.max(0, limit));
+    }
+
+    private static Stats stats(String value, int start, int end) {
         int newlines = 0;
         int trailing = 0;
-        int end = Math.min(value.length(), Math.max(0, limit));
-        for (int index = 0; index < end; index++) {
+        for (int index = start; index < end; index++) {
             if (value.charAt(index) == '\n') {
                 newlines++;
                 trailing = 0;
@@ -238,10 +252,20 @@ final class VersionedTextSnapshot {
         return node == null ? 0 : node.newlines;
     }
 
-    private static int countNewlines(String value) {
-        int count = 0;
-        for (int index = 0; index < value.length(); index++) if (value.charAt(index) == '\n') count++;
-        return count;
+    private static int countNewlines(Piece value) { return value.summary.newlines; }
+
+    private static final class Piece {
+        final String source;
+        final int start, end;
+        final Stats summary;
+        Piece(String source, int start, int end) {
+            this.source = source; this.start = start; this.end = end;
+            this.summary = stats(source, start, end);
+        }
+        int length() { return end - start; }
+        boolean isEmpty() { return end == start; }
+        char charAt(int index) { return source.charAt(start + index); }
+        Piece substring(int from, int to) { return new Piece(source, start + from, start + to); }
     }
 
     private record Parts(Node left, Node right) { }
@@ -252,13 +276,13 @@ final class VersionedTextSnapshot {
     private static final class Node {
         final Node left;
         final Node right;
-        final String text;
+        final Piece text;
         final long priority;
         final int chars;
         final int newlines;
         final int trailingCharacters;
 
-        Node(Node left, Node right, String text, long priority) {
+        Node(Node left, Node right, Piece text, long priority) {
             this.left = left;
             this.right = right;
             this.text = text;

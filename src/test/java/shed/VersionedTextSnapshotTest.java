@@ -1,11 +1,50 @@
 package shed;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 class VersionedTextSnapshotTest {
+    private static java.util.Set<String> sources(VersionedTextSnapshot snapshot) throws Exception {
+        var sources=java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<String,Boolean>());
+        var root=VersionedTextSnapshot.class.getDeclaredField("root");root.setAccessible(true);
+        collectSources(root.get(snapshot),sources);return sources;
+    }
+    private static Object field(Object value,String name) throws Exception {
+        var field=value.getClass().getDeclaredField(name);field.setAccessible(true);return field.get(value);
+    }
+    private static void collectSources(Object node,java.util.Set<String> result) throws Exception {
+        if(node==null)return;
+        result.add((String)field(field(node,"text"),"source"));
+        collectSources(field(node,"left"),result);collectSources(field(node,"right"),result);
+    }
+
+    @Test void sharesInitialTextAndReclaimsObsoleteBackingAfterLargeDeletion() throws Exception {
+        String source="α😀 é\n".repeat(30000);
+        var original=VersionedTextSnapshot.of(source);
+        assertEquals(1,sources(original).size());assertSame(source,sources(original).iterator().next());
+        var changed=original.replace(8191,3,"inserted\n");
+        assertEquals(source.substring(0,8191)+"inserted\n"+source.substring(8194),changed.text());
+        assertTrue(sources(changed).contains(source));
+        var shortened=changed.replace(0,changed.length()-7,"");
+        assertEquals(changed.text().substring(changed.length()-7),shortened.text());
+        assertEquals(changed.version()+1,shortened.version());
+        assertFalse(sources(shortened).contains(source));assertEquals(source,original.text());
+    }
+
+    @Test void repeatedSmallDeletesBoundBackingAndKeepUnicodePositionQueriesCorrect() throws Exception {
+        String reference="λ😀 é\n".repeat(15000);var snapshot=VersionedTextSnapshot.of(reference);
+        for(int i=0;i<180;i++){
+            int removed=Math.min(701,reference.length());String added=i%3==0?"α\n😀":"";
+            snapshot=snapshot.replace(0,removed,added);reference=added+reference.substring(removed);
+            assertEquals(reference,snapshot.text());
+            long backing=sources(snapshot).stream().mapToLong(String::length).sum();
+            assertTrue(backing<=reference.length()*1.5+8192,"obsolete backing must remain bounded");
+            for(int at:new int[]{0,reference.length()/2,reference.length()})assertEquals(positionAt(reference,at),snapshot.positionAt(at));
+        }
+    }
     @Test
     void tracksLinesPositionsAndReplacementAcrossChunkBoundaries() {
         String source = "alpha\nbeta\ngamma\n" + "x".repeat(9000) + "\nomega";

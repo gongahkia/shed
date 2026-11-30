@@ -101,4 +101,56 @@ class SourceTextForegroundTest {
             } catch(Exception error){throw new AssertionError(error);}
         });
     }
+
+    private static BufferedImage scaledPaint(JTextArea area, double scale) {
+        BufferedImage image = new BufferedImage((int)Math.ceil(area.getWidth()*scale),
+            (int)Math.ceil(area.getHeight()*scale),BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics=image.createGraphics();
+        try { graphics.scale(scale,scale); area.paint(graphics); } finally { graphics.dispose(); }
+        return image;
+    }
+
+    @Test void cachedUnicodeLayoutsMatchFreshRenderingAfterStyleFontTextAndScaleChanges() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var lexical=new java.util.concurrent.atomic.AtomicReference<List<SyntaxSpan>>(List.of());
+            var semantic=new java.util.concurrent.atomic.AtomicReference<List<SyntaxSpan>>(List.of());
+            JTextArea cached=area("",false,false,true),fresh=area("",false,false,true);
+            SourceTextForeground.install(cached,lexical::get,semantic::get);
+            String[] texts={"alpha\tcafé é 😀", "العربية אבג 👩‍💻 क्ष", "中文 日本語 한글", "office ffi → value"};
+            for(int iteration=0;iteration<12;iteration++){
+                String text=texts[iteration%texts.length];
+                lexical.set(List.of(new SyntaxSpan(0,text.length(),iteration%2==0?RED:BLUE)));
+                semantic.set(List.of(new SyntaxSpan(0,Math.min(4,text.length()),iteration%3==0?Color.MAGENTA:BLUE)));
+                for(JTextArea area:new JTextArea[]{cached,fresh}){
+                    area.setText(text);area.setFont(new Font(iteration%2==0?Font.MONOSPACED:Font.DIALOG,
+                        iteration%3==0?Font.BOLD:Font.PLAIN,17+iteration%3));
+                    area.setForeground(iteration%2==0?Color.BLACK:Color.DARK_GRAY);area.setTabSize(2+iteration%5);
+                    area.select(2,5);area.getCaret().setSelectionVisible(true);
+                }
+                for(double scale:new double[]{1,1.25,1.5,2}){
+                    SourceTextForeground.install(fresh,lexical::get,semantic::get);
+                    BufferedImage expected=scaledPaint(fresh,scale);
+                    samePixels(expected,scaledPaint(cached,scale));samePixels(expected,scaledPaint(cached,scale));
+                }
+            }
+        });
+    }
+
+    @Test void layoutReuseIsBoundedAndLongRunsAreNotRetained() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                JTextArea area=area("same text",false,false,true);
+                SourceTextForeground.install(area,List::of,List::of);
+                var foreground=SourceTextForeground.forArea(area);
+                var field=SourceTextForeground.class.getDeclaredField("layouts");field.setAccessible(true);
+                var characters=SourceTextForeground.class.getDeclaredField("cachedCharacters");characters.setAccessible(true);
+                paint(area,1);var cache=(java.util.Map<?,?>)field.get(foreground);
+                assertFalse(cache.isEmpty());Object first=cache.values().iterator().next();
+                paint(area,1);assertSame(first,cache.values().iterator().next());
+                for(int i=0;i<150;i++){area.setText("line"+i+" ".repeat(1000));paint(area,1);}
+                assertTrue(cache.size()<=128);assertTrue(characters.getInt(foreground)<=65536);
+                int count=cache.size();area.setText("long".repeat(3000));paint(area,1);assertEquals(count,cache.size());
+            } catch(Exception error){throw new AssertionError(error);}
+        });
+    }
 }

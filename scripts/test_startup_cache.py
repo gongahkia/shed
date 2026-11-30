@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / 'scripts/shed-cds.sh'
 
 
+@unittest.skipUnless(sys.platform.startswith('linux'), 'Automatic class caching is Linux-only')
 class StartupCacheTest(unittest.TestCase):
     def setUp(self):
         self.fixture = Fixture()

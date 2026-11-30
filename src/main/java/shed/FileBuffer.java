@@ -341,13 +341,6 @@ public class FileBuffer {
         return "\n";
     }
 
-    private static int countLines(String text) {
-        if (text == null || text.isEmpty()) {
-            return 0;
-        }
-        return text.split("\n", -1).length;
-    }
-
     private LocalHistoryStore localHistory;
     private volatile String localHistoryError = "";
     void localHistory(LocalHistoryStore store) { localHistory = store; }
@@ -702,9 +695,10 @@ public class FileBuffer {
             throw new IllegalStateException("Large-file content is not materialized");
         }
         String content = getContent();
-        if (textSnapshot.length() != content.length() || !textSnapshot.text().equals(content)) {
+        String materialized = textSnapshot.length() == content.length() ? textSnapshot.text() : null;
+        if (materialized == null || !materialized.equals(content)) {
             textSnapshot = VersionedTextSnapshot.of(content);
-        }
+        } else content = materialized;
         if (largeFile && largeFileTail != null) {
             String visibleContent = removeLargeFilePreviewMarker(content);
             return visibleContent + (visibleContent.isEmpty() || visibleContent.endsWith("\n") || largeFileTail.startsWith("\n") ? "" : "\n") + largeFileTail;
@@ -728,7 +722,7 @@ public class FileBuffer {
     }
 
     private void updateLineCount() {
-        this.lineCount = countLines(getContent());
+        this.lineCount = document.getLength() == 0 ? 0 : document.getDefaultRootElement().getElementCount();
     }
 
     public PlainDocument getDocument() {

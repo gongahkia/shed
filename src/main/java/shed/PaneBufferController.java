@@ -33,7 +33,7 @@ final class PaneBufferController {
             FileBuffer buffer = getCurrentBuffer();
             FileBuffer.DocumentTextChange textChange = buffer != null && event != null && event.getDocument() == buffer.getDocument()
                 ? buffer.applyDocumentChange(event) : null;
-            editor.syntaxUiController.markdownDocumentChanged(buffer, textChange);
+            editor.syntaxUiController.lexicalDocumentChanged(buffer, textChange);
             editor.editorUiController.noteEditorDocumentChange();
             markModified(event, textChange);
             editor.updateCurrentLineHighlight();
@@ -789,7 +789,7 @@ final class PaneBufferController {
         editor.buffers.remove(buffer);
         editor.releaseClosedBufferResources(buffer);
         editor.markdownSourceClosed(buffer);
-        editor.syntaxUiController.forgetMarkdownState(buffer);
+        editor.syntaxUiController.forgetLexicalState(buffer);
         editor.persistRecoverySnapshotsSafely();
         if (editor.buffers.isEmpty()) {
             openEmptyBuffer();
@@ -886,7 +886,7 @@ final class PaneBufferController {
         editor.buffers.remove(buffer);
         editor.releaseClosedBufferResources(buffer);
         editor.markdownSourceClosed(buffer);
-        editor.syntaxUiController.forgetMarkdownState(buffer);
+        editor.syntaxUiController.forgetLexicalState(buffer);
         editor.currentBufferIndex = 0;
         editor.persistRecoverySnapshotsSafely();
         openEmptyBuffer();
@@ -925,7 +925,7 @@ final class PaneBufferController {
             editor.buffers.remove(closingBuffer);
             editor.releaseClosedBufferResources(closingBuffer);
             editor.markdownSourceClosed(closingBuffer);
-            editor.syntaxUiController.forgetMarkdownState(closingBuffer);
+            editor.syntaxUiController.forgetLexicalState(closingBuffer);
             if (closingBuffer == editor.treeBuffer) {
                 editor.treeBuffer = null;
             }

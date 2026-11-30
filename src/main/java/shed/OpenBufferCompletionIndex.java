@@ -8,6 +8,12 @@ import java.util.Map;
 
 final class OpenBufferCompletionIndex {
     private static final int MAX_INCREMENTAL_SPAN = 64 * 1024;
+    private static final int MAX_BUILDERS = 4096;
+    private static final class WordBuilder {
+        int count = 1, lastOffset;
+        WordBuilder(int offset) { lastOffset = offset; }
+        WordStats freeze() { return new WordStats(count, lastOffset); }
+    }
     record Candidate(String word, int score) { }
 
     record WordStats(int count, int lastOffset) {
@@ -20,6 +26,7 @@ final class OpenBufferCompletionIndex {
     Map<String, WordStats> build(String text) {
         Map<String, WordStats> words = new HashMap<>();
         if (text == null || text.isEmpty()) return words;
+        Map<String, WordBuilder> builders = new HashMap<>();
         int start = -1;
         for (int index = 0; index <= text.length(); index++) {
             if ((index & 2047) == 0 && Thread.currentThread().isInterrupted()) return Map.of();
@@ -29,12 +36,24 @@ final class OpenBufferCompletionIndex {
             } else if (start >= 0) {
                 if (isIdentifierStart(text.charAt(start))) {
                     String value = text.substring(start, index);
-                    WordStats previous = words.get(value);
-                    words.put(value, previous == null ? new WordStats(1, start) : previous.next(start));
+                    if (builders != null) {
+                        WordBuilder previous = builders.get(value);
+                        if (previous == null) builders.put(value, new WordBuilder(start));
+                        else { previous.count++; previous.lastOffset = start; }
+                        // bound temporary builders on buffers containing mostly distinct identifiers
+                        if (builders.size() >= MAX_BUILDERS) {
+                            builders.forEach((word, stats) -> words.put(word, stats.freeze()));
+                            builders = null;
+                        }
+                    } else {
+                        WordStats previous = words.get(value);
+                        words.put(value, previous == null ? new WordStats(1, start) : previous.next(start));
+                    }
                 }
                 start = -1;
             }
         }
+        if (builders != null) builders.forEach((word, stats) -> words.put(word, stats.freeze()));
         return words;
     }
 

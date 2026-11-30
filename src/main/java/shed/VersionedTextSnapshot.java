@@ -14,6 +14,7 @@ final class VersionedTextSnapshot {
 
     private final Node root;
     private final long version;
+    private volatile java.lang.ref.WeakReference<String> materialized;
 
     private VersionedTextSnapshot(Node root, long version) {
         this.root = root;
@@ -30,7 +31,9 @@ final class VersionedTextSnapshot {
         for (int offset = 0; offset < value.length(); offset += CHUNK_SIZE) {
             built = merge(built, leaf(value.substring(offset, Math.min(value.length(), offset + CHUNK_SIZE))));
         }
-        return new VersionedTextSnapshot(built, 0L);
+        VersionedTextSnapshot result = new VersionedTextSnapshot(built, 0L);
+        result.materialized = new java.lang.ref.WeakReference<>(value);
+        return result;
     }
 
     long version() {
@@ -100,7 +103,14 @@ final class VersionedTextSnapshot {
     }
 
     String text() {
-        return substring(0, length());
+        var reference = materialized;
+        String value = reference == null ? null : reference.get();
+        if (value == null) {
+            value = substring(0, length());
+            // cached flat text must not keep a full extra copy alive for each historical revision
+            materialized = new java.lang.ref.WeakReference<>(value);
+        }
+        return value;
     }
 
     private static Node nodes(String value) {

@@ -136,8 +136,17 @@ final class GrammarHighlightService {
     record MarkdownResult(List<Token> tokens, long scannedCharacters, long readCharacters, int scannedLines,
                           int scanStart, int checkpoints) { }
 
+    static final class MarkdownCache extends LexicalCache {
+        MarkdownCache() { super(FileType.MARKDOWN); }
+    }
+
     /** Metadata only: no buffer, pane, source strings, token lists or strong snapshot references. */
-    static final class MarkdownCache {
+    static class LexicalCache {
+        final FileType fileType;
+        LexicalCache(FileType fileType) {
+            if (fileType == null || fileType == FileType.HTML) throw new IllegalArgumentException("Unsupported checkpoint grammar");
+            this.fileType = fileType;
+        }
         static final int MAX_CHECKPOINTS = 1024;
         private WeakReference<VersionedTextSnapshot> snapshot = new WeakReference<>(null);
         private TreeMap<Integer, Checkpoint> checkpoints = initialCheckpoints();
@@ -177,12 +186,12 @@ final class GrammarHighlightService {
             generation++;
         }
 
-        private synchronized MarkdownPlan plan(VersionedTextSnapshot text, long expected) {
+        final synchronized MarkdownPlan plan(VersionedTextSnapshot text, long expected) {
             return generation == expected && snapshot.get() == text
                 ? new MarkdownPlan(new TreeMap<>(checkpoints), new TreeMap<>(suffix)) : null;
         }
 
-        private synchronized void publish(VersionedTextSnapshot text, long expected, MarkdownPlan next) {
+        final synchronized void publish(VersionedTextSnapshot text, long expected, MarkdownPlan next) {
             if (generation == expected && snapshot.get() == text) {
                 checkpoints = next.points(); suffix = next.suffix();
             }
@@ -212,6 +221,16 @@ final class GrammarHighlightService {
     /** Worker-owned scan; the shared keyword tables are read-only after construction. */
     MarkdownResult highlightMarkdown(VersionedTextSnapshot text, int visibleStart, int visibleEnd,
                                      MarkdownCache cache, long generation, BooleanSupplier cancelled) {
+        LexicalResult result = highlightCached(text, visibleStart, visibleEnd, cache, generation, cancelled);
+        return result == null ? null : new MarkdownResult(result.tokens(), result.scannedCharacters(), result.readCharacters(),
+            result.scannedLines(), result.scanStart(), result.checkpoints());
+    }
+
+    record LexicalResult(List<Token> tokens, long scannedCharacters, long readCharacters, int scannedLines,
+                         int scanStart, int checkpoints) { }
+
+    LexicalResult highlightCached(VersionedTextSnapshot text, int visibleStart, int visibleEnd,
+                                 LexicalCache cache, long generation, BooleanSupplier cancelled) {
         MarkdownPlan plan = cache.plan(text, generation);
         if (plan == null) return null;
         TreeMap<Integer, Checkpoint> points = plan.points();
@@ -252,12 +271,19 @@ final class GrammarHighlightService {
                     points.put(line, new Checkpoint(offset, state, context));
                     compact(points, firstLine);
                 }
-                String value = source.next();
                 local.clear();
-                state = markdown(value, state, line < firstLine ? null : local);
-                context = MarkdownKeyboardContext.advance(context, value);
-                for (Token token : local) tokens.add(new Token(offset + token.start(), offset + token.end(), token.scope()));
-                int consumed = value.length() + (offset + value.length() < text.length() ? 1 : 0);
+                int length, origin = 0;
+                if (cache.fileType == FileType.MARKDOWN) {
+                    String value = source.next(); length = value.length();
+                    state = markdown(value, state, line < firstLine ? null : local);
+                    context = MarkdownKeyboardContext.advance(context, value);
+                } else {
+                    source.nextCodeLine(); origin = source.codeStart; length = source.codeEnd - origin;
+                    state = code(source.codeText, origin, source.codeEnd, cache.fileType, state.mode, line < firstLine ? null : local)
+                        .withEmbedded(state.embedded, state.marker);
+                }
+                for (Token token : local) tokens.add(new Token(offset + token.start() - origin, offset + token.end() - origin, token.scope()));
+                int consumed = length + (offset + length < text.length() ? 1 : 0);
                 characters += consumed;
                 offset += consumed;
                 line++;
@@ -269,11 +295,11 @@ final class GrammarHighlightService {
         if (obsolete.getAsBoolean()) return null;
         int count = points.size() + plan.suffix().size();
         cache.publish(text, generation, plan);
-        return new MarkdownResult(List.copyOf(tokens), characters, previousReads + source.readCharacters, lines, scanStart, count);
+        return new LexicalResult(List.copyOf(tokens), characters, previousReads + source.readCharacters, lines, scanStart, count);
     }
 
     private static void compact(TreeMap<Integer, Checkpoint> points, int protectedLine) {
-        while (points.size() > MarkdownCache.MAX_CHECKPOINTS / 2) {
+        while (points.size() > LexicalCache.MAX_CHECKPOINTS / 2) {
             int index = 0;
             var iterator = points.keySet().iterator();
             while (iterator.hasNext()) {
@@ -291,9 +317,30 @@ final class GrammarHighlightService {
         private int index;
         private int next;
         private long readCharacters;
+        private String codeText;
+        private int codeStart, codeEnd;
 
         SnapshotLines(VersionedTextSnapshot text, int offset, BooleanSupplier cancelled) {
             this.text = text; this.next = offset; this.cancelled = cancelled;
+        }
+
+        private boolean readChunk() {
+            if (next == text.length()) return false;
+            chunk = text.substring(next, Math.min(16 * 1024, text.length() - next));
+            readCharacters += chunk.length(); next += chunk.length(); index = 0;
+            return true;
+        }
+
+        void nextCodeLine() {
+            if (cancelled.getAsBoolean()) throw new CancellationException();
+            if (index == chunk.length()) readChunk();
+            int newline = chunk.indexOf('\n', index);
+            if (newline >= 0) {
+                codeText = chunk; codeStart = index; codeEnd = newline; index = newline + 1;
+            } else {
+                // only a line crossing a chunk boundary needs to be joined
+                codeText = next(); codeStart = 0; codeEnd = codeText.length();
+            }
         }
 
         String next() {
@@ -301,10 +348,7 @@ final class GrammarHighlightService {
             while (true) {
                 if (cancelled.getAsBoolean()) throw new CancellationException();
                 if (index == chunk.length()) {
-                    if (next == text.length()) return joined == null ? "" : joined.toString();
-                    chunk = text.substring(next, Math.min(16 * 1024, text.length() - next));
-                    readCharacters += chunk.length();
-                    next += chunk.length(); index = 0;
+                    if (!readChunk()) return joined == null ? "" : joined.toString();
                 }
                 int newline = chunk.indexOf('\n', index);
                 if (newline >= 0) {

@@ -32,8 +32,8 @@ final class SyntaxUiController {
     private volatile long syntaxGeneration;
     private SyntaxRequest pendingSyntax;
     private boolean syntaxShutdown;
-    private static final int MAX_MARKDOWN_CACHES = 8;
-    private final Map<FileBuffer, GrammarHighlightService.MarkdownCache> markdownCaches = new WeakHashMap<>();
+    private static final int MAX_LEXICAL_CACHES = 8;
+    private final Map<FileBuffer, GrammarHighlightService.LexicalCache> lexicalCaches = new WeakHashMap<>();
     private java.lang.ref.WeakReference<VersionedTextSnapshot> installedMarkdownText = new java.lang.ref.WeakReference<>(null);
     private java.lang.ref.WeakReference<javax.swing.text.Document> installedMarkdownDocument = new java.lang.ref.WeakReference<>(null);
     private long installedMarkdownRevision = -1;
@@ -129,7 +129,7 @@ final class SyntaxUiController {
         syntaxShutdown = true;
         syntaxGeneration++;
         pendingSyntax = null;
-        markdownCaches.clear();
+        lexicalCaches.clear();
         installedMarkdownText.clear(); installedMarkdownDocument.clear();
         if (syntaxHighlightTimer != null) syntaxHighlightTimer.stop();
         if (symbolRefreshTimer != null) symbolRefreshTimer.stop();
@@ -575,7 +575,7 @@ final class SyntaxUiController {
         Range visible = syntaxViewport(text);
         boolean markdown = buffer.getFileType() == FileType.MARKDOWN;
         boolean virtualized = markdown || text.length() > MAX_FULL_SYNTAX_CHARS || text.lineCount() > MAX_FULL_SYNTAX_LINES;
-        GrammarHighlightService.MarkdownCache cache = markdown ? markdownCache(buffer) : null;
+        GrammarHighlightService.LexicalCache cache = virtualized && buffer.getFileType() != FileType.HTML ? lexicalCache(buffer) : null;
         long cacheGeneration = cache == null ? 0 : cache.bind(text);
         SyntaxRequest request = new SyntaxRequest(buffer, text, buffer.getFileType(), syntaxColors(),
             editor.configManager.getShowWhitespace(), virtualized, visible.start(), visible.end(), generation,
@@ -591,31 +591,31 @@ final class SyntaxUiController {
             (snapshot, result, error) -> applySyntaxSnapshot(snapshot, result, error));
     }
 
-    private GrammarHighlightService.MarkdownCache markdownCache(FileBuffer buffer) {
-        markdownCaches.keySet().removeIf(value -> !editor.buffers.contains(value));
-        GrammarHighlightService.MarkdownCache cache = markdownCaches.get(buffer);
-        if (cache == null) {
-            if (markdownCaches.size() >= MAX_MARKDOWN_CACHES) markdownCaches.remove(markdownCaches.keySet().iterator().next());
-            cache = new GrammarHighlightService.MarkdownCache();
-            markdownCaches.put(buffer, cache);
+    private GrammarHighlightService.LexicalCache lexicalCache(FileBuffer buffer) {
+        lexicalCaches.keySet().removeIf(value -> !editor.buffers.contains(value));
+        GrammarHighlightService.LexicalCache cache = lexicalCaches.get(buffer);
+        if (cache == null || cache.fileType != buffer.getFileType()) {
+            if (lexicalCaches.size() >= MAX_LEXICAL_CACHES) lexicalCaches.remove(lexicalCaches.keySet().iterator().next());
+            cache = new GrammarHighlightService.LexicalCache(buffer.getFileType());
+            lexicalCaches.put(buffer, cache);
         }
         return cache;
     }
 
     MarkdownKeyboardContext.State markdownKeyboardContext(FileBuffer buffer, int line, int offset) {
-        var cache = markdownCaches.get(buffer);
+        var cache = lexicalCaches.get(buffer);
         if (offset == 0) return MarkdownKeyboardContext.TEXT;
         return cache == null ? MarkdownKeyboardContext.UNKNOWN : cache.keyboardContext(buffer.textSnapshot(), line, offset);
     }
 
-    void markdownDocumentChanged(FileBuffer buffer, FileBuffer.DocumentTextChange change) {
-        GrammarHighlightService.MarkdownCache cache = markdownCaches.get(buffer);
+    void lexicalDocumentChanged(FileBuffer buffer, FileBuffer.DocumentTextChange change) {
+        GrammarHighlightService.LexicalCache cache = lexicalCaches.get(buffer);
         if (cache == null || change == null) return;
         if (change.incremental()) cache.changed(change.before(), change.after(), change.offset(), change.removedLength());
         else cache.bind(change.after());
     }
 
-    void forgetMarkdownState(FileBuffer buffer) { markdownCaches.remove(buffer); }
+    void forgetLexicalState(FileBuffer buffer) { lexicalCaches.remove(buffer); }
 
     private SyntaxResult highlightSnapshot(SyntaxRequest request, AsyncJobService.JobToken token) {
         long started = System.nanoTime();
@@ -624,9 +624,9 @@ final class SyntaxUiController {
         List<SyntaxSpan> spans = new ArrayList<>();
         List<GrammarHighlightService.Token> tokens;
         String detail;
-        if (request.markdownCache() != null) {
-            GrammarHighlightService.MarkdownResult result = editor.grammarHighlightService.highlightMarkdown(request.text(),
-                request.visibleStart(), request.visibleEnd(), request.markdownCache(), request.cacheGeneration(), cancelled);
+        if (request.lexicalCache() != null) {
+            GrammarHighlightService.LexicalResult result = editor.grammarHighlightService.highlightCached(request.text(),
+                request.visibleStart(), request.visibleEnd(), request.lexicalCache(), request.cacheGeneration(), cancelled);
             if (result == null) return null;
             tokens = result.tokens();
             detail = "scanChars=" + result.scannedCharacters() + " readChars=" + result.readCharacters()
@@ -757,7 +757,7 @@ final class SyntaxUiController {
                                  EnumMap<GrammarHighlightService.Scope, Color> colors, boolean showWhitespace,
                                  boolean virtualized, int visibleStart, int visibleEnd, long generation,
                                  javax.swing.text.Document document, long revision,
-                                 GrammarHighlightService.MarkdownCache markdownCache, long cacheGeneration) { }
+                                 GrammarHighlightService.LexicalCache lexicalCache, long cacheGeneration) { }
     private record SyntaxResult(SyntaxRequest request, List<SyntaxSpan> spans, List<Range> trailingWhitespace) { }
     private record SymbolRequest(FileBuffer buffer, VersionedTextSnapshot text, FileType fileType, long generation) { }
     private record SymbolResult(SymbolRequest request, List<SymbolService.Symbol> symbols) { }

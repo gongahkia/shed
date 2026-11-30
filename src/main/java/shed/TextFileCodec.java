@@ -58,7 +58,9 @@ final class TextFileCodec {
         else if (starts(bytes, 0xfe, 0xff)) { prefix = 2; charset = StandardCharsets.UTF_16BE; }
         String raw;
         try {
-            raw = charset.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
+            raw = charset.equals(StandardCharsets.UTF_8) && ascii(bytes, prefix)
+                ? new String(bytes, prefix, bytes.length - prefix, StandardCharsets.US_ASCII)
+                : charset.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
                 .decode(ByteBuffer.wrap(bytes, prefix, bytes.length - prefix)).toString();
         } catch (CharacterCodingException malformed) {
             if (!allowLatin1 || prefix > 0) throw malformed;
@@ -90,6 +92,11 @@ final class TextFileCodec {
         }
     }
 
+    private static boolean ascii(byte[] bytes, int start) {
+        for (int i = start; i < bytes.length; i++) if (bytes[i] < 0) return false;
+        return true;
+    }
+
     private static boolean starts(byte[] bytes, int... prefix) {
         if (bytes.length < prefix.length) return false;
         for (int i = 0; i < prefix.length; i++) if ((bytes[i] & 255) != prefix[i]) return false;
@@ -97,10 +104,15 @@ final class TextFileCodec {
     }
 
     static String lineEnding(String text) {
-        boolean crlf = text.contains("\r\n");
-        String other = text.replace("\r\n", "");
-        boolean cr = other.indexOf('\r') >= 0, lf = other.indexOf('\n') >= 0;
-        if ((crlf ? 1 : 0) + (cr ? 1 : 0) + (lf ? 1 : 0) > 1) return "MIXED";
+        boolean crlf = false, cr = false, lf = false;
+        for (int i = 0; i < text.length(); i++) {
+            char value = text.charAt(i);
+            if (value == '\r') {
+                if (i + 1 < text.length() && text.charAt(i + 1) == '\n') { crlf = true; i++; }
+                else cr = true;
+            } else if (value == '\n') lf = true;
+            if ((crlf ? 1 : 0) + (cr ? 1 : 0) + (lf ? 1 : 0) > 1) return "MIXED";
+        }
         return crlf ? "CRLF" : cr ? "CR" : lf ? "LF" : "NONE";
     }
 }

@@ -19,12 +19,19 @@ final class MarkdownLexicalProbe {
         try {
             Class<?> type = Class.forName("shed.GrammarHighlightService$MarkdownCache");
             var constructor = type.getDeclaredConstructor(); constructor.setAccessible(true); value = constructor.newInstance();
-            b = type.getDeclaredMethod("bind", VersionedTextSnapshot.class);
-            c = type.getDeclaredMethod("changed", VersionedTextSnapshot.class, VersionedTextSnapshot.class, int.class, int.class);
+            b = inherited(type, "bind", VersionedTextSnapshot.class);
+            c = inherited(type, "changed", VersionedTextSnapshot.class, VersionedTextSnapshot.class, int.class, int.class);
             h = GrammarHighlightService.class.getDeclaredMethod("highlightMarkdown", VersionedTextSnapshot.class, int.class, int.class, type, long.class, BooleanSupplier.class);
             b.setAccessible(true); c.setAccessible(true); h.setAccessible(true);
         } catch (ClassNotFoundException baseline) { /* Preserved distribution before checkpoint support. */ }
         cache = value; bind = b; changed = c; highlight = h;
+    }
+
+    private static Method inherited(Class<?> type, String name, Class<?>... parameters) throws NoSuchMethodException {
+        for (Class<?> current = type; current != null; current = current.getSuperclass()) {
+            try { return current.getDeclaredMethod(name, parameters); } catch (NoSuchMethodException absent) { }
+        }
+        throw new NoSuchMethodException(name);
     }
 
     @SuppressWarnings("unchecked")

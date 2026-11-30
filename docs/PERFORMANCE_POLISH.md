@@ -1,5 +1,7 @@
 # ThinkPad responsiveness audit
 
+Completion, diagnostics, and syntax follow-up measurements are recorded in the [language response report](PERFORMANCE_LANGUAGE_RESPONSE.md).
+
 Shed now uses the bundled editor font directly on the source path and registers it by name when styled text or an explicitly configured UI font needs that lookup. The startup profile from the previous round attributed 91 of 117 constructor samples to bundled-font registration. OpenJDK 21 enumerates installed families and faces during the first registration to check for a name conflict. A created font can be derived and painted directly through the public Java API. [OpenJDK font manager](https://raw.githubusercontent.com/openjdk/jdk21u/master/src/java.desktop/share/classes/sun/font/SunFontManager.java) · [Java 21 Font API](https://docs.oracle.com/en/java/javase/21/docs/api/java.desktop/java/awt/Font.html)
 
 The source editor, gutter and terminal can consume a font object. Chat converts the code font to a Swing style family, and an explicit JetBrains Mono interface font still uses named resolution. Opening chat or selecting that interface font can incur the registration cost. The default editor still paints the bundled face at the configured size. The paired calibration screenshots are pixel-identical for both Java fixtures.

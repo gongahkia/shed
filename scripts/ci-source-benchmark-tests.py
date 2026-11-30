@@ -22,5 +22,6 @@ for artifact in ['org.apache.maven.surefire:surefire-junit-platform:3.2.5',
 command = [sys.executable, str(root/'scripts/run-portable-tests.py'), '--jdk', os.environ['JAVA_HOME'],
            '--maven', maven, '--repository', str(Path.home()/'.m2/repository'),
            '--output', str(root/'target/source-correctness.json'), '--tests',
-           'SourceOptimizationTest,MarkdownHighlightTest,DocumentFormatPreservationTest,FileBufferTest,VersionedTextSnapshotTest']
+           'SourceOptimizationTest,MarkdownHighlightTest,DocumentFormatPreservationTest,FileBufferTest,VersionedTextSnapshotTest,'
+           'BoundedUndoManagerTest,LspLookupTest,SourceTextForegroundTest,SourcePlainViewTest,UnicodeEditingRegressionTest,IndicConjunctBoundaryTest']
 raise SystemExit(subprocess.run(command, cwd=root).returncode)

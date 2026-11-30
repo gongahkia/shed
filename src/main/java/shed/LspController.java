@@ -2832,7 +2832,7 @@ final class LspController {
             return null;
         }
         try {
-            return editor.lspClients.get(new LspServerKey(bufferExtension(buffer), workspaceRootPath(buffer)));
+            return lookupExisting(editor.lspClients, bufferExtension(buffer), () -> workspaceRootPath(buffer));
         } catch (IOException ignored) {
             return null;
         }
@@ -2852,10 +2852,20 @@ final class LspController {
     private RemoteLspEndpoint remoteLspEndpointFor(FileBuffer buffer) {
         if (buffer == null || !buffer.hasFilePath()) return null;
         try {
-            return remoteLspEndpoints.get(new LspServerKey(bufferExtension(buffer), workspaceRootPath(buffer)));
+            return lookupExisting(remoteLspEndpoints, bufferExtension(buffer), () -> workspaceRootPath(buffer));
         } catch (IOException ignored) {
             return null;
         }
+    }
+
+    @FunctionalInterface interface RootLookup { Path resolve() throws IOException; }
+
+    static <T> T lookupExisting(Map<LspServerKey, T> endpoints, String extension, RootLookup root) throws IOException {
+        // absence is independent of filesystem/project markers; do not discover roots on this hot path
+        for (LspServerKey key : endpoints.keySet()) {
+            if (key.extension().equals(extension)) return endpoints.get(new LspServerKey(extension, root.resolve()));
+        }
+        return null;
     }
 
 

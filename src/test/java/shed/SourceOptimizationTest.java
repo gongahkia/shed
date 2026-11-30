@@ -80,6 +80,16 @@ class SourceOptimizationTest {
             assertNull(grammar.highlightCached(text,0,text.length(),cache,generation,()->false));
         }
     }
+    @Test void codeLongLinesAndChunkBoundariesKeepFullScanSemantics(){
+        for(var type:List.of(FileType.JAVA,FileType.PYTHON,FileType.JAVASCRIPT)){
+            var text=VersionedTextSnapshot.of("/*"+"α😀".repeat(20000)+"*/\nclass X { String value = \"text\"; }\n");
+            var cache=new GrammarHighlightService.LexicalCache(type);
+            compare(text,type,text.length()-40,text.length(),cache);
+            var next=text.replace(0,0,"// added\n");cache.changed(text,next,0,0);
+            compare(next,type,next.length()-40,next.length(),cache);
+        }
+    }
+
     @Test void warmDeepRequestsReuseCheckpointsAndUnclosedEditsInvalidateSuffix(){
         var text=VersionedTextSnapshot.of("int value = 42; // line\n".repeat(10000));var cache=new GrammarHighlightService.LexicalCache(FileType.JAVA);
         compare(text,FileType.JAVA,text.length()-100,text.length(),cache);

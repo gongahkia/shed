@@ -1,0 +1,20 @@
+{
+  "candidate_jar_sha256": "3d51f7a59b4ee5ab7b4fda253ed96bcdea35f3e123a4502431ea69eedaef419a",
+  "baseline_jar_sha256": "44b8e2fe3696ca8cbae438a90bb50da21a08cd6fb1d1f9b1636e016916a42e84",
+  "grammar_source_sha256": "cc1783afbe6915748aeff5d2b5c8adaf269d180ff6e190138393a7524af8d704",
+  "reviewed_suite_exit": 0,
+  "fixture_removed": true,
+  "visual_benchmark": {
+    "1mb_exit": 0,
+    "10mb_exit": 0
+  },
+  "launcher_tests": 10,
+  "visual_detector_tests": 3,
+  "limits": [
+    "No real tagged GitHub publication was executed.",
+    "Hyprland black-border symptom remains unverified on the actual compositor.",
+    "Initial convergence benchmark failed; all four alternating rechecks passed.",
+    "Measurements preceded the shell Wayland compatibility guard; measured JAR unchanged.",
+    "Native typed input is edit-through-paint only; Sublime typing latency not measured."
+  ]
+}

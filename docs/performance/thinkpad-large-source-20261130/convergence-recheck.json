@@ -1,0 +1,50 @@
+[
+  {
+    "editor": "candidate",
+    "pair": 0,
+    "exit": 0,
+    "stdout": "workload.lines=500000\nworkload.characters=10893841\nworkload.samples=25\np95.edit.ms=0.164\np95.caret.ms=1.560\np95.convergence.ms=71.730\np95.syntax.ms=1.671\np95.symbols.ms=47.702\np95.completion-index.ms=71.730\np95.diff-gutter.ms=18.238\n",
+    "stderr": "",
+    "load": [
+      9.4208984375,
+      9.20703125,
+      8.69384765625
+    ]
+  },
+  {
+    "editor": "baseline",
+    "pair": 0,
+    "exit": 0,
+    "stdout": "workload.lines=500000\nworkload.characters=10893841\nworkload.samples=25\np95.edit.ms=0.196\np95.caret.ms=1.822\np95.convergence.ms=85.094\np95.syntax.ms=7.618\np95.symbols.ms=56.302\np95.completion-index.ms=85.094\np95.diff-gutter.ms=19.836\n",
+    "stderr": "",
+    "load": [
+      8.90625,
+      9.103515625,
+      8.6630859375
+    ]
+  },
+  {
+    "editor": "baseline",
+    "pair": 1,
+    "exit": 0,
+    "stdout": "workload.lines=500000\nworkload.characters=10893841\nworkload.samples=25\np95.edit.ms=0.140\np95.caret.ms=1.749\np95.convergence.ms=62.793\np95.syntax.ms=11.191\np95.symbols.ms=37.639\np95.completion-index.ms=62.793\np95.diff-gutter.ms=16.801\n",
+    "stderr": "",
+    "load": [
+      8.90625,
+      9.103515625,
+      8.6630859375
+    ]
+  },
+  {
+    "editor": "candidate",
+    "pair": 1,
+    "exit": 0,
+    "stdout": "workload.lines=500000\nworkload.characters=10893841\nworkload.samples=25\np95.edit.ms=0.202\np95.caret.ms=2.607\np95.convergence.ms=89.878\np95.syntax.ms=1.731\np95.symbols.ms=53.502\np95.completion-index.ms=89.878\np95.diff-gutter.ms=19.587\n",
+    "stderr": "",
+    "load": [
+      8.43310546875,
+      9.001953125,
+      8.63232421875
+    ]
+  }
+]

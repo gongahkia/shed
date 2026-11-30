@@ -1,0 +1,6 @@
+{
+  "exit": 1,
+  "stdout": "",
+  "stderr": "java.lang.AssertionError: viewport resize did not schedule syntax refresh\n\tat shed.ViewportResizeProbe.main(ViewportResizeProbe.java:22)\n",
+  "fixture_removed": true
+}

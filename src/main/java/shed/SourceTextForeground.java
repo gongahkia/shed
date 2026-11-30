@@ -2,10 +2,17 @@ package shed;
 
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Font;
+import java.awt.Color;
+import java.awt.FontMetrics;
+import java.awt.font.FontRenderContext;
 import java.awt.font.TextAttribute;
 import java.awt.font.TextLayout;
 import java.text.AttributedString;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.function.Supplier;
 import javax.swing.JTextArea;
 import javax.swing.text.BadLocationException;
@@ -16,6 +23,13 @@ import javax.swing.text.TabExpander;
 final class SourceTextForeground {
     private static final String PROPERTY = "shed.sourceForeground";
     private final Supplier<List<SyntaxSpan>> syntax, semantic;
+    private static final int MAX_LAYOUTS = 128, MAX_CHARACTERS = 65536, MAX_RUN_LENGTH = 4096, MAX_COLORS = 256;
+    private final Map<LayoutKey, LayoutRun> layouts = new LinkedHashMap<>(16, .75f, true);
+    private int cachedCharacters;
+    private record ColorRun(int start, int end, Color color) { }
+    private record LayoutKey(String text, Font font, Color foreground, FontRenderContext context,
+                             FontMetrics metrics, List<ColorRun> colors) { }
+    private record LayoutRun(TextLayout layout, int advance) { }
 
     private SourceTextForeground(Supplier<List<SyntaxSpan>> syntax, Supplier<List<SyntaxSpan>> semantic) {
         this.syntax = syntax;
@@ -43,19 +57,54 @@ final class SourceTextForeground {
             if (character != '\t' && character != '\n' && character != '\r') continue;
             if (i > run) {
                 int offset = start + run - text.offset;
-                AttributedString styled = new AttributedString(new String(text.array, run, i - run));
-                styled.addAttribute(TextAttribute.FONT, area.getFont());
-                styled.addAttribute(TextAttribute.FOREGROUND, area.getForeground());
-                apply(styled, lexical, offset, offset + i - run);
-                apply(styled, meanings, offset, offset + i - run);
                 // shape each tab-delimited run once; color boundaries must not shift glyphs at HiDPI
-                new TextLayout(styled.getIterator(), ((Graphics2D) graphics).getFontRenderContext()).draw((Graphics2D) graphics, x, y);
-                x += metrics.charsWidth(text.array, run, i - run);
+                LayoutRun shaped = layout(area, (Graphics2D) graphics, new String(text.array, run, i - run), metrics, lexical, meanings, offset, text.array, run);
+                shaped.layout().draw((Graphics2D) graphics, x, y);
+                x += shaped.advance();
             }
             if (character == '\t') x = (int) tabs.nextTabStop(x, start + i - text.offset);
             run = i + 1;
         }
         return x;
+    }
+
+    private LayoutRun layout(JTextArea area, Graphics2D graphics, String value, FontMetrics metrics,
+                             List<SyntaxSpan> lexical, List<SyntaxSpan> meanings, int offset, char[] characters, int from) {
+        LayoutKey key = null;
+        if (value.length() <= MAX_RUN_LENGTH) {
+            List<ColorRun> colors = new ArrayList<>();
+            collect(colors, lexical, offset, offset + value.length());
+            collect(colors, meanings, offset, offset + value.length());
+            if (colors.size() <= MAX_COLORS) {
+                key = new LayoutKey(value, area.getFont(), area.getForeground(), graphics.getFontRenderContext(), metrics, List.copyOf(colors));
+                LayoutRun cached = layouts.get(key);
+                if (cached != null) return cached;
+            }
+        }
+        AttributedString styled = new AttributedString(value);
+        styled.addAttribute(TextAttribute.FONT, area.getFont());
+        styled.addAttribute(TextAttribute.FOREGROUND, area.getForeground());
+        apply(styled, lexical, offset, offset + value.length());
+        apply(styled, meanings, offset, offset + value.length());
+        LayoutRun result = new LayoutRun(new TextLayout(styled.getIterator(), graphics.getFontRenderContext()),
+            metrics.charsWidth(characters, from, value.length()));
+        if (key != null) {
+            layouts.put(key, result); cachedCharacters += value.length();
+            var entries = layouts.entrySet().iterator();
+            while (layouts.size() > MAX_LAYOUTS || cachedCharacters > MAX_CHARACTERS) {
+                cachedCharacters -= entries.next().getKey().text().length(); entries.remove();
+            }
+        }
+        return result;
+    }
+
+    private static void collect(List<ColorRun> colors, List<SyntaxSpan> spans, int start, int end) {
+        for (int index = firstEndingAfter(spans, start); index < spans.size() && colors.size() <= MAX_COLORS; index++) {
+            SyntaxSpan span = spans.get(index);
+            if (span.start >= end) break;
+            int from = Math.max(start, span.start), to = Math.min(end, span.end);
+            if (to > from) colors.add(new ColorRun(from - start, to - start, span.color));
+        }
     }
 
     private static void apply(AttributedString text, List<SyntaxSpan> spans, int start, int end) {

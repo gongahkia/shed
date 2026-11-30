@@ -17,6 +17,8 @@ final class FontFamilyCatalog {
             return null;
         }
         String requested = requestedFamily.trim();
+        String logical = logicalFamily(requested);
+        if (logical != null) return logical;
         if (BundledEditorFont.matches(requested) && BundledEditorFont.available()) return BundledEditorFont.FAMILY;
         for (String installed : GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames()) {
             if (installed.equalsIgnoreCase(requested)) {
@@ -32,10 +34,21 @@ final class FontFamilyCatalog {
      * match, because a visually similar font may change editor metrics.
      */
     static Resolution resolveRepair(String requestedFamily) {
+        if (requestedFamily == null || requestedFamily.isBlank()) return null;
+        String logical = logicalFamily(requestedFamily.trim());
+        if (logical != null) return new Resolution(logical, !logical.equals(requestedFamily.trim()));
         if (BundledEditorFont.matches(requestedFamily) && BundledEditorFont.available())
             return new Resolution(BundledEditorFont.FAMILY, !BundledEditorFont.FAMILY.equals(requestedFamily.trim()));
         return resolveRepair(requestedFamily,
             List.of(GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames()));
+    }
+
+    private static String logicalFamily(String requested) {
+        for (String family : List.of(java.awt.Font.DIALOG, java.awt.Font.DIALOG_INPUT,
+                java.awt.Font.MONOSPACED, java.awt.Font.SERIF, java.awt.Font.SANS_SERIF)) {
+            if (family.equalsIgnoreCase(requested)) return family;
+        }
+        return null;
     }
 
     static Resolution resolveRepair(String requestedFamily, List<String> installedFamilies) {

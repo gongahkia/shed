@@ -10,6 +10,13 @@ import org.junit.jupiter.api.Test;
 
 /** Endpoint selection only; no server, transport, native window or filesystem access. */
 class LspLookupTest {
+    @Test void managedLanguageServicesRemainDeferredUntilFirstUse() throws Exception {
+        var controller=new LspController(null);
+        var field=LspController.class.getDeclaredField("managedLanguageSupport");field.setAccessible(true);
+        assertNull(field.get(controller));
+        var create=LspController.class.getDeclaredMethod("managedLanguageSupport");create.setAccessible(true);
+        Object first=create.invoke(controller);assertNotNull(first);assertSame(first,create.invoke(controller));
+    }
     @Test void absentAndUnrelatedLanguagesDoNotDiscoverFilesystemRoots() throws Exception {
         LspController.RootLookup unavailable = () -> { throw new AssertionError("unexpected filesystem root lookup"); };
         assertNull(LspController.lookupExisting(Map.of(), "java", unavailable));

@@ -20,7 +20,8 @@ final class LspController {
     private static final int DECORATION_DEBOUNCE_MS = 350;
     private static final int MAX_INLINE_INLAY_HINTS = 160;
     private final Texteditor editor;
-    private final ManagedLanguageSupportService managedLanguageSupport;
+    private ManagedLanguageSupportService managedLanguageSupport;
+    private final Path managedLanguageDirectory;
     private final WorkspaceSymbolCoordinator workspaceSymbolCoordinator;
     private final Map<String, LspDocumentSyncState> documentSyncStates = new HashMap<>();
     private final Map<LspServerKey, RemoteLspEndpoint> remoteLspEndpoints = new HashMap<>();
@@ -45,12 +46,18 @@ final class LspController {
 
     LspController(Texteditor editor) {
         this.editor = editor;
-        Path managedLanguageDirectory = editor != null && editor.configManager != null
+        managedLanguageDirectory = editor != null && editor.configManager != null
             ? Path.of(editor.configManager.getShedDirectoryPath()) : Path.of(System.getProperty("user.home"), ".shed");
-        this.managedLanguageSupport = new ManagedLanguageSupportService(new LanguageServerDetector(null, null, null),
-            ManagedLanguageDistributionCatalog.trust(), managedLanguageDirectory,
-            ManagedLanguageSupportService.platformFor(System.getProperty("os.name")));
         this.workspaceSymbolCoordinator = new WorkspaceSymbolCoordinator(editor);
+    }
+
+    private synchronized ManagedLanguageSupportService managedLanguageSupport() {
+        if (managedLanguageSupport == null) {
+            managedLanguageSupport = new ManagedLanguageSupportService(new LanguageServerDetector(null, null, null),
+                ManagedLanguageDistributionCatalog.trust(), managedLanguageDirectory,
+                ManagedLanguageSupportService.platformFor(System.getProperty("os.name")));
+        }
+        return managedLanguageSupport;
     }
 
     String getWordAtCaret() {
@@ -260,7 +267,7 @@ final class LspController {
     }
 
     ManagedLanguageServicesPanel languageServicesPanel() {
-        return new ManagedLanguageServicesPanel(languageServicesHost(), managedLanguageSupport, null);
+        return new ManagedLanguageServicesPanel(languageServicesHost(), managedLanguageSupport(), null);
     }
 
     ManagedLanguageServicesPanel.Host languageServicesHost() {
@@ -390,11 +397,11 @@ final class LspController {
     private String lspManage(String argument) {
         String trimmed = argument == null ? "" : argument.trim();
         if (trimmed.isEmpty() || "ui".equalsIgnoreCase(trimmed) || "gui".equalsIgnoreCase(trimmed)) {
-            ManagedLanguageServicesDialog.showFor(editor, managedLanguageSupport);
+            ManagedLanguageServicesDialog.showFor(editor, managedLanguageSupport());
             return "Opened language services";
         }
         if ("status".equalsIgnoreCase(trimmed) || "list".equalsIgnoreCase(trimmed)) {
-            editor.showToolReport(ToolWindowHost.Tab.LANGUAGE, "[lsp manage]", managedLanguageSupport.overview());
+            editor.showToolReport(ToolWindowHost.Tab.LANGUAGE, "[lsp manage]", managedLanguageSupport().overview());
             return "Showing managed LSP support";
         }
         int split = trimmed.indexOf(' ');
@@ -402,23 +409,23 @@ final class LspController {
         String target = split < 0 ? "" : trimmed.substring(split + 1).trim();
         if (target.isEmpty()) target = currentBufferExtension();
         if (target.isEmpty()) return "Usage: :lsp manage detect|install|update|remove|retry|manual <extension>";
-        ManagedLanguageCatalog.Entry entry = managedLanguageSupport.entryFor(target);
+        ManagedLanguageCatalog.Entry entry = managedLanguageSupport().entryFor(target);
         if (entry == null) return "No managed LSP catalog entry for: " + target;
         return switch (action) {
             case "detect", "retry" -> startManagedLspDetection(entry);
             case "install", "update" -> {
-                ManagedLanguageServicesDialog.showFor(editor, managedLanguageSupport, entry);
+                ManagedLanguageServicesDialog.showFor(editor, managedLanguageSupport(), entry);
                 yield "Opened language services for " + action;
             }
-            case "remove", "uninstall" -> managedLanguageSupport.remove(entry).detail();
+            case "remove", "uninstall" -> managedLanguageSupport().remove(entry).detail();
             case "manual", "configure", "config" -> showManagedLspText("[lsp manual " + target + "]",
-                managedLanguageSupport.manualInstructions(entry), "Showing manual LSP setup");
+                managedLanguageSupport().manualInstructions(entry), "Showing manual LSP setup");
             default -> "Unknown :lsp manage action: " + action;
         };
     }
 
     private String startManagedLspDetection(ManagedLanguageCatalog.Entry entry) {
-        int jobId = editor.asyncJobService.submit("LSP detection: " + entry.displayName(), token -> managedLanguageSupport.detect(entry),
+        int jobId = editor.asyncJobService.submit("LSP detection: " + entry.displayName(), token -> managedLanguageSupport().detect(entry),
             (snapshot, result, error) -> {
                 if (snapshot.getStatus() == AsyncJobService.Status.SUCCEEDED && result != null) {
                     editor.showMessage(entry.displayName() + " detection complete; run :lsp manage to review");

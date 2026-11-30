@@ -5,6 +5,15 @@ import java.awt.Font;
 import org.junit.jupiter.api.Test;
 
 class BundledEditorFontTest {
+    @Test void logicalFamiliesResolveCanonicallyWithoutChangingExplicitCatalogSemantics() {
+        for (String family : new String[]{Font.DIALOG,Font.DIALOG_INPUT,Font.MONOSPACED,Font.SERIF,Font.SANS_SERIF}) {
+            String lower=family.toLowerCase(java.util.Locale.ROOT);
+            assertEquals(family,FontFamilyCatalog.resolve(" "+lower+" "));
+            assertEquals(new FontFamilyCatalog.Resolution(family,!family.equals(lower)),FontFamilyCatalog.resolveRepair(lower));
+            assertNull(FontFamilyCatalog.resolveRepair(family,java.util.List.of("unrelated font")));
+        }
+        assertNull(FontFamilyCatalog.resolveRepair((String)null));assertNull(FontFamilyCatalog.resolveRepair(" "));
+    }
     @Test void bundledFaceLoadsWithoutAUserFontInstallationAndDerivesEditorSizes() {
         assertTrue(BundledEditorFont.available());
         Font regular = BundledEditorFont.atSize(16);

@@ -34,7 +34,7 @@ def owned_processes(group, fixture_root, helper_directory=None):
             detached_helper = helper_directory is not None and str(fixture_root).encode() + b'/' in command and Path(os.readlink(f'/proc/{pid}/exe')).parent == helper_directory
             if pgid == group or detached_helper:
                 owned.append((pid, rss))
-        except (FileNotFoundError, PermissionError): pass
+        except (FileNotFoundError, PermissionError, ProcessLookupError): pass
     return owned
 
 

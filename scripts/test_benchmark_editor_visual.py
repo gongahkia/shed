@@ -14,6 +14,11 @@ spec.loader.exec_module(module)
 
 
 class VisualReadinessTest(unittest.TestCase):
+    def test_process_disappearing_during_ownership_scan_is_ignored(self):
+        with patch.object(module.subprocess, 'check_output', return_value='123 123 50\n'), \
+                patch.object(Path, 'read_bytes', side_effect=ProcessLookupError):
+            self.assertEqual([], module.owned_processes(123, Path('/tmp/owned-fixture')))
+
     def word(self, text, foreground, background):
         image = Image.new('RGB', (220, 24), background)
         ImageDraw.Draw(image).text((4, 2), text, fill=foreground)

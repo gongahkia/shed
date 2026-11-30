@@ -127,6 +127,12 @@ class StartupCacheTest(unittest.TestCase):
         archive.write_bytes(b'fixture')
         self.assertIn(f'-XX:SharedArchiveFile={archive}', self.launch(SHED_CDS_ARCHIVE=str(archive)))
 
+    def test_java_21_without_hotspot_archive_flags_keeps_plain_startup(self):
+        self.java.write_text(self.java.read_text().replace('if "-version"',
+                             'if "-XX:+AutoCreateSharedArchive" in sys.argv: sys.exit(1)\nif "-version"'))
+        self.assertNotIn('-Xshare:auto', self.launch())
+        self.assertFalse(list(self.cache.glob('*.supported')))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -18,6 +18,14 @@ mkdir -p -- "$cache" || exit 1
 uid=$(id -u)
 case "$(stat -c '%u:%a' -- "$base/shed")" in "$uid:700"|"$uid:755") ;; *) exit 1 ;; esac
 [ "$(stat -c '%u:%a' -- "$cache")" = "$uid:700" ] || exit 1
+supported="$cache/$key.supported"
+if [ ! -f "$supported" ] || [ -L "$supported" ]; then
+    # check this JVM once per identity; unsupported Java 21 implementations keep plain startup
+    "$java" -Xshare:auto "-XX:SharedArchiveFile=$cache/$key-probe.jsa" \
+        -XX:+AutoCreateSharedArchive -XX:-AutoCreateSharedArchive -version >/dev/null 2>&1 || exit 1
+    [ ! -L "$supported" ] || exit 1
+    : > "$supported"
+fi
 for archive in "$cache/$key-"*.jsa; do
     [ -f "$archive" ] && [ -r "$archive" ] && [ -s "$archive" ] && [ ! -L "$archive" ] || continue
     [ "$(stat -c %u -- "$archive")" = "$uid" ] || continue
@@ -30,7 +38,9 @@ find "$cache" -maxdepth 1 -type f -name '[0-9]*.jsa' -printf '%T@ %f\n' |
         stem=${name%.jsa}
         case "$stem" in ''|*[!0-9-]*|-*) continue ;; esac
         archive="$cache/$name"
-        if [ ! -L "$archive" ] && [ "$(stat -c %u -- "$archive")" = "$uid" ]; then rm -f -- "$archive"; fi
+        if [ ! -L "$archive" ] && [ "$(stat -c %u -- "$archive")" = "$uid" ]; then
+            rm -f -- "$archive" "$cache/${stem%-*}.supported"
+        fi
     done
 # concurrent first launches train distinct files; the JVM writes only on normal exit
 printf '%s\n' "$cache/$key-$$.jsa"

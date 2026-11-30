@@ -30,4 +30,13 @@ class BundledEditorFontTest {
         assertEquals("Monospaced", FontFamilyCatalog.resolve("Monospaced"));
         assertFalse(BundledEditorFont.matches("JetBrains Mono Nerd Font"));
     }
+
+    @Test void nameBasedSwingTextCanResolveTheBundledFaceOnDemand() {
+        Font direct = BundledEditorFont.atSize(16);
+        assertNotNull(direct);
+        String family = BundledEditorFont.familyForLookup(direct);
+        assertEquals(BundledEditorFont.FAMILY, new Font(family, Font.PLAIN, 16).getFamily());
+        assertEquals(BundledEditorFont.FAMILY, new Font(family, Font.BOLD, 16).getFamily());
+        assertEquals(Font.DIALOG, BundledEditorFont.familyForLookup(new Font(Font.DIALOG, Font.PLAIN, 13)));
+    }
 }

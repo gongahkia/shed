@@ -21,14 +21,30 @@ final class BundledEditorFont {
         return Holder.FONT == null ? null : Holder.FONT.deriveFont(Font.PLAIN, size);
     }
 
+    static String familyForLookup(Font font) {
+        String family = font.getFamily();
+        return FAMILY.equals(family) ? NamedFamily.VALUE : family;
+    }
+
+    private static final class NamedFamily {
+        static final String VALUE = register();
+
+        private static String register() {
+            // Swing styled text and HTML resolve fonts by name. Direct painting
+            // can use the created font without scanning installed families.
+            if (Holder.FONT != null) {
+                GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(Holder.FONT);
+            }
+            return FAMILY;
+        }
+    }
+
     private static final class Holder {
         static final Font FONT = load();
         private static Font load() {
             try (InputStream source = BundledEditorFont.class.getResourceAsStream(RESOURCE)) {
                 if (source == null) return null;
-                Font font = Font.createFont(Font.TRUETYPE_FONT, source);
-                GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(font);
-                return font;
+                return Font.createFont(Font.TRUETYPE_FONT, source);
             } catch (java.io.IOException | java.awt.FontFormatException | RuntimeException unavailable) {
                 return null;
             }

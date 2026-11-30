@@ -986,7 +986,7 @@ final class EditorUiController {
     Font resolveUiFont(float unscaledSize) {
         Font systemFont = systemUiFonts.getOrDefault("Label.font", new Font(Font.DIALOG, Font.PLAIN, 13));
         Font configuredFamily = resolveInstalledFont(editor.configManager.getUiFontFamily(), Math.max(1, Math.round(unscaledSize)));
-        String family = configuredFamily == null ? Font.DIALOG : configuredFamily.getFamily();
+        String family = configuredFamily == null ? Font.DIALOG : BundledEditorFont.familyForLookup(configuredFamily);
         return new Font(family, Font.PLAIN, UiZoom.scale(Math.round(unscaledSize), editor.configManager.getUiZoom()));
     }
 
@@ -994,7 +994,7 @@ final class EditorUiController {
         Font systemFont = systemUiFonts.getOrDefault("Label.font", new Font(Font.DIALOG, Font.PLAIN, 13));
         int resolvedSize = Math.max(1, size);
         Font configuredFamily = resolveInstalledFont(editor.configManager.getUiFontFamily(), resolvedSize);
-        String family = configuredFamily == null ? Font.DIALOG : configuredFamily.getFamily();
+        String family = configuredFamily == null ? Font.DIALOG : BundledEditorFont.familyForLookup(configuredFamily);
         return new Font(family, Font.PLAIN, resolvedSize);
     }
 
@@ -1451,7 +1451,7 @@ final class EditorUiController {
 
     private Font resolveUiFont(Font unscaledFont) {
         Font configuredFamily = resolveInstalledFont(editor.configManager.getUiFontFamily(), Math.max(1, unscaledFont.getSize()));
-        String family = configuredFamily == null ? Font.DIALOG : configuredFamily.getFamily();
+        String family = configuredFamily == null ? Font.DIALOG : BundledEditorFont.familyForLookup(configuredFamily);
         int size = Math.max(1, Math.round(unscaledFont.getSize2D() * scaledUiBodySize() / 13f));
         return new Font(family, unscaledFont.getStyle(), size);
     }
@@ -1533,7 +1533,7 @@ final class EditorUiController {
     private Font configuredUiFont(Font systemFont) {
         int requestedSize = editor.configManager.getUiFontSize();
         Font configuredFamily = resolveInstalledFont(editor.configManager.getUiFontFamily(), Math.max(1, requestedSize));
-        String family = configuredFamily == null ? Font.DIALOG : configuredFamily.getFamily();
+        String family = configuredFamily == null ? Font.DIALOG : BundledEditorFont.familyForLookup(configuredFamily);
         int size = requestedSize == 0 ? 13 : requestedSize;
         return new Font(family, Font.PLAIN, UiZoom.scale(size, editor.configManager.getUiZoom()));
     }

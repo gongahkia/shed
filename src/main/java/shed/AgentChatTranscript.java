@@ -39,7 +39,7 @@ final class AgentChatTranscript extends JTextPane {
     void finishReply(){if(liveRole==null)return;try{getDocument().remove(liveMessageStart,getDocument().getLength()-liveMessageStart);}catch(BadLocationException failure){throw new IllegalStateException(failure);}if(!live.isEmpty()){int start=getDocument().getLength();message(liveRole,live,false);messages.add(new Message(liveRole,live,false,getDocument().getLength()-start));retained+=live.length();}liveRole=null;live="";trim();}
     void clearMessages(){messages.clear();retained=0;liveRole=null;live="";setText("");}
     void appearance(Font font){body=font;setFont(font);rebuild();}
-    void appearance(Font font,Font code){codeFamily=code.getFamily();appearance(font);}
+    void appearance(Font font,Font code){codeFamily=BundledEditorFont.familyForLookup(code);appearance(font);}
     private void trim(){while((retained>LIMIT||messages.size()>128)&&!messages.isEmpty()){var first=messages.removeFirst();retained-=first.text().length();try{getDocument().remove(0,first.rendered());}catch(BadLocationException failure){throw new IllegalStateException(failure);}}}
     private static Color color(String key,Color fallback){var value=UIManager.getColor(key);return value==null?fallback:value;}
     private SimpleAttributeSet attributes(boolean bold,boolean code){

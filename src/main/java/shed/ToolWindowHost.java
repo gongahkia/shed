@@ -62,16 +62,16 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         body.add(tabs, javax.swing.JLayeredPane.DEFAULT_LAYER);
         body.add(headerPanel, javax.swing.JLayeredPane.PALETTE_LAYER);
         add(body, BorderLayout.CENTER);
-        addSurface(Tab.SEARCH, "Search", new WorkspaceSearchPanel(editor));
-        addSurface(Tab.GIT, "Source Control", new SourceControlPanel(editor, this));
-        addSurface(Tab.DEBUG, "Debug", new DebugToolPanel(editor, this));
-        addSurface(Tab.TASKS, "Tasks", new TasksToolPanel(editor, this));
-        addSurface(Tab.TESTS, "Tests", new TestsToolPanel(editor, this));
-        addSurface(Tab.PROBLEMS, "Problems", new ProblemsToolPanel(editor, this));
-        addSurface(Tab.REPLACE, "Replace", new ProjectReplaceToolPanel(editor, this));
-        addSurface(Tab.QUICKFIX, "Results", new QuickfixToolPanel(editor));
-        addSurface(Tab.LANGUAGE, "Language", editor.lspController.languageServicesPanel());
-        addSurface(Tab.AGENT, "Chat", new AgentWorkbenchPanel(editor));
+        addSurface(Tab.SEARCH, "Search", () -> new WorkspaceSearchPanel(editor));
+        addSurface(Tab.GIT, "Source Control", () -> new SourceControlPanel(editor, this));
+        addSurface(Tab.DEBUG, "Debug", () -> new DebugToolPanel(editor, this));
+        addSurface(Tab.TASKS, "Tasks", () -> new TasksToolPanel(editor, this));
+        addSurface(Tab.TESTS, "Tests", () -> new TestsToolPanel(editor, this));
+        addSurface(Tab.PROBLEMS, "Problems", () -> new ProblemsToolPanel(editor, this));
+        addSurface(Tab.REPLACE, "Replace", () -> new ProjectReplaceToolPanel(editor, this));
+        addSurface(Tab.QUICKFIX, "Results", () -> new QuickfixToolPanel(editor));
+        addSurface(Tab.LANGUAGE, "Language", () -> editor.lspController.languageServicesPanel());
+        addSurface(Tab.AGENT, "Chat", () -> new AgentWorkbenchPanel(editor));
         chatDock.setName("workbench.rightDock");rightTabs.setName("workbench.rightTools");rightTabs.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
         rightTabs.addTab("Source Control",presentations.get(Tab.GIT));rightTabs.addTab("Chat",presentations.get(Tab.AGENT));
         var close=new JButton(WorkbenchIcons.CLOSE);close.setName("workbench.right.close");WorkbenchStyle.quiet(close);AccessibilitySupport.describe(close,"Hide sidebar","Hide Source Control and Chat without closing their state.");close.addActionListener(e->{editor.workbenchDocks.showRight(false);editor.requestActivePaneFocus();});
@@ -81,6 +81,17 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         KeyboardFocusSupport.installEscape(chatDock,editor::requestActivePaneFocus);
         java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().addPropertyChangeListener("permanentFocusOwner", toolFocus);
         tabs.addChangeListener(event -> selectedTabChanged());
+        addHierarchyListener(event -> { if(isShowing()) refreshActive(); });
+        chatDock.addHierarchyListener(event -> { if(chatDock.isShowing()) refreshActive(); });
+    }
+
+    private ToolSurface surface(Tab tab) {
+        var value=surfaces.get(tab);
+        return value instanceof LazyToolSurface lazy ? lazy.get() : value;
+    }
+    private ToolSurface existingSurface(Tab tab) {
+        var value=surfaces.get(tab);
+        return value instanceof LazyToolSurface lazy ? lazy.peek() : value;
     }
 
     private JPanel header() {
@@ -97,7 +108,12 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         return panel;
     }
 
-    private void addSurface(Tab tab, String title, ToolSurface surface) {
+    private void addSurface(Tab tab, String title, java.util.function.Supplier<ToolSurface> factory) {
+        ToolSurface surface = new LazyToolSurface(factory, actual -> {
+            editor.editorUiController.applyUiTheme(actual.component());
+            editor.editorUiController.applyUiFont(actual.component());
+            actual.refreshAppearance();
+        });
         surfaces.put(tab, surface);
         JPanel component=surface.component();
         if(tab!=Tab.AGENT){var report=new ToolReportPanel(component,title,editor::showScratchBuffer);reports.put(tab,report);component=report;}
@@ -112,7 +128,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
 
     void showTab(Tab tab) {
         if (closed) return;
-        ToolSurface surface = surfaces.get(tab);
+        ToolSurface surface = surface(tab);
         if (surface == null) return;
         if(tab==Tab.AGENT)agentToolsRequested=true;
         JDialog dialog = detached.get(tab);
@@ -129,8 +145,8 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         editor.editorUiController.applyUiTheme(chatDock);editor.editorUiController.applyUiFont(chatDock);surface.refreshAppearance();surface.refresh();
     }
     GitChangesToolPanel gitPanel(){return sourceControlPanel().git();}
-    SourceControlPanel sourceControlPanel(){return (SourceControlPanel)surfaces.get(Tab.GIT);}
-    Map<Tab,JPanel> agentSurfaces(){var result=new EnumMap<Tab,JPanel>(Tab.class);surfaces.forEach((tab,surface)->result.put(tab,surface.component()));return result;}
+    SourceControlPanel sourceControlPanel(){return (SourceControlPanel)surface(Tab.GIT);}
+    Map<Tab,JPanel> agentSurfaces(){var result=new EnumMap<Tab,JPanel>(Tab.class);surfaces.forEach((tab,ignored)->result.put(tab,surface(tab).component()));return result;}
     void toggleRight(Tab tab){if(isSelected(tab)&&(tab==Tab.GIT||tab==Tab.AGENT))editor.workbenchDocks.showRight(false);else showTab(tab);}
     JPanel rightDock(){return chatDock;}
     boolean rightVisible(){return editor.workbenchDocks!=null&&editor.workbenchDocks.rightVisible();}
@@ -143,7 +159,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         var buffer=pane.getBuffer();String path=buffer.getDisplayName();
         if(buffer.hasFilePath()){var file=buffer.getFile().toPath().toAbsolutePath().normalize();if(!file.startsWith(root)){editor.showMessage("Selection belongs to another project.");return;}path=root.relativize(file).toString();}
         try{var context=new AgentCliChatPanel.SelectionContext(root,path,buffer.documentRevision(),start,end,area.getDocument().getText(start,end-start));
-            if(surfaces.get(Tab.AGENT) instanceof AgentWorkbenchPanel agents&&agents.addSelection(context))showAgentChat();
+            if(surface(Tab.AGENT) instanceof AgentWorkbenchPanel agents&&agents.addSelection(context))showAgentChat();
         }catch(javax.swing.text.BadLocationException|IllegalArgumentException invalid){editor.showMessage("Selection is unavailable; select the source again.");}
     }
 
@@ -151,27 +167,27 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         var marks=FileChangeMarks.from(root,changes);var pulses=FileChangeMarks.recent(root,recent);
         if(editor.fileExplorer!=null)editor.fileExplorer.observeChanges(marks,pulses);
         for(var pane:editor.editorPanes)if(pane.getAlternateComponent() instanceof FileTreePanel tree)tree.observeChanges(marks,pulses);
-        if(surfaces.get(Tab.GIT) instanceof SourceControlPanel scm)scm.observeExternalChanges(root,recent);
+        if(existingSurface(Tab.GIT) instanceof SourceControlPanel scm)scm.observeExternalChanges(root,recent);
     }
-    void observedSourceReady(){if(surfaces.get(Tab.AGENT) instanceof AgentWorkbenchPanel agents)agents.observedSourceReady();}
-    EditorPane followedAgentSource(FileBuffer buffer){return surfaces.get(Tab.AGENT) instanceof AgentWorkbenchPanel agents?agents.followedSource(buffer):null;}
-    void pauseAgentFollowing(){if(surfaces.get(Tab.AGENT) instanceof AgentWorkbenchPanel agents)agents.pauseFollowing();}
-    void retireAgentPresentation(){if(surfaces.get(Tab.AGENT) instanceof AgentWorkbenchPanel agents)agents.retirePresentation();}
-    void showObservedChange(java.nio.file.Path path){if(surfaces.get(Tab.AGENT) instanceof AgentWorkbenchPanel agents&&agents.selectObserved(path))showTab(Tab.AGENT);}
-    void decorateExplorer(FileTreePanel tree){if(surfaces.get(Tab.AGENT) instanceof AgentWorkbenchPanel agents)agents.decorateExplorer(tree);}
+    void observedSourceReady(){if(existingSurface(Tab.AGENT) instanceof AgentWorkbenchPanel agents)agents.observedSourceReady();}
+    EditorPane followedAgentSource(FileBuffer buffer){return existingSurface(Tab.AGENT) instanceof AgentWorkbenchPanel agents?agents.followedSource(buffer):null;}
+    void pauseAgentFollowing(){if(existingSurface(Tab.AGENT) instanceof AgentWorkbenchPanel agents)agents.pauseFollowing();}
+    void retireAgentPresentation(){if(existingSurface(Tab.AGENT) instanceof AgentWorkbenchPanel agents)agents.retirePresentation();}
+    void showObservedChange(java.nio.file.Path path){if(existingSurface(Tab.AGENT) instanceof AgentWorkbenchPanel agents&&agents.selectObserved(path))showTab(Tab.AGENT);}
+    void decorateExplorer(FileTreePanel tree){if(existingSurface(Tab.AGENT) instanceof AgentWorkbenchPanel agents)agents.decorateExplorer(tree);}
     void showAgentReview() {
-        if (surfaces.get(Tab.AGENT) instanceof AgentWorkbenchPanel agents) agents.showReview();
+        if (surface(Tab.AGENT) instanceof AgentWorkbenchPanel agents) agents.showReview();
         showTab(Tab.AGENT);
     }
-    void showAgentChat(){showTab(Tab.AGENT);if(surfaces.get(Tab.AGENT) instanceof AgentWorkbenchPanel agents)agents.showChat();}
-    void showAgentChanges(){if(surfaces.get(Tab.AGENT) instanceof AgentWorkbenchPanel agents)agents.showLiveChanges();showTab(Tab.AGENT);}
+    void showAgentChat(){showTab(Tab.AGENT);if(existingSurface(Tab.AGENT) instanceof AgentWorkbenchPanel agents)agents.showChat();}
+    void showAgentChanges(){if(surface(Tab.AGENT) instanceof AgentWorkbenchPanel agents)agents.showLiveChanges();showTab(Tab.AGENT);}
 
     java.util.Map<String,Object> watchAgentChanges(String action,String name){
-        if(!(surfaces.get(Tab.AGENT) instanceof AgentWorkbenchPanel agents))throw WorkspaceApiException.invalidRequest("Agents unavailable");
+        if(!(surface(Tab.AGENT) instanceof AgentWorkbenchPanel agents))throw WorkspaceApiException.invalidRequest("Agents unavailable");
         return agents.watch(action,name);
     }
     void showAgentProposal(String proposal) {
-        if (surfaces.get(Tab.AGENT) instanceof AgentWorkbenchPanel agents) agents.showReview(proposal);
+        if (surface(Tab.AGENT) instanceof AgentWorkbenchPanel agents) agents.showReview(proposal);
         editor.showMessage("Agent changes ready for review · :agent proposals");
     }
 
@@ -184,7 +200,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
     }
 
     void showAgentAction(AgentAction action) {
-        if (surfaces.get(Tab.AGENT) instanceof AgentWorkbenchPanel agents) agents.showAction(action);
+        if (surface(Tab.AGENT) instanceof AgentWorkbenchPanel agents) agents.showAction(action);
         showTab(Tab.AGENT);
     }
 
@@ -202,18 +218,18 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
     void refresh(Tab tab) {
         if (closed) return;
         ToolSurface surface = surfaces.get(tab);
-        if (surface != null) surface.refresh();
+        if (surface != null) { if(isSelected(tab)) surface=surface(tab); surface.refresh(); }
     }
 
-    ProjectReplaceToolPanel replacePanel() { return (ProjectReplaceToolPanel) surfaces.get(Tab.REPLACE); }
+    ProjectReplaceToolPanel replacePanel() { return (ProjectReplaceToolPanel) surface(Tab.REPLACE); }
 
     WorkspaceSearchPanel searchPanel() {
-        ToolSurface surface = surfaces.get(Tab.SEARCH);
+        ToolSurface surface = surface(Tab.SEARCH);
         return surface instanceof WorkspaceSearchPanel panel ? panel : null;
     }
 
     ProblemsToolPanel problemsPanel() {
-        ToolSurface surface = surfaces.get(Tab.PROBLEMS);
+        ToolSurface surface = surface(Tab.PROBLEMS);
         return surface instanceof ProblemsToolPanel panel ? panel : null;
     }
 
@@ -248,10 +264,10 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
 
     void refreshActive() {
         if (closed) return;
-        for(var tab:java.util.List.of(Tab.GIT,Tab.AGENT))if(isSelected(tab))surfaces.get(tab).refresh();
+        for(var tab:java.util.List.of(Tab.GIT,Tab.AGENT))if(isSelected(tab))surface(tab).refresh();
         for (Map.Entry<Tab, ToolSurface> entry : surfaces.entrySet()) {
-            if (tabs.getSelectedComponent() == presentations.get(entry.getKey())) {
-                entry.getValue().refresh();
+            if (isVisible() && tabs.getSelectedComponent() == presentations.get(entry.getKey())) {
+                surface(entry.getKey()).refresh();
                 return;
             }
         }
@@ -271,7 +287,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
     private void detachSelected() {
         for (Map.Entry<Tab, ToolSurface> entry : surfaces.entrySet()) {
             if (tabs.getSelectedComponent() == presentations.get(entry.getKey())) {
-                detach(entry.getKey(), entry.getValue());
+                detach(entry.getKey(), surface(entry.getKey()));
                 return;
             }
         }
@@ -371,7 +387,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
     void restoreWorkbench(Map<String,Object> dock){
         if(closed)return;String workspace=WorkbenchToolWindowPlacement.workspaceId(editor);var saved=new EnumMap<Tab,WorkbenchPlacementState.Entry>(Tab.class);
         for(Tab tab:TAB_ORDER){var entry=editor.workbenchPlacementState.get(workspace,surfaceType(tab),"panel");if(entry!=null)saved.put(tab,entry);}reattachAll();
-        for(Tab tab:TAB_ORDER){var entry=saved.get(tab);if(entry!=null&&entry.mode()==WorkbenchPlacementState.Mode.DETACHED&&"primary".equals(entry.ownerWindowId()))detach(tab,surfaces.get(tab),true);}
+        for(Tab tab:TAB_ORDER){var entry=saved.get(tab);if(entry!=null&&entry.mode()==WorkbenchPlacementState.Mode.DETACHED&&"primary".equals(entry.ownerWindowId()))detach(tab,surface(tab),true);}
         restoreDockSelections(dock,true);
     }
 

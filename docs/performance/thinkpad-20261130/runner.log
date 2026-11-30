@@ -1,0 +1,62 @@
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/shed-native-hnu6u0a7/run/tmp -Djava.util.prefs.userRoot=/tmp/shed-native-hnu6u0a7/run/config/prefs
+thinkpad-20261130-xvfb: run 1/10, startup 1526 ms
+thinkpad-20261130-xvfb: run 2/10, startup 1197 ms
+thinkpad-20261130-xvfb: run 3/10, startup 1277 ms
+thinkpad-20261130-xvfb: run 4/10, startup 1185 ms
+thinkpad-20261130-xvfb: run 5/10, startup 1055 ms
+thinkpad-20261130-xvfb: run 6/10, startup 1062 ms
+thinkpad-20261130-xvfb: run 7/10, startup 1086 ms
+thinkpad-20261130-xvfb: run 8/10, startup 1062 ms
+thinkpad-20261130-xvfb: run 9/10, startup 1300 ms
+thinkpad-20261130-xvfb: run 10/10, startup 1267 ms
+{
+  "window_ms": {
+    "p50": 973.487548828125,
+    "p95": 1302.9306640625,
+    "budget": 2000,
+    "pass": true,
+    "samples": 10
+  },
+  "source_ready_ms": {
+    "p50": 1171.487548828125,
+    "p95": 1503.9306640625,
+    "budget": 3000,
+    "pass": true,
+    "samples": 10
+  },
+  "startup_ms": {
+    "p50": 1185.487548828125,
+    "p95": 1525.9306640625,
+    "budget": 10000,
+    "pass": true,
+    "samples": 10
+  },
+  "edit_paint_ms": {
+    "p50": 2.282608,
+    "p95": 4.152862,
+    "budget": 16,
+    "pass": true,
+    "samples": 250
+  },
+  "picker_ms": {
+    "p50": 8.473247,
+    "p95": 10.769721,
+    "budget": 50,
+    "pass": true,
+    "samples": 250
+  },
+  "heap_used_mib": {
+    "p50": 37.20939636230469,
+    "p95": 73.89498138427734,
+    "budget": 384,
+    "pass": true,
+    "samples": 10
+  },
+  "rss_mib": {
+    "p50": 222.26953125,
+    "p95": 239.61328125,
+    "budget": 768,
+    "pass": true,
+    "samples": 10
+  }
+}

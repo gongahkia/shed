@@ -1,0 +1,19 @@
+{
+  "kind": "in-process model/background computations; no Swing paint or LSP",
+  "load_before": [
+    1.9306640625,
+    1.3828125,
+    2.72607421875
+  ],
+  "jar_sha256": "b04efa89cfb839d8ed2d266291a0849f994e2778da7772c81d0ecf0b9d8adc81",
+  "exit": 0,
+  "stdout": "workload.lines=500000\nworkload.characters=10893841\nworkload.samples=25\np95.edit.ms=0.106\np95.caret.ms=1.291\np95.convergence.ms=68.105\np95.syntax.ms=7.248\np95.symbols.ms=37.924\np95.completion-index.ms=68.105\np95.diff-gutter.ms=21.424\n",
+  "stderr": "",
+  "seconds": 2.463897075999739,
+  "load_after": [
+    1.9306640625,
+    1.3828125,
+    2.72607421875
+  ],
+  "fixture_removed": true
+}

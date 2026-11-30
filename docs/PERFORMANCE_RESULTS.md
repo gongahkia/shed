@@ -1,5 +1,7 @@
 # Recorded performance
 
+Latest separate measurement: [ThinkPad results, 2026-11-30](PERFORMANCE_THINKPAD_20261130.md). Ten launches on a private Linux virtual display passed the existing workflow budgets; the 500,000-line model benchmark also passed. The historical Mac comparison uses the same desktop probe, fixture and heap, but differs in hardware, platform, display and source revision. It is not an isolated speedup measurement.
+
 ## Production UI modernization: current verification status
 
 The current Swing redesign is functionally verified, but its desktop performance gate remains open. The unchanged 500,000-line model and three-iteration 100 MiB paged-file checks pass for both preserved artifacts. Desktop startup targets miss in both revisions; additional edit/ranking tails vary across controls, and a counterbalanced attempt timed out while host load was far above the eight-logical-CPU capacity. These results are not a clean performance pass or a demonstrated speedup.

@@ -1,0 +1,111 @@
+{
+  "current_source_commit": "bb257d86e867b4a24b38a741f78c37badc626728",
+  "historical_source": "docs/performance/markdown-tranche1/legacy-desktop.json",
+  "historical_measured_at_utc": "2026-11-13T12:57:41Z",
+  "same_probe": true,
+  "same_fixture": true,
+  "same_heap": true,
+  "comparison": "different machines, OS, display path, runtime, caches and source revisions; no isolated speedup claim",
+  "historical": {
+    "window_ms": {
+      "p50": 1680.9609375,
+      "p95": 1819.69091796875,
+      "budget": 2000,
+      "pass": true,
+      "samples": 3
+    },
+    "source_ready_ms": {
+      "p50": 2267.9609375,
+      "p95": 2493.69091796875,
+      "budget": 3000,
+      "pass": true,
+      "samples": 3
+    },
+    "startup_ms": {
+      "p50": 7554.9609375,
+      "p95": 11968.69091796875,
+      "budget": 10000,
+      "pass": false,
+      "samples": 3
+    },
+    "edit_paint_ms": {
+      "p50": 2.68742,
+      "p95": 4.167282,
+      "budget": 16,
+      "pass": true,
+      "samples": 75
+    },
+    "picker_ms": {
+      "p50": 18.513258,
+      "p95": 22.274042,
+      "budget": 50,
+      "pass": true,
+      "samples": 75
+    },
+    "heap_used_mib": {
+      "p50": 26.938613891601562,
+      "p95": 48.160186767578125,
+      "budget": 384,
+      "pass": true,
+      "samples": 3
+    },
+    "rss_mib": {
+      "p50": 502.359375,
+      "p95": 504.04296875,
+      "budget": 768,
+      "pass": true,
+      "samples": 3
+    }
+  },
+  "current": {
+    "window_ms": {
+      "p50": 973.487548828125,
+      "p95": 1302.9306640625,
+      "budget": 2000,
+      "pass": true,
+      "samples": 10
+    },
+    "source_ready_ms": {
+      "p50": 1171.487548828125,
+      "p95": 1503.9306640625,
+      "budget": 3000,
+      "pass": true,
+      "samples": 10
+    },
+    "startup_ms": {
+      "p50": 1185.487548828125,
+      "p95": 1525.9306640625,
+      "budget": 10000,
+      "pass": true,
+      "samples": 10
+    },
+    "edit_paint_ms": {
+      "p50": 2.282608,
+      "p95": 4.152862,
+      "budget": 16,
+      "pass": true,
+      "samples": 250
+    },
+    "picker_ms": {
+      "p50": 8.473247,
+      "p95": 10.769721,
+      "budget": 50,
+      "pass": true,
+      "samples": 250
+    },
+    "heap_used_mib": {
+      "p50": 37.20939636230469,
+      "p95": 73.89498138427734,
+      "budget": 384,
+      "pass": true,
+      "samples": 10
+    },
+    "rss_mib": {
+      "p50": 222.26953125,
+      "p95": 239.61328125,
+      "budget": 768,
+      "pass": true,
+      "samples": 10
+    }
+  }
+}

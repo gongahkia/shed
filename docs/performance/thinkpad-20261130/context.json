@@ -1,0 +1,21 @@
+{
+  "kind": "trusted text-only GUI benchmark; not process confinement",
+  "display": "Xvfb 1440x900x24, 96 DPI; no physical compositor",
+  "runs": 10,
+  "load_before": [
+    1.4140625,
+    1.103515625,
+    2.7373046875
+  ],
+  "kernel": "7.2.15-4-omarchy",
+  "cpu_model": "13th Gen Intel(R) Core(TM) i7-1355U",
+  "mem_total": "MemTotal:       16016520 kB",
+  "exit": 0,
+  "seconds": 45.80157778199964,
+  "load_after": [
+    2.419921875,
+    1.427734375,
+    2.7705078125
+  ],
+  "fixture_removed": true
+}

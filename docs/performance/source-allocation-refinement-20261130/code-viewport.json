@@ -1,0 +1,6 @@
+{
+  "exit": 0,
+  "stdout": "CODE_VIEWPORT_PASS\nPerf\n========================================\n\nstatus.render count=16 last=657us avg=672us p95=1918us max=1918us lines=150001\nstartup.window-visible count=1 last=1597555us avg=1597555us p95=1597555us max=1597555us constructor to visible\ndiagnostic.paint count=59 last=17us avg=20us p95=40us max=198us ranges=0\nsymbol.cache count=2 last=119343us avg=59949us p95=119343us max=119343us chars=9900000 lines=150001\nfile.open.load count=1 last=357709us avg=357709us p95=357709us max=357709us bytes=9900000\nfile.open.install count=1 last=97966us avg=97966us p95=97966us max=97966us chars=9900000\nstartup.files-installed count=1 last=2072210us avg=2072210us p95=2072210us max=2072210us files=1\nsyntax.highlight count=10 last=152215us avg=57560us p95=226319us max=226319us scanChars=9900000 readChars=9900000 scanStart=0 checkpoints=257 totalChars=9900000 tokens=1050\nlsp.startup.failed count=1 last=100401us avg=100401us p95=100401us max=100401us .java\ngit.blame count=7 last=1907us avg=1885us p95=2216us max=2216us line=150000\n\nSlow edits (at least 16ms, newest first):\nnone\n\n",
+  "stderr": "",
+  "fixture_removed": true
+}

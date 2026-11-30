@@ -1,0 +1,154 @@
+{
+  "thinkpad": {
+    "cold-deep": {
+      "baseline": {
+        "median_ms": 205.562792,
+        "allocated_mib": 7.548675537109375,
+        "samples": 3
+      },
+      "candidate": {
+        "median_ms": 162.609382,
+        "allocated_mib": 0.6835174560546875,
+        "samples": 3
+      }
+    },
+    "warm-deep": {
+      "baseline": {
+        "median_ms": 0.602653,
+        "allocated_mib": 0.05640411376953125,
+        "samples": 15
+      },
+      "candidate": {
+        "median_ms": 0.587823,
+        "allocated_mib": 0.05352020263671875,
+        "samples": 15
+      }
+    },
+    "after-prefix-edit": {
+      "baseline": {
+        "median_ms": 0.417883,
+        "allocated_mib": 0.04512786865234375,
+        "samples": 15
+      },
+      "candidate": {
+        "median_ms": 0.412795,
+        "allocated_mib": 0.04224395751953125,
+        "samples": 15
+      }
+    }
+  },
+  "linux-ci": {
+    "cold-deep": {
+      "baseline": {
+        "median_ms": 84.918503,
+        "allocated_mib": 7.548713684082031,
+        "samples": 3
+      },
+      "candidate": {
+        "median_ms": 85.422671,
+        "allocated_mib": 0.6830368041992188,
+        "samples": 3
+      }
+    },
+    "warm-deep": {
+      "baseline": {
+        "median_ms": 0.401597,
+        "allocated_mib": 0.05640411376953125,
+        "samples": 15
+      },
+      "candidate": {
+        "median_ms": 0.535823,
+        "allocated_mib": 0.05352020263671875,
+        "samples": 15
+      }
+    },
+    "after-prefix-edit": {
+      "baseline": {
+        "median_ms": 0.19604,
+        "allocated_mib": 0.04512786865234375,
+        "samples": 15
+      },
+      "candidate": {
+        "median_ms": 0.218546,
+        "allocated_mib": 0.04224395751953125,
+        "samples": 15
+      }
+    }
+  },
+  "macos-ci": {
+    "cold-deep": {
+      "baseline": {
+        "median_ms": 112.961125,
+        "allocated_mib": 7.549995422363281,
+        "samples": 3
+      },
+      "candidate": {
+        "median_ms": 103.714833,
+        "allocated_mib": 0.684417724609375,
+        "samples": 3
+      }
+    },
+    "warm-deep": {
+      "baseline": {
+        "median_ms": 0.451375,
+        "allocated_mib": 0.05640411376953125,
+        "samples": 15
+      },
+      "candidate": {
+        "median_ms": 0.425167,
+        "allocated_mib": 0.05352020263671875,
+        "samples": 15
+      }
+    },
+    "after-prefix-edit": {
+      "baseline": {
+        "median_ms": 0.287041,
+        "allocated_mib": 0.04512786865234375,
+        "samples": 15
+      },
+      "candidate": {
+        "median_ms": 0.330833,
+        "allocated_mib": 0.04222869873046875,
+        "samples": 15
+      }
+    }
+  },
+  "windows-ci": {
+    "cold-deep": {
+      "baseline": {
+        "median_ms": 132.4634,
+        "allocated_mib": 7.5557098388671875,
+        "samples": 3
+      },
+      "candidate": {
+        "median_ms": 145.6826,
+        "allocated_mib": 0.690185546875,
+        "samples": 3
+      }
+    },
+    "warm-deep": {
+      "baseline": {
+        "median_ms": 0.8553,
+        "allocated_mib": 0.05640411376953125,
+        "samples": 15
+      },
+      "candidate": {
+        "median_ms": 0.9559,
+        "allocated_mib": 0.05352020263671875,
+        "samples": 15
+      }
+    },
+    "after-prefix-edit": {
+      "baseline": {
+        "median_ms": 0.5315,
+        "allocated_mib": 0.04512786865234375,
+        "samples": 15
+      },
+      "candidate": {
+        "median_ms": 0.5648,
+        "allocated_mib": 0.04224395751953125,
+        "samples": 15
+      }
+    }
+  }
+}

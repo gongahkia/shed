@@ -1,0 +1,149 @@
+{
+  "note": "JFR sampling weights, not exact allocation totals; repeated cold-cache scans of one immutable Java fixture",
+  "allocation_samples": [
+    {
+      "class": "java/lang/Integer",
+      "stack": [
+        "java/lang/Integer.valueOf:1083",
+        "shed/GrammarHighlightService.highlightCached:256",
+        "shed/ColdLexerProbe.main:11"
+      ],
+      "sampled_bytes": 76696248
+    },
+    {
+      "class": "java/util/ArrayList$Itr",
+      "stack": [
+        "java/util/ArrayList.iterator:1029",
+        "shed/GrammarHighlightService.highlightCached:285",
+        "shed/ColdLexerProbe.main:11"
+      ],
+      "sampled_bytes": 10155848
+    },
+    {
+      "class": "shed/GrammarHighlightService$Token",
+      "stack": [
+        "shed/GrammarHighlightService.add:829",
+        "shed/GrammarHighlightService.code:655",
+        "shed/GrammarHighlightService.highlightCached:282",
+        "shed/ColdLexerProbe.main:11"
+      ],
+      "sampled_bytes": 502416
+    },
+    {
+      "class": "java/util/TreeMap$Entry",
+      "stack": [
+        "java/util/TreeMap.addEntry:800",
+        "java/util/TreeMap.put:863",
+        "java/util/TreeMap.put:569",
+        "shed/GrammarHighlightService.highlightCached:271",
+        "shed/ColdLexerProbe.main:11"
+      ],
+      "sampled_bytes": 502408
+    },
+    {
+      "class": "java/util/ImmutableCollections$ListItr",
+      "stack": [
+        "java/util/ImmutableCollections$AbstractImmutableList.iterator:284",
+        "shed/GrammarHighlightService.isKeyword:682",
+        "shed/GrammarHighlightService.wordScope:671",
+        "shed/GrammarHighlightService.code:654",
+        "shed/GrammarHighlightService.highlightCached:282"
+      ],
+      "sampled_bytes": 418872
+    }
+  ],
+  "execution_samples": [
+    {
+      "stack": [
+        "shed/GrammarHighlightService.code:653",
+        "shed/GrammarHighlightService.highlightCached:282",
+        "shed/ColdLexerProbe.main:11"
+      ],
+      "count": 38
+    },
+    {
+      "stack": [
+        "shed/GrammarHighlightService.highlightCached:282",
+        "shed/ColdLexerProbe.main:11"
+      ],
+      "count": 11
+    },
+    {
+      "stack": [
+        "shed/GrammarHighlightService.code:666",
+        "shed/GrammarHighlightService.highlightCached:282",
+        "shed/ColdLexerProbe.main:11"
+      ],
+      "count": 3
+    },
+    {
+      "stack": [
+        "shed/GrammarHighlightService.code:594",
+        "shed/GrammarHighlightService.highlightViewport:112",
+        "shed/GrammarHighlightService.highlightViewport:91",
+        "shed/ColdLexerProbe.main:8"
+      ],
+      "count": 2
+    },
+    {
+      "stack": [
+        "java/lang/Character.getType:11560",
+        "java/lang/Character.isLetter:10248",
+        "java/lang/Character.isLetter:10211",
+        "shed/GrammarHighlightService.code:660",
+        "shed/GrammarHighlightService.highlightViewport:112"
+      ],
+      "count": 1
+    },
+    {
+      "stack": [
+        "shed/GrammarHighlightService.code:653",
+        "shed/GrammarHighlightService.highlightViewport:112",
+        "shed/GrammarHighlightService.highlightViewport:91",
+        "shed/ColdLexerProbe.main:8"
+      ],
+      "count": 1
+    },
+    {
+      "stack": [
+        "shed/GrammarHighlightService.highlightCached:285",
+        "shed/ColdLexerProbe.main:11"
+      ],
+      "count": 1
+    },
+    {
+      "stack": [
+        "shed/GrammarHighlightService.stringEnd:725",
+        "shed/GrammarHighlightService.code:633",
+        "shed/GrammarHighlightService.highlightCached:282",
+        "shed/ColdLexerProbe.main:11"
+      ],
+      "count": 1
+    },
+    {
+      "stack": [
+        "shed/GrammarHighlightService.code:655",
+        "shed/GrammarHighlightService.highlightCached:282",
+        "shed/ColdLexerProbe.main:11"
+      ],
+      "count": 1
+    },
+    {
+      "stack": [
+        "shed/GrammarHighlightService.numberEnd:769",
+        "shed/GrammarHighlightService.code:646",
+        "shed/GrammarHighlightService.highlightCached:282",
+        "shed/ColdLexerProbe.main:11"
+      ],
+      "count": 1
+    },
+    {
+      "stack": [
+        "shed/GrammarHighlightService$State.withEmbedded:838",
+        "shed/GrammarHighlightService.highlightCached:283",
+        "shed/ColdLexerProbe.main:11"
+      ],
+      "count": 1
+    }
+  ]
+}

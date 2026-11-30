@@ -1,0 +1,17 @@
+{
+  "baseline_local_source_commit": "a644d2434",
+  "baseline_ci_commit": "cce9798b45ff86adf4aaa288f1deb073fa33722c",
+  "candidate_source_commit": "808a56e4a137c790cb60587330ea4a6c6b38de5d",
+  "candidate_ci_commit": "adb11cd19aa2f728ec640ccb5277d9ebdb9e838e",
+  "ci_run": "https://github.com/gongahkia/shed/actions/runs/46369779500",
+  "baseline_jar_sha256": "1a6883cb63f6c7f35b3bbce5dfb1554d7118458f4edd6fab10e8f378ecf0a13c",
+  "candidate_jar_sha256": "f0ece027f3b3ed067286d13af8f35e074962a304f515f59186dcd542adad0854",
+  "reviewed_tests": {
+    "total": 788,
+    "passed": 781,
+    "skipped": 7,
+    "errors": 0,
+    "failures": 0
+  },
+  "profile_note": "Baseline only; sampled JFR weights, not exact allocation. The temporary profile wrapper contains explicit machine paths and must be reviewed before reuse."
+}

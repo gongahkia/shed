@@ -1,5 +1,7 @@
 # Source allocation and lexical checkpoint qualification
 
+The later [lexical allocation refinement](PERFORMANCE_LEXICAL_ALLOCATION_REFINEMENT.md) measures another reduction against this optimized baseline, including its mixed latency results. This report retains the original round's measurements.
+
 The three requested changes are implemented: less copying during file loading, reusable code lexical checkpoints, and fewer temporary completion-index counters. Paired measurements show substantially lower allocation and warm deep-highlighting work on all tested platforms. They **do not establish a universal startup or typing speedup**: the first deep scan regressed on hosted runners, and the larger local typing sample was slightly slower. Installer expansion remains deferred pending acceptance of these tradeoffs.
 
 ## Implementation

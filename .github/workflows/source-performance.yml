@@ -7,7 +7,7 @@ on:
       baseline_ref:
         description: Preserved baseline commit or tag from this repository
         required: true
-        default: '3962beb6f'
+        default: '3962beb6f946e74c4437dd5c55d1526233c2d0ba'
       pairs:
         description: Fresh process pairs (1 through 10)
         required: true
@@ -28,7 +28,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.baseline_ref || '3962beb6f' }}
+          ref: ${{ inputs.baseline_ref || '3962beb6f946e74c4437dd5c55d1526233c2d0ba' }}
           path: target/performance-baseline
           persist-credentials: false
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0

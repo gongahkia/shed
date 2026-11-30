@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -21,13 +20,16 @@ final class GrammarHighlightService {
     record Token(int start, int end, Scope scope) {}
 
     private final Map<FileBuffer, Cache> caches = new IdentityHashMap<>();
-    private final Map<FileType, Set<String>> keywords = new EnumMap<>(FileType.class);
+    private static final Map<FileType, Map<Integer, List<String>>> KEYWORDS = new java.util.concurrent.ConcurrentHashMap<>();
 
-    GrammarHighlightService() {
-        SyntaxHighlightService source = new SyntaxHighlightService();
-        for (FileType type : FileType.values()) {
-            keywords.put(type, new HashSet<>(Arrays.asList(source.keywordsFor(type))));
-        }
+    private static Map<Integer, List<String>> keywordLengths(FileType type) {
+        return KEYWORDS.computeIfAbsent(type, language -> {
+            Map<Integer, List<String>> lengths = new HashMap<>();
+            for (String word : new SyntaxHighlightService().keywordsFor(language))
+                lengths.computeIfAbsent(word.length(), ignored -> new ArrayList<>()).add(word);
+            lengths.replaceAll((length, words) -> List.copyOf(words));
+            return Map.copyOf(lengths);
+        });
     }
 
     List<Token> highlight(FileBuffer buffer, String text, FileType fileType) {
@@ -623,7 +625,7 @@ final class GrammarHighlightService {
 
     private boolean isKeyword(String text, int start, int end, FileType type) {
         int length = end - start;
-        for (String keyword : keywords.getOrDefault(type, Set.of())) {
+        for (String keyword : keywordLengths(type).getOrDefault(length, List.of())) {
             if (keyword.length() == length && text.regionMatches(type == FileType.SQL || type == FileType.CMAKE, start, keyword, 0, length)) return true;
         }
         return false;

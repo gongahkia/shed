@@ -73,11 +73,15 @@ def main():
     parser.add_argument('--jdk', required=True, type=Path)
     parser.add_argument('--candidate-cds-archive', type=Path, help='Also measure the candidate with an already trained AppCDS archive')
     parser.add_argument('--shed-launcher', type=Path, help='Use this launcher for all Shed variants, including Java selection and automatic cache selection')
+    parser.add_argument('--fixture-lines', type=int, default=20000)
+    parser.add_argument('--language', choices=['text', 'java'], default='text')
     parser.add_argument('--runs', type=int, default=5)
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args()
     if args.runs < 1 or args.runs > 20:
         parser.error('runs must be between 1 and 20')
+    if not 1000 <= args.fixture_lines <= 2000000:
+        parser.error('fixture-lines must be between 1000 and 2000000')
     if not os.environ.get('DISPLAY'):
         parser.error('requires a private X11 display, such as xvfb-run')
     output = args.output.absolute(); output.mkdir(parents=True, exist_ok=False)
@@ -101,9 +105,10 @@ def main():
                 if key in os.environ: env[key] = os.environ[key]
             home = fixture.run_root / 'home'; config = home / '.shed'; config.mkdir()
             (config / 'config.toml').write_text('schema_version = 1\n"keymap.profile" = "plain"\n"session.restore.on.start" = false\n')
-            source = MARKER + '\n' + ''.join(f'line {i:06d} alpha beta gamma delta epsilon zeta eta theta iota kappa\n' for i in range(19999))
-            report['fixture'] = {'bytes': len(source.encode()), 'lines': 20000, 'sha256': hashlib.sha256(source.encode()).hexdigest()}
-            document = fixture.run_root / 'work/visual-benchmark.txt'; document.write_text(source)
+            line = ('class Widget%06d { String value = \"text\"; int count = 42; } // comment\n' if args.language == 'java' else 'line %06d alpha beta gamma delta epsilon zeta eta theta iota kappa\n')
+            source = MARKER + '\n' + ''.join(line % i for i in range(args.fixture_lines - 1))
+            report['fixture'] = {'bytes': len(source.encode()), 'lines': args.fixture_lines, 'language': args.language, 'sha256': hashlib.sha256(source.encode()).hexdigest()}
+            document = fixture.run_root / ('work/visual-benchmark.' + ('java' if args.language == 'java' else 'txt')); document.write_text(source)
             if name == 'sublime':
                 command = [str(paths[name]), '--stay', '--multiinstance', '--new-window', str(document)]
             else:

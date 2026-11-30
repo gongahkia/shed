@@ -27,6 +27,24 @@ if [ ! -x "$toolchain" ]; then
     exit 1
 fi
 java=$("$toolchain" java) || exit 1
+archive=
+case "${1:-}" in ctl|delegate|visualize|--*) ;; *)
+    if [ "${SHED_CDS:-1}" != 0 ]; then
+        if [ -n "${SHED_CDS_ARCHIVE:-}" ]; then
+            if [ -f "$SHED_CDS_ARCHIVE" ] && [ -r "$SHED_CDS_ARCHIVE" ]; then archive=$SHED_CDS_ARCHIVE; fi
+        else
+            cache_helper="$launcher_dir/shed-cds.sh"
+            if [ ! -x "$cache_helper" ]; then cache_helper="$launcher_dir/../lib/shed/shed-cds.sh"; fi
+            if [ -x "$cache_helper" ]; then archive=$("$cache_helper" "$java" "$jar" 2>/dev/null) || archive=; fi
+        fi
+    fi
+esac
+if [ -n "$archive" ]; then
+    if [ "${SHED_STARTUP_PROFILE:-0}" = 1 ]; then
+        exec "$java" -Xshare:auto -XX:+AutoCreateSharedArchive "-XX:SharedArchiveFile=$archive" -Dshed.startup.profile=true -jar "$jar" "$@"
+    fi
+    exec "$java" -Xshare:auto -XX:+AutoCreateSharedArchive "-XX:SharedArchiveFile=$archive" -jar "$jar" "$@"
+fi
 if [ "${SHED_STARTUP_PROFILE:-0}" = 1 ]; then
     exec "$java" -Dshed.startup.profile=true -jar "$jar" "$@"
 fi

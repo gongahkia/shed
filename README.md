@@ -102,6 +102,8 @@ $ shed /absolute/path/to/project /absolute/path/to/file.java
 
 `shed` accepts one or more paths. Existing directories become workspace folders and open their file tree; relative paths resolve from the terminal's current directory. During development, `make run .` opens the current folder and `make run path/to/file` opens a file.
 
+On Linux, the launcher automatically caches Java application classes after a normal GUI shutdown to reduce work on later launches. The private cache lives in `${XDG_CACHE_HOME:-~/.cache}/shed/cds` and changes when the JAR or Java executable changes. Use `SHED_CDS=0 shed .` to disable it. CLI/API commands skip this cache; launching the JAR directly also bypasses it.
+
 ### Native installation methods
 
 If you'd prefer, `Shed` also features native installers for the below major platforms. These do not require a separate JDK or JRE.

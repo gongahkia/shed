@@ -12,6 +12,7 @@ BINDIR ?= $(PREFIX)/bin
 LIBDIR ?= $(PREFIX)/lib/shed
 LAUNCHER := scripts/shed
 TOOLCHAIN := scripts/resolve-toolchain.sh
+CLASS_CACHE := scripts/shed-cds.sh
 SOURCES := $(shell find src/main assets -type f 2>/dev/null)
 RUN_GOALS := $(if $(filter run,$(MAKECMDGOALS)),$(filter-out run,$(MAKECMDGOALS)),)
 RUN_ARGS := $(strip $(ARGS) $(RUN_GOALS))
@@ -69,14 +70,15 @@ check-scm-performance: $(JAR)
 profile-startup: $(JAR)
 	@SHED_STARTUP_PROFILE=1 $(LAUNCHER) $(ARGS)
 
-install: $(JAR) $(LAUNCHER) $(TOOLCHAIN)
+install: $(JAR) $(LAUNCHER) $(TOOLCHAIN) $(CLASS_CACHE)
 	install -d "$(DESTDIR)$(BINDIR)" "$(DESTDIR)$(LIBDIR)"
 	install -m 755 $(LAUNCHER) "$(DESTDIR)$(BINDIR)/shed"
 	install -m 755 $(TOOLCHAIN) "$(DESTDIR)$(LIBDIR)/resolve-toolchain.sh"
+	install -m 755 $(CLASS_CACHE) "$(DESTDIR)$(LIBDIR)/shed-cds.sh"
 	install -m 644 $(JAR) "$(DESTDIR)$(LIBDIR)/$(notdir $(JAR))"
 
 uninstall:
-	rm -f "$(DESTDIR)$(BINDIR)/shed" "$(DESTDIR)$(LIBDIR)/resolve-toolchain.sh" "$(DESTDIR)$(LIBDIR)/$(notdir $(JAR))"
+	rm -f "$(DESTDIR)$(BINDIR)/shed" "$(DESTDIR)$(LIBDIR)/resolve-toolchain.sh" "$(DESTDIR)$(LIBDIR)/shed-cds.sh" "$(DESTDIR)$(LIBDIR)/$(notdir $(JAR))"
 	rmdir --ignore-fail-on-non-empty "$(DESTDIR)$(LIBDIR)" "$(DESTDIR)$(BINDIR)" 2>/dev/null || true
 
 test:

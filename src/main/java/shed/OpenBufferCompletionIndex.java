@@ -5,6 +5,8 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 final class OpenBufferCompletionIndex {
     private static final int MAX_INCREMENTAL_SPAN = 64 * 1024;
@@ -21,10 +23,12 @@ final class OpenBufferCompletionIndex {
     }
 
     private record Snapshot(VersionedTextSnapshot text, Map<String, WordStats> words) { }
+    private record RankingSource(Object buffer, Snapshot snapshot, boolean current) { }
+    record RankingView(List<RankingSource> sources) { }
     private final Map<Object, Snapshot> snapshots = new HashMap<>();
 
     Map<String, WordStats> build(String text) {
-        Map<String, WordStats> words = new HashMap<>();
+        Map<String, WordStats> words = new ConcurrentHashMap<>();
         if (text == null || text.isEmpty()) return words;
         Map<String, WordBuilder> builders = new HashMap<>();
         int start = -1;
@@ -63,8 +67,9 @@ final class OpenBufferCompletionIndex {
 
     void update(Object buffer, VersionedTextSnapshot text, Map<String, WordStats> snapshot) {
         if (buffer == null || snapshot == null) return;
-        // The completed background build hands ownership of this map to the EDT.
-        snapshots.put(buffer, new Snapshot(text, snapshot));
+        // Only the EDT writes installed entries. A ranking worker can iterate during
+        // a mutation, but the EDT rejects its result when the captured binding changes.
+        snapshots.put(buffer, new Snapshot(text, snapshot instanceof ConcurrentMap ? snapshot : new ConcurrentHashMap<>(snapshot)));
     }
 
     void remove(Object buffer) { snapshots.remove(buffer); }
@@ -127,16 +132,40 @@ final class OpenBufferCompletionIndex {
     List<Candidate> complete(List<?> openBuffers, Object currentBuffer, String prefix, int caret, int maxResults,
                              FuzzyMatchService fuzzyMatchService) {
         if (prefix == null || prefix.isBlank() || openBuffers == null || fuzzyMatchService == null) return List.of();
+        return complete(capture(openBuffers, currentBuffer), prefix, caret, maxResults, fuzzyMatchService);
+    }
+
+    RankingView capture(List<?> openBuffers, Object currentBuffer) {
+        if (openBuffers == null) return new RankingView(List.of());
         snapshots.keySet().removeIf(buffer -> !openBuffers.contains(buffer));
-        Map<String, Integer> scores = new HashMap<>();
+        var sources = new ArrayList<RankingSource>();
         for (Object buffer : openBuffers) {
             Snapshot snapshot = snapshots.get(buffer);
-            if (snapshot == null) continue;
-            if (buffer instanceof FileBuffer fileBuffer && snapshot.text() != null
-                && fileBuffer.textSnapshot() != snapshot.text()) continue;
-            Map<String, WordStats> words = snapshot.words();
-            boolean current = buffer == currentBuffer;
-            for (Map.Entry<String, WordStats> entry : words.entrySet()) {
+            if (snapshot != null && matchesText(buffer, snapshot)) {
+                sources.add(new RankingSource(buffer, snapshot, buffer == currentBuffer));
+            }
+        }
+        return new RankingView(List.copyOf(sources));
+    }
+
+    boolean isCurrent(RankingView view) {
+        for (RankingSource source : view.sources()) {
+            if (snapshots.get(source.buffer()) != source.snapshot() || !matchesText(source.buffer(), source.snapshot())) return false;
+        }
+        return true;
+    }
+
+    private static boolean matchesText(Object buffer, Snapshot snapshot) {
+        return !(buffer instanceof FileBuffer fileBuffer) || snapshot.text() == null || fileBuffer.textSnapshot() == snapshot.text();
+    }
+
+    List<Candidate> complete(RankingView view, String prefix, int caret, int maxResults, FuzzyMatchService fuzzyMatchService) {
+        if (prefix == null || prefix.isBlank()) return List.of();
+        Map<String, Integer> scores = new HashMap<>();
+        for (RankingSource source : view.sources()) {
+            boolean current = source.current();
+            for (Map.Entry<String, WordStats> entry : source.snapshot().words().entrySet()) {
+                if (Thread.currentThread().isInterrupted()) return List.of();
                 String word = entry.getKey();
                 if (word.length() <= prefix.length()) continue;
                 int fuzzyScore = fuzzyMatchService.score(prefix, word);

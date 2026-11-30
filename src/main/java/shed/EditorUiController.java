@@ -453,9 +453,7 @@ final class EditorUiController {
         };
         textArea.putClientProperty(SourcePlainView.SOURCE_PROPERTY, Boolean.TRUE);
         SourceTextForeground.install(textArea,
-            () -> textArea == editor.writingArea && (editor.syntaxUiController == null
-                || editor.syntaxUiController.markdownSyntaxIsCurrent(textArea.getDocument()))
-                ? editor.syntaxForegroundSpans : List.of(),
+            () -> editor.syntaxUiController == null ? List.of() : editor.syntaxUiController.currentSyntaxSpans(textArea),
             () -> textArea == editor.writingArea ? editor.lspSemanticSpans : List.of());
         textArea.addKeyListener(editor);
         editor.installAiCompletion(textArea);
@@ -817,6 +815,8 @@ final class EditorUiController {
         editor.cancelMarkdownHeadingEdit();
         editor.cancelMarkdownLinkNavigation();
         editor.cancelLspDefinition();
+        editor.dismissCompletionPopupForCaretMove();
+        clearDiagnosticPresentation();
         editor.writingArea = pane.getTextArea();
         editor.lineNumberPanel = pane.getLineNumberPanel();
         editor.editorScrollPane = pane.getScrollPane();
@@ -824,6 +824,7 @@ final class EditorUiController {
         if (pane.getBuffer() != null) editor.undoManager = pane.getBuffer().getUndoManager();
         if (editor.inlineFindBar != null) editor.inlineFindBar.onBufferChanged();
         editor.navigationContextChanged(pane);
+        editor.scheduleDiagnosticRefresh();
     }
 
 
@@ -850,6 +851,7 @@ final class EditorUiController {
         editor.updateCurrentLineHighlight();
         editor.refreshLineNumberPanel();
         editor.refreshLspDecorations();
+        editor.applySyntaxHighlighting();
         updateStatusBar();
         editor.refreshLimelight();
         refreshPaneFocus();
@@ -1793,13 +1795,13 @@ final class EditorUiController {
         if (client == null) {
             return null;
         }
-        List<LspClient.Diagnostic> diagnostics = client.getDiagnostics(editor.bufferUri(buffer));
-        if (diagnostics == null || diagnostics.isEmpty()) {
+        var report = editor.lspController.currentDiagnosticReport(buffer, client, editor.bufferUri(buffer));
+        if (report == null || report.entries().isEmpty()) {
             return null;
         }
         int caretLine = editor.getCurrentCaretLine();
         LspClient.Diagnostic best = null;
-        for (LspClient.Diagnostic diagnostic : diagnostics) {
+        for (LspClient.Diagnostic diagnostic : report.entries()) {
             if (diagnostic == null || diagnostic.getLine() != caretLine) {
                 continue;
             }
@@ -1832,14 +1834,14 @@ final class EditorUiController {
         if (client == null || !buffer.hasFilePath()) {
             return;
         }
-        List<LspClient.Diagnostic> diagnosticEntries = client.getDiagnostics(editor.bufferUri(buffer));
-        if (diagnosticEntries.isEmpty()) {
+        var report = editor.lspController.currentDiagnosticReport(buffer, client, editor.bufferUri(buffer));
+        if (report == null || report.entries().isEmpty()) {
             return;
         }
         int errors = 0;
         int warnings = 0;
         int infos = 0;
-        for (LspClient.Diagnostic diagnostic : diagnosticEntries) {
+        for (LspClient.Diagnostic diagnostic : report.entries()) {
             if (diagnostic == null) {
                 continue;
             }
@@ -1868,7 +1870,7 @@ final class EditorUiController {
             status.append("W").append(warnings);
         }
         if (errors == 0 && warnings == 0) {
-            status.append(diagnosticEntries.size());
+            status.append(report.entries().size());
         } else if (infos > 0) {
             status.append("+").append(infos);
         }
@@ -1980,10 +1982,28 @@ final class EditorUiController {
     }
 
 
+    private record DiagnosticRequest(EditorPane pane, FileBuffer buffer, VersionedTextSnapshot text,
+                                     LspClient client, String uri, LspClient.DiagnosticReport report) { }
+    record DiagnosticPresentation(List<int[]> ranges, Map<Integer, Integer> markers) { }
+    private DiagnosticRequest installedDiagnostics;
+    private int diagnosticMappingJob = -1;
+
+    void clearDiagnosticPresentation() {
+        if (installedDiagnostics == null) return;
+        EditorPane pane = installedDiagnostics.pane();
+        installedDiagnostics = null;
+        editor.diagnosticRanges = List.of();
+        pane.getLineNumberPanel().updateDiagnosticMarkers(null);
+        pane.getTextArea().repaint();
+    }
+
     void paintDiagnosticOverlay(Graphics g, JTextArea area) {
         long started = System.nanoTime();
         try {
-        if (area == null || editor.diagnosticRanges.isEmpty()) return;
+        if (installedDiagnostics == null || area != installedDiagnostics.pane().getTextArea()
+            || area.getDocument() != installedDiagnostics.buffer().getDocument()
+            || installedDiagnostics.text() != installedDiagnostics.buffer().textSnapshot()
+            || editor.diagnosticRanges.isEmpty()) return;
         Graphics2D g2 = (Graphics2D) g;
         FontMetrics fm = g2.getFontMetrics(area.getFont());
         int ascent = fm.getAscent();
@@ -2028,51 +2048,71 @@ final class EditorUiController {
 
 
     void refreshDiagnosticRanges() {
-        long started = System.nanoTime();
-        try {
-        editor.diagnosticRanges.clear();
-        EditorPane diagPane = getActivePane();
-        if (diagPane != null && diagPane.getLineNumberPanel() != null) diagPane.getLineNumberPanel().updateDiagnosticMarkers(null);
-        FileBuffer buffer = editor.getCurrentBuffer();
-        if (buffer == null || !buffer.hasFilePath()) { editor.writingArea.repaint(); return; }
-        LspClient client = editor.existingLspClient(buffer);
-        if (client == null || !client.isAlive()) { editor.writingArea.repaint(); return; }
-        String uri = editor.bufferUri(buffer);
-        List<LspClient.Diagnostic> diags = client.getDiagnostics(uri);
-        if (diags == null || diags.isEmpty()) { editor.writingArea.repaint(); return; }
-        VersionedTextSnapshot text = buffer.textSnapshot();
-        for (LspClient.Diagnostic d : diags) {
-            int line = d.getLine();
-            if (line < 0 || line >= text.lineCount()) continue;
-            int lineStart = text.lineStartOffset(line);
-            int lineEnd = text.lineEndOffset(line);
-            int startOff = Math.min(lineStart + Math.max(0, d.getCharacter()), lineEnd);
-            int endOff = Math.min(startOff + 1, lineEnd); // at least 1 char wide
-            while (endOff < lineEnd && !Character.isWhitespace(text.charAt(endOff))) endOff++;
-            editor.diagnosticRanges.add(new int[]{startOff, endOff, d.getSeverity()});
-        }
-        // update gutter diagnostic markers
-        java.util.HashMap<Integer, Integer> severityByLine = new java.util.HashMap<>();
-        for (LspClient.Diagnostic d : diags) {
-            int line = d.getLine();
-            Integer existing = severityByLine.get(line);
-            if (existing == null || d.getSeverity() < existing) severityByLine.put(line, d.getSeverity());
-        }
+        if (editor.closingDown) return;
         EditorPane pane = getActivePane();
-        if (pane != null && pane.getLineNumberPanel() != null) pane.getLineNumberPanel().updateDiagnosticMarkers(severityByLine);
-        editor.writingArea.repaint();
-        } finally {
-            if (editor.perfService != null) {
-                editor.perfService.recordDuration("diagnostic.refresh", started, "ranges=" + editor.diagnosticRanges.size());
-            }
+        FileBuffer buffer = editor.getCurrentBuffer();
+        if (pane == null || buffer == null || !buffer.hasFilePath()) {
+            clearDiagnosticPresentation();
+            return;
         }
+        LspClient client = editor.existingLspClient(buffer);
+        String uri = editor.bufferUri(buffer);
+        var report = editor.lspController.currentDiagnosticReport(buffer, client, uri);
+        if (report == null || report.entries().isEmpty()) {
+            clearDiagnosticPresentation();
+            if (report != null && editor.perfService != null) {
+                editor.perfService.recordDuration("diagnostic.receive-to-install", report.receivedNanos(), "empty");
+            }
+            return;
+        }
+        var request = new DiagnosticRequest(pane, buffer, buffer.textSnapshot(), client, uri, report);
+        if (request.equals(installedDiagnostics) || diagnosticMappingJob >= 0) return;
+        diagnosticMappingJob = editor.asyncJobService.submit("Map language diagnostics", token -> {
+            long started = System.nanoTime();
+            var mapped = mapDiagnostics(request.text(), request.report().entries());
+            editor.perfService.recordDuration("diagnostic.map", started, "ranges=" + mapped.ranges().size());
+            return mapped;
+        }, (job, mapped, error) -> {
+            diagnosticMappingJob = -1;
+            if (editor.closingDown) return;
+            FileBuffer active = editor.getCurrentBuffer();
+            if (getActivePane() != request.pane() || active != request.buffer() || active.textSnapshot() != request.text()
+                || editor.writingArea.getDocument() != active.getDocument()
+                || editor.existingLspClient(active) != request.client()
+                || editor.lspController.currentDiagnosticReport(active, request.client(), request.uri()) != request.report()) {
+                editor.scheduleDiagnosticRefresh();
+                return;
+            }
+            if (job.getStatus() != AsyncJobService.Status.SUCCEEDED || mapped == null) return;
+            installedDiagnostics = request;
+            editor.diagnosticRanges = mapped.ranges();
+            pane.getLineNumberPanel().updateDiagnosticMarkers(mapped.markers());
+            editor.writingArea.repaint();
+            editor.perfService.recordDuration("diagnostic.receive-to-install", report.receivedNanos(), "ranges=" + mapped.ranges().size());
+            editor.requestStatusBarRefresh();
+        });
     }
 
+    static DiagnosticPresentation mapDiagnostics(VersionedTextSnapshot text, List<LspClient.Diagnostic> diagnostics) {
+        List<int[]> ranges = new ArrayList<>();
+        Map<Integer, Integer> markers = new HashMap<>();
+        for (LspClient.Diagnostic diagnostic : diagnostics) {
+            if (Thread.currentThread().isInterrupted()) return new DiagnosticPresentation(List.of(), Map.of());
+            int line = diagnostic.getLine();
+            if (line < 0 || line >= text.lineCount()) continue;
+            int start = text.offsetAt(line, diagnostic.getCharacter());
+            int lineEnd = text.lineEndOffset(line);
+            int end = Math.min(start + 1, lineEnd);
+            while (end < lineEnd && !Character.isWhitespace(text.charAt(end))) end++;
+            if (end > start) ranges.add(new int[]{start, end, diagnostic.getSeverity()});
+            markers.merge(line, diagnostic.getSeverity(), Math::min);
+        }
+        return new DiagnosticPresentation(List.copyOf(ranges), Map.copyOf(markers));
+    }
 
     void paintSyntaxForegroundOverlay(Graphics g, JTextArea area) {
-        if (area != null && editor.syntaxUiController != null
-            && !editor.syntaxUiController.markdownSyntaxIsCurrent(area.getDocument())) return;
-        paintForegroundSpans(g, area, editor.syntaxForegroundSpans, "syntax.paint");
+        if (editor.syntaxUiController == null) return;
+        paintForegroundSpans(g, area, editor.syntaxUiController.currentSyntaxSpans(area), "syntax.paint");
     }
 
     void paintLspSemanticOverlay(Graphics g, JTextArea area) {

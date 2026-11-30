@@ -164,23 +164,27 @@ final class GrammarHighlightService {
         }
 
         synchronized void changed(VersionedTextSnapshot before, VersionedTextSnapshot after, int offset, int removed) {
-            // Unverified candidates from an earlier edit cannot be carried across a second edit.
-            suffix.clear();
             if (snapshot.get() == before) {
                 int line = before.positionAt(offset).line();
                 int characters = after.length() - before.length();
                 int lines = after.lineCount() - before.lineCount();
-                for (var point : checkpoints.tailMap(line, false).entrySet()) {
+                // If verification is already pending, reuse only the common untouched
+                // tail. Reconvergence there then proves every later candidate.
+                var candidates = suffix.isEmpty() ? checkpoints : suffix;
+                var shifted = new TreeMap<Integer, Checkpoint>();
+                for (var point : candidates.tailMap(line, false).entrySet()) {
                     // Strictly beyond the removed range: the preceding newline still exists.
                     if (point.getValue().offset() > offset + removed) {
-                        suffix.put(point.getKey() + lines,
+                        shifted.put(point.getKey() + lines,
                             new Checkpoint(point.getValue().offset() + characters, point.getValue().state(), point.getValue().context()));
                     }
                 }
+                suffix = shifted;
                 // State at the start of the changed line depends only on its unchanged prefix.
                 checkpoints.tailMap(line, false).clear();
             } else {
                 checkpoints = initialCheckpoints();
+                suffix.clear();
             }
             snapshot = new WeakReference<>(after);
             generation++;
@@ -252,7 +256,10 @@ final class GrammarHighlightService {
         int lines = 0;
         try {
             while (line <= lastLine) {
-                if (obsolete.getAsBoolean()) return null;
+                if (obsolete.getAsBoolean()) {
+                    cache.publish(text, generation, plan);
+                    return null;
+                }
                 Checkpoint candidate = plan.suffix().isEmpty() ? null : plan.suffix().remove(line);
                 if (candidate != null && candidate.offset() == offset && candidate.state().equals(state) && candidate.context().equals(context)) {
                     // Same lexical state at an unchanged line boundary proves the remaining
@@ -293,11 +300,12 @@ final class GrammarHighlightService {
                 lines++;
             }
         } catch (CancellationException ignored) {
+            cache.publish(text, generation, plan);
             return null;
         }
+        cache.publish(text, generation, plan);
         if (obsolete.getAsBoolean()) return null;
         int count = points.size() + plan.suffix().size();
-        cache.publish(text, generation, plan);
         return new LexicalResult(List.copyOf(tokens), characters, previousReads + source.readCharacters, lines, scanStart, count);
     }
 
@@ -579,10 +587,10 @@ final class GrammarHighlightService {
         int index = from;
         Mode mode = initial;
         if (mode == Mode.BLOCK_COMMENT) {
-            int close = text.indexOf("*/", index);
-            int end = close < 0 ? to : Math.min(to, close + 2);
+            int close = text.indexOf("*/", index, to);
+            int end = close < 0 ? to : close + 2;
             add(tokens, index, end, Scope.COMMENT);
-            if (close < 0 || close + 2 > to) return new State(Mode.BLOCK_COMMENT, type, Mode.NORMAL, "");
+            if (close < 0) return new State(Mode.BLOCK_COMMENT, type, Mode.NORMAL, "");
             index = end;
             mode = Mode.NORMAL;
         } else if (isStringMode(mode)) {
@@ -603,10 +611,10 @@ final class GrammarHighlightService {
                 break;
             }
             if (supportsBlockComments(type) && current == '/' && index + 1 < to && text.charAt(index + 1) == '*') {
-                int close = text.indexOf("*/", index + 2);
-                int end = close < 0 ? to : Math.min(to, close + 2);
+                int close = text.indexOf("*/", index + 2, to);
+                int end = close < 0 ? to : close + 2;
                 add(tokens, index, end, Scope.COMMENT);
-                if (close < 0 || close + 2 > to) return new State(Mode.BLOCK_COMMENT, type, Mode.NORMAL, "");
+                if (close < 0) return new State(Mode.BLOCK_COMMENT, type, Mode.NORMAL, "");
                 index = end;
                 continue;
             }
@@ -620,8 +628,8 @@ final class GrammarHighlightService {
                 }
             }
             if (type == FileType.PHP && current == '#' && index + 1 < to && text.charAt(index + 1) == '[') {
-                int close = text.indexOf(']', index + 2);
-                int end = close < 0 || close >= to ? to : close + 1;
+                int close = text.indexOf(']', index + 2, to);
+                int end = close < 0 ? to : close + 1;
                 add(tokens, index, end, Scope.ANNOTATION);
                 index = end;
                 continue;

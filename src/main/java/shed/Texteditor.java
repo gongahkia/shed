@@ -1622,6 +1622,7 @@ public class Texteditor extends JFrame implements KeyListener {
 
     void releaseClosedBufferResources(FileBuffer buffer) {
         inputController.removeOpenBufferWordIndex(buffer);
+        lspController.closeLspDocument(buffer);
         recoveryController.unregisterFileWatch(buffer);
     }
 

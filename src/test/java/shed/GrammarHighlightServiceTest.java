@@ -118,6 +118,48 @@ class GrammarHighlightServiceTest {
         assertTrue(grammar.highlightViewport(text, FileType.JAVA, 0, visible.length(), () -> true).isEmpty());
     }
 
+    @Test
+    void reusesTheUntouchedTailAcrossAnEditBurstAndStillMatchesAFullScan() {
+        var grammar = new GrammarHighlightService();
+        var cache = new GrammarHighlightService.LexicalCache(FileType.JAVA);
+        var original = VersionedTextSnapshot.of("class Demo { int value = 1; } // note\n".repeat(16_000));
+        var cold = compareTail(grammar, cache, original);
+        var first = original.replace(6, 4, "Changed");
+        cache.changed(original, first, 6, 4);
+        var second = first.replace(6, 7, "Final");
+        cache.changed(first, second, 6, 7);
+        var warm = compareTail(grammar, cache, second);
+        assertTrue(warm.scannedCharacters() < cold.scannedCharacters() / 10, "expected suffix reuse across the burst");
+
+        var openComment = second.replace(0, 0, "/*\n");
+        cache.changed(second, openComment, 0, 0);
+        var changed = openComment.replace(6, 3, "SS");
+        cache.changed(openComment, changed, 6, 3);
+        assertTrue(compareTail(grammar, cache, changed).tokens().stream()
+            .allMatch(token -> token.scope() == GrammarHighlightService.Scope.COMMENT));
+    }
+
+    @Test
+    void cancelledViewportScanKeepsOnlyVerifiedCheckpointProgress() {
+        var grammar = new GrammarHighlightService();
+        var cache = new GrammarHighlightService.LexicalCache(FileType.JAVA);
+        var text = VersionedTextSnapshot.of("class Demo { int value = 1; }\n".repeat(16_000));
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        int from = text.lineStartOffset(15_998);
+        long generation = cache.bind(text);
+        assertEquals(null, grammar.highlightCached(text, from, text.length(), cache, generation, () -> calls.incrementAndGet() > 2000));
+        assertTrue(cache.checkpointCount() > 1);
+        assertTrue(compareTail(grammar, cache, text).scanStart() > 0);
+    }
+
+    private GrammarHighlightService.LexicalResult compareTail(GrammarHighlightService grammar,
+            GrammarHighlightService.LexicalCache cache, VersionedTextSnapshot text) {
+        int start = text.lineStartOffset(text.lineCount() - 3);
+        var result = grammar.highlightCached(text, start, text.length(), cache, cache.bind(text), () -> false);
+        assertEquals(grammar.highlightViewport(text.text(), FileType.JAVA, start, text.length()), result.tokens());
+        return result;
+    }
+
     private List<GrammarHighlightService.Token> highlight(String name, String text) throws Exception {
         FileBuffer buffer = buffer(name, text);
         return new GrammarHighlightService().highlight(buffer, text, buffer.getFileType());

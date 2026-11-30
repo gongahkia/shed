@@ -601,13 +601,16 @@ public class LspClient {
     private final BufferedOutputStream stdin;
     private final BlockingQueue<Map<String, Object>> messageQueue;
     private final List<Map<String, Object>> deferredMessages;
-    private final Map<String, List<Diagnostic>> diagnostics;
-    private final Map<String, String> pullDiagnosticResultIds;
+    record DiagnosticReport(Integer version, List<Diagnostic> entries, long receivedNanos) { }
+    private final Map<String, DiagnosticReport> diagnostics;
+    private final Map<String, Integer> diagnosticDocumentVersions = new ConcurrentHashMap<>();
+    private record PullDiagnosticReport(String id, List<Diagnostic> entries) { }
+    private final Map<String, PullDiagnosticReport> pullDiagnosticReports;
     private final Set<Integer> staleRequestIds;
     private final ReentrantLock requestLock = new ReentrantLock();
     private final LspFeatureSettings featureSettings;
     private WorkspaceEditHandler workspaceEditHandler;
-    private Runnable diagnosticsChangedHandler;
+    private volatile Runnable diagnosticsChangedHandler;
     private int requestId;
     private boolean initialized;
     private LspCapabilityModel capabilityModel;
@@ -662,7 +665,7 @@ public class LspClient {
         this.messageQueue = new LinkedBlockingQueue<>();
         this.deferredMessages = new ArrayList<>();
         this.diagnostics = new ConcurrentHashMap<>();
-        this.pullDiagnosticResultIds = new ConcurrentHashMap<>();
+        this.pullDiagnosticReports = new ConcurrentHashMap<>();
         this.staleRequestIds = ConcurrentHashMap.newKeySet();
         this.featureSettings = featureSettings == null ? LspFeatureSettings.defaults() : featureSettings;
         this.requestId = 0;
@@ -721,10 +724,19 @@ public class LspClient {
     }
 
     public void didOpen(String uri, String languageId, String text) {
+        didOpen(uri, languageId, text, 1);
+    }
+
+    void didOpen(String uri, String languageId, String text, int version) {
+        synchronized (diagnostics) {
+            diagnosticDocumentVersions.put(uri, version);
+            diagnostics.remove(uri);
+            pullDiagnosticReports.remove(uri);
+        }
         Map<String, Object> textDocument = new LinkedHashMap<>();
         textDocument.put("uri", uri);
         textDocument.put("languageId", languageId);
-        textDocument.put("version", 1);
+        textDocument.put("version", version);
         textDocument.put("text", text);
 
         Map<String, Object> params = new LinkedHashMap<>();
@@ -761,6 +773,10 @@ public class LspClient {
         } else {
             params.put("contentChanges", List.of(Map.of("text", fullText == null ? "" : fullText)));
         }
+        synchronized (diagnostics) {
+            diagnosticDocumentVersions.put(uri, version);
+            diagnostics.remove(uri);
+        }
         sendNotification("textDocument/didChange", params);
     }
 
@@ -781,8 +797,12 @@ public class LspClient {
     }
 
     public void didClose(String uri) {
+        synchronized (diagnostics) {
+            diagnosticDocumentVersions.remove(uri);
+            diagnostics.remove(uri);
+            pullDiagnosticReports.remove(uri);
+        }
         sendNotification("textDocument/didClose", Map.of("textDocument", Map.of("uri", uri)));
-        diagnostics.remove(uri); pullDiagnosticResultIds.remove(uri);
     }
 
     public List<CompletionItem> completion(String uri, int line, int character) {
@@ -791,11 +811,16 @@ public class LspClient {
 
     public List<CompletionItem> completion(String uri, int line, int character, CompletionTriggerKind triggerKind,
                                            Character triggerCharacter) {
+        return completion(uri, line, character, triggerKind, triggerCharacter, null);
+    }
+
+    List<CompletionItem> completion(String uri, int line, int character, CompletionTriggerKind triggerKind,
+                                    Character triggerCharacter, java.util.function.BiConsumer<Long, Long> timing) {
         if (!supports(LspCapability.COMPLETION)) {
             return List.of();
         }
         Map<String, Object> params = completionParameters(uri, line, character, triggerKind, triggerCharacter);
-        Map<String, Object> response = sendRequest("textDocument/completion", params, 2000L);
+        Map<String, Object> response = sendRequest("textDocument/completion", params, 2000L, timing);
         if (response == null) {
             return List.of();
         }
@@ -1262,63 +1287,70 @@ public class LspClient {
         Map<String, Object> textDocument = Map.of("uri", uri);
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("textDocument", textDocument);
-        String previousResultId = pullDiagnosticResultIds.get(uri);
-        if (previousResultId != null && !previousResultId.isBlank()) params.put("previousResultId", previousResultId);
+        PullDiagnosticReport previous = pullDiagnosticReports.get(uri);
+        if (previous != null) params.put("previousResultId", previous.id());
+        Integer expected = diagnosticDocumentVersions.get(uri);
         Map<String, Object> response = sendRequest("textDocument/diagnostic", params, 3000L);
         Map<String, Object> result = MiniJson.asObject(response == null ? null : response.get("result"));
-        String kind = MiniJson.asString(result == null ? null : result.get("kind"));
-        if ("unchanged".equals(kind)) return getDiagnostics(uri);
-        if (!"full".equals(kind)) return List.of();
-        List<Object> values = MiniJson.asArray(result.get("items"));
-        if (values == null) return List.of();
-        List<Diagnostic> parsed = parseDiagnostics(values);
-        diagnostics.put(uri, parsed);
-        String resultId = MiniJson.asString(result.get("resultId"));
-        if (resultId == null || resultId.isBlank()) pullDiagnosticResultIds.remove(uri);
-        else pullDiagnosticResultIds.put(uri, resultId);
+        List<Diagnostic> parsed = pullDiagnosticEntries(result, previous);
+        if (parsed == null || !storePullDiagnostics(uri, expected, previous, result, parsed)) return List.of();
         Runnable handler = diagnosticsChangedHandler;
         if (handler != null) handler.run();
-        return List.copyOf(parsed);
+        return parsed;
     }
 
     public Map<String, List<Diagnostic>> workspaceDiagnostics() {
         if (!supports(LspCapability.WORKSPACE_DIAGNOSTICS)) return Map.of();
+        Map<String, PullDiagnosticReport> previous = new LinkedHashMap<>();
         List<Map<String, Object>> previousResultIds = new ArrayList<>();
-        for (Map.Entry<String, String> entry : pullDiagnosticResultIds.entrySet()) {
+        for (var entry : pullDiagnosticReports.entrySet()) {
             if (previousResultIds.size() >= MAX_WORKSPACE_DIAGNOSTIC_REPORTS) break;
-            if (entry.getKey() != null && !entry.getKey().isBlank() && entry.getValue() != null && !entry.getValue().isBlank()) {
-                previousResultIds.add(Map.of("uri", entry.getKey(), "value", entry.getValue()));
-            }
+            previous.put(entry.getKey(), entry.getValue());
+            previousResultIds.add(Map.of("uri", entry.getKey(), "value", entry.getValue().id()));
         }
+        Map<String, Integer> expectedVersions = Map.copyOf(diagnosticDocumentVersions);
         Map<String, Object> response = sendRequest("workspace/diagnostic", Map.of("previousResultIds", previousResultIds), 5000L);
         Map<String, Object> result = MiniJson.asObject(response == null ? null : response.get("result"));
         List<Object> reports = MiniJson.asArray(result == null ? null : result.get("items"));
         if (reports == null) return Map.of();
         Map<String, List<Diagnostic>> changed = new LinkedHashMap<>();
-        boolean diagnosticsChanged = false;
         for (Object reportValue : reports) {
             if (changed.size() >= MAX_WORKSPACE_DIAGNOSTIC_REPORTS) break;
             Map<String, Object> report = MiniJson.asObject(reportValue);
             String uri = MiniJson.asString(report == null ? null : report.get("uri"));
-            String kind = MiniJson.asString(report == null ? null : report.get("kind"));
-            if (uri == null || uri.isBlank() || kind == null) continue;
-            if ("unchanged".equals(kind)) {
-                changed.put(uri, getDiagnostics(uri));
-                continue;
-            }
-            if (!"full".equals(kind)) continue;
-            List<Object> values = MiniJson.asArray(report.get("items"));
-            if (values == null) continue;
-            List<Diagnostic> parsed = parseDiagnostics(values);
-            diagnostics.put(uri, parsed);
-            String resultId = MiniJson.asString(report.get("resultId"));
-            if (resultId == null || resultId.isBlank()) pullDiagnosticResultIds.remove(uri);
-            else pullDiagnosticResultIds.put(uri, resultId);
-            changed.put(uri, parsed);
-            diagnosticsChanged = true;
+            if (uri == null || uri.isBlank()) continue;
+            PullDiagnosticReport prior = previous.get(uri);
+            List<Diagnostic> entries = pullDiagnosticEntries(report, prior);
+            Integer version = MiniJson.asInt(report.get("version"));
+            if (entries != null && storePullDiagnostics(uri, version == null ? expectedVersions.get(uri) : version,
+                prior, report, entries)) changed.put(uri, entries);
         }
-        if (diagnosticsChanged && diagnosticsChangedHandler != null) diagnosticsChangedHandler.run();
+        Runnable handler = diagnosticsChangedHandler;
+        if (!changed.isEmpty() && handler != null) handler.run();
         return Map.copyOf(changed);
+    }
+
+    private static List<Diagnostic> pullDiagnosticEntries(Map<String, Object> result, PullDiagnosticReport previous) {
+        if (result == null) return null;
+        String kind = MiniJson.asString(result.get("kind"));
+        if ("unchanged".equals(kind)) return previous == null ? null : previous.entries();
+        if (!"full".equals(kind)) return null;
+        List<Object> items = MiniJson.asArray(result.get("items"));
+        return items == null ? null : parseDiagnostics(items);
+    }
+
+    private boolean storePullDiagnostics(String uri, Integer version, PullDiagnosticReport previous,
+                                         Map<String, Object> result, List<Diagnostic> entries) {
+        synchronized (diagnostics) {
+            if (!java.util.Objects.equals(version, diagnosticDocumentVersions.get(uri))) return false;
+            // An unchanged response refers to its request's previousResultId.
+            if ("unchanged".equals(result.get("kind")) && pullDiagnosticReports.get(uri) != previous) return false;
+            diagnostics.put(uri, new DiagnosticReport(version, entries, System.nanoTime()));
+            String id = MiniJson.asString(result.get("resultId"));
+            if (id == null || id.isBlank()) pullDiagnosticReports.remove(uri);
+            else pullDiagnosticReports.put(uri, new PullDiagnosticReport(id, entries));
+            return true;
+        }
     }
 
     public List<FoldingRange> foldingRanges(String uri) {
@@ -1607,20 +1639,25 @@ public class LspClient {
 
     List<Diagnostic> cachedDiagnostics(String uri, int maximum) {
         if(maximum<1||maximum>32)throw new IllegalArgumentException("Diagnostic limit");
-        var entries=diagnostics.get(uri);return entries==null?List.of():List.copyOf(entries.subList(0,Math.min(maximum,entries.size())));
+        var report = diagnostics.get(uri);
+        return report == null ? List.of() : report.entries().subList(0, Math.min(maximum, report.entries().size()));
     }
 
     public List<Diagnostic> getDiagnostics(String uri) {
         drainNotifications();
-        List<Diagnostic> entries = diagnostics.get(uri);
-        return entries == null ? List.of() : new ArrayList<>(entries);
+        DiagnosticReport report = diagnostics.get(uri);
+        return report == null ? List.of() : new ArrayList<>(report.entries());
+    }
+
+    DiagnosticReport diagnosticReport(String uri) {
+        return diagnostics.get(uri);
     }
 
     public Map<String, List<Diagnostic>> diagnosticsSnapshot() {
         drainNotifications();
         Map<String, List<Diagnostic>> snapshot = new LinkedHashMap<>();
-        for (Map.Entry<String, List<Diagnostic>> entry : diagnostics.entrySet()) {
-            snapshot.put(entry.getKey(), List.copyOf(entry.getValue()));
+        for (var entry : diagnostics.entrySet()) {
+            snapshot.put(entry.getKey(), entry.getValue().entries());
         }
         return Map.copyOf(snapshot);
     }
@@ -1711,6 +1748,7 @@ public class LspClient {
         foldingRange.put("lineFoldingOnly", Boolean.FALSE);
         Map<String, Object> diagnosticsCapability = new LinkedHashMap<>();
         diagnosticsCapability.put("relatedInformation", Boolean.FALSE);
+        diagnosticsCapability.put("versionSupport", Boolean.TRUE);
         Map<String, Object> changeAnnotationSupport = new LinkedHashMap<>();
         changeAnnotationSupport.put("groupsOnLabel", Boolean.TRUE);
         Map<String, Object> workspaceEdit = new LinkedHashMap<>();
@@ -1900,15 +1938,22 @@ public class LspClient {
     }
 
     private Map<String, Object> sendRequest(String method, Object params, long timeoutMs) {
+        return sendRequest(method, params, timeoutMs, null);
+    }
+
+    private Map<String, Object> sendRequest(String method, Object params, long timeoutMs,
+                                            java.util.function.BiConsumer<Long, Long> timing) {
         // Only one request may consume the shared response queue at a time. Keep
         // that wait off the write lock so didChange can be sent while a server
         // is still computing an earlier completion response.
+        long queued = timing == null ? 0 : System.nanoTime();
         try {
             requestLock.lockInterruptibly();
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
             return null;
         }
+        long acquired = timing == null ? 0 : System.nanoTime();
         try {
             int id = nextRequestId();
             Map<String, Object> request = new LinkedHashMap<>();
@@ -1918,6 +1963,7 @@ public class LspClient {
             request.put("params", params);
             writeMessage(request);
             Map<String, Object> response = waitForResponse(id, timeoutMs);
+            if (timing != null) timing.accept(acquired - queued, System.nanoTime() - acquired);
             if (response == null) {
                 markRequestStale(id);
                 sendCancelRequest(id);
@@ -2025,10 +2071,21 @@ public class LspClient {
         if (uri == null || diagnosticObjects == null) {
             return;
         }
+        long received = System.nanoTime();
+        Integer version = MiniJson.asInt(params.get("version"));
+        if (version == null) version = diagnosticDocumentVersions.get(uri);
         List<Diagnostic> parsed = parseDiagnostics(diagnosticObjects);
-        diagnostics.put(uri, parsed);
+        if (!storeDiagnosticReport(uri, version, parsed, received)) return;
         Runnable handler = diagnosticsChangedHandler;
         if (handler != null) handler.run();
+    }
+
+    private boolean storeDiagnosticReport(String uri, Integer version, List<Diagnostic> entries, long received) {
+        synchronized (diagnostics) {
+            if (!java.util.Objects.equals(version, diagnosticDocumentVersions.get(uri))) return false;
+            diagnostics.put(uri, new DiagnosticReport(version, entries, received));
+            return true;
+        }
     }
 
     static List<Diagnostic> parseDiagnostics(List<Object> diagnosticObjects) {
@@ -2337,7 +2394,11 @@ public class LspClient {
                     Object parsed = MiniJson.parse(new String(body, StandardCharsets.UTF_8));
                     Map<String, Object> message = MiniJson.asObject(parsed);
                     if (message != null) {
-                        messageQueue.offer(message);
+                        if (!message.containsKey("id") && "textDocument/publishDiagnostics".equals(message.get("method"))) {
+                            handleNotification(message);
+                        } else {
+                            messageQueue.offer(message);
+                        }
                     }
                 }
             } catch (IOException ignored) {

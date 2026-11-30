@@ -63,4 +63,28 @@ public class OpenBufferCompletionIndexTest {
             .stream().map(OpenBufferCompletionIndex.Candidate::word).toList();
         assertEquals(List.of("alphabeta"), matches);
     }
+
+    @Test
+    void workerViewUsesTheSameRankingAndRejectsAnEditedOrClosedSource() throws Exception {
+        var index = new OpenBufferCompletionIndex();
+        var matcher = new FuzzyMatchService();
+        Object active = new Object(), other = new Object();
+        var before = VersionedTextSnapshot.of("requestCache reqValue");
+        index.update(active, index.build("requestContext requestContext requestConfig"));
+        index.update(other, before, index.build(before.text()));
+        var buffers = List.of(active, other);
+        var expected = index.complete(buffers, active, "req", 12, 12, matcher);
+        var captured = index.capture(buffers, active);
+        try (var worker = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            assertEquals(expected, worker.submit(() -> index.complete(captured, "req", 12, 12, matcher))
+                .get(2, java.util.concurrent.TimeUnit.SECONDS));
+        }
+        assertTrue(index.isCurrent(captured));
+        var after = before.replace(0, 7, "previous");
+        assertTrue(index.applyChange(other, new FileBuffer.DocumentTextChange(before, after, 0, 7, "previous", true)));
+        assertFalse(index.isCurrent(captured));
+        var latest = index.capture(buffers, active);
+        index.remove(other);
+        assertFalse(index.isCurrent(latest));
+    }
 }

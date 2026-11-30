@@ -20,9 +20,16 @@ final class InProcessLspFixture extends Process implements AutoCloseable {
     private final AtomicBoolean alive = new AtomicBoolean(true);
     private byte[] current = new byte[0];
     private int offset;
+    private final boolean supportsPullDiagnostics;
     volatile boolean failDefinition;
     volatile boolean immediateDefinition;
     final java.util.concurrent.CountDownLatch readerClosed = new java.util.concurrent.CountDownLatch(1);
+
+    InProcessLspFixture() { this(false); }
+
+    InProcessLspFixture(boolean supportsPullDiagnostics) {
+        this.supportsPullDiagnostics = supportsPullDiagnostics;
+    }
     private final InputStream input = new InputStream() {
         @Override public void close() { readerClosed.countDown(); }
         @Override public int read() throws IOException {
@@ -52,8 +59,10 @@ final class InProcessLspFixture extends Process implements AutoCloseable {
             String method = String.valueOf(message.get("method"));
             if (failDefinition && "textDocument/definition".equals(method)) throw new IllegalStateException("synthetic transport failure");
             if ("initialize".equals(method)) {
-                respond(message, Map.of("capabilities", Map.of("definitionProvider", true, "hoverProvider", true,
-                    "referencesProvider", true, "completionProvider", Map.of(), "textDocumentSync", 2)));
+                var capabilities = new java.util.HashMap<String, Object>(Map.of("definitionProvider", true, "hoverProvider", true,
+                    "referencesProvider", true, "completionProvider", Map.of(), "textDocumentSync", 2));
+                if (supportsPullDiagnostics) capabilities.put("diagnosticProvider", Map.of("workspaceDiagnostics", false));
+                respond(message, Map.of("capabilities", capabilities));
             } else if ("shutdown".equals(method)) {
                 respond(message, Map.of());
             } else {

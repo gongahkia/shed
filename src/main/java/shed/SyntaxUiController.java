@@ -16,6 +16,8 @@ final class SyntaxUiController {
     static final int MAX_FULL_SYNTAX_CHARS = 750_000;
     static final int MAX_FULL_SYNTAX_LINES = 20_000;
     private static final int VIRTUAL_SYNTAX_CONTEXT_LINES = 120;
+    private static final int SYNTAX_VIEWPORT_MARGIN_LINES = 32;
+    private static final int SYNTAX_EDIT_COALESCE_MS = 32;
     private static final int EDIT_IDLE_DEBOUNCE_MS = 120;
     private static final int LARGE_SYMBOL_IDLE_DEBOUNCE_MS = 1_200;
     private static final int GIT_BLAME_DEBOUNCE_MS = 90;
@@ -34,9 +36,11 @@ final class SyntaxUiController {
     private boolean syntaxShutdown;
     private static final int MAX_LEXICAL_CACHES = 8;
     private final Map<FileBuffer, GrammarHighlightService.LexicalCache> lexicalCaches = new WeakHashMap<>();
-    private java.lang.ref.WeakReference<VersionedTextSnapshot> installedMarkdownText = new java.lang.ref.WeakReference<>(null);
-    private java.lang.ref.WeakReference<javax.swing.text.Document> installedMarkdownDocument = new java.lang.ref.WeakReference<>(null);
-    private long installedMarkdownRevision = -1;
+    private SyntaxRequest runningSyntax;
+    private SyntaxRequest installedSyntax;
+    private VersionedTextSnapshot paintedSyntaxText;
+    private JTextArea paintedSyntaxArea;
+    private int validSyntaxSpanCount;
     private int symbolJobId = -1;
     private long symbolGeneration;
     private FileBuffer pendingSymbolBuffer;
@@ -130,7 +134,9 @@ final class SyntaxUiController {
         syntaxGeneration++;
         pendingSyntax = null;
         lexicalCaches.clear();
-        installedMarkdownText.clear(); installedMarkdownDocument.clear();
+        installedSyntax = null;
+        paintedSyntaxText = null;
+        paintedSyntaxArea = null;
         if (syntaxHighlightTimer != null) syntaxHighlightTimer.stop();
         if (symbolRefreshTimer != null) symbolRefreshTimer.stop();
         if (gitBlameTimer != null) gitBlameTimer.stop();
@@ -255,10 +261,10 @@ final class SyntaxUiController {
 
     void scheduleSyntaxHighlighting() {
         if (syntaxHighlightTimer == null) {
-            syntaxHighlightTimer = new Timer(EDIT_IDLE_DEBOUNCE_MS, event -> applySyntaxHighlighting());
+            syntaxHighlightTimer = new Timer(SYNTAX_EDIT_COALESCE_MS, event -> applySyntaxHighlighting());
             syntaxHighlightTimer.setRepeats(false);
         }
-        syntaxHighlightTimer.restart();
+        if (!syntaxHighlightTimer.isRunning()) syntaxHighlightTimer.start();
         scheduleSymbolRefresh();
     }
 
@@ -558,27 +564,29 @@ final class SyntaxUiController {
 
     void applySyntaxHighlighting() {
         if (syntaxShutdown) return;
-        long generation = ++syntaxGeneration;
-        pendingSyntax = null;
         FileBuffer buffer = editor.getCurrentBuffer();
-        if (!shouldHighlightSyntax(buffer)) {
+        if (!shouldHighlightSyntax(buffer) || buffer.textSnapshot().length() == 0) {
+            syntaxGeneration++;
+            pendingSyntax = null;
             clearSyntaxHighlighting();
             editor.writingArea.repaint();
             return;
         }
         VersionedTextSnapshot text = buffer.textSnapshot();
-        if (text.length() == 0) {
-            clearSyntaxHighlighting();
-            editor.writingArea.repaint();
-            return;
-        }
-        Range visible = syntaxViewport(text);
-        boolean markdown = buffer.getFileType() == FileType.MARKDOWN;
-        boolean virtualized = markdown || text.length() > MAX_FULL_SYNTAX_CHARS || text.lineCount() > MAX_FULL_SYNTAX_LINES;
+        EnumMap<GrammarHighlightService.Scope, Color> colors = syntaxColors();
+        boolean whitespace = editor.configManager.getShowWhitespace();
+        boolean virtualized = buffer.getFileType() == FileType.MARKDOWN
+            || text.length() > MAX_FULL_SYNTAX_CHARS || text.lineCount() > MAX_FULL_SYNTAX_LINES;
+        Range visible = virtualized ? syntaxViewport(text, SYNTAX_VIEWPORT_MARGIN_LINES) : new Range(0, text.length());
+        SyntaxRequest latest = pendingSyntax != null ? pendingSyntax
+            : runningSyntax != null && runningSyntax.generation() == syntaxGeneration ? runningSyntax : installedSyntax;
+        if (coversViewport(latest, buffer, text, visible, colors, whitespace)) return;
+        long generation = ++syntaxGeneration;
+        Range padded = virtualized ? syntaxViewport(text) : visible;
         GrammarHighlightService.LexicalCache cache = virtualized && buffer.getFileType() != FileType.HTML ? lexicalCache(buffer) : null;
         long cacheGeneration = cache == null ? 0 : cache.bind(text);
-        SyntaxRequest request = new SyntaxRequest(buffer, text, buffer.getFileType(), syntaxColors(),
-            editor.configManager.getShowWhitespace(), virtualized, visible.start(), visible.end(), generation,
+        SyntaxRequest request = new SyntaxRequest(buffer, text, buffer.getFileType(), colors,
+            whitespace, virtualized, padded.start(), padded.end(), generation,
             buffer.getDocument(), buffer.documentRevision(), cache, cacheGeneration);
         // One queued/running job and one replaceable newest request. Superseded work
         // checks syntaxGeneration cooperatively, without filling the executor with cancelled Futures.
@@ -586,7 +594,16 @@ final class SyntaxUiController {
         else startSyntaxJob(request);
     }
 
+    private static boolean coversViewport(SyntaxRequest request, FileBuffer buffer, VersionedTextSnapshot text, Range viewport,
+                                          Map<GrammarHighlightService.Scope, Color> colors, boolean whitespace) {
+        return request != null && request.buffer() == buffer && request.text() == text
+            && request.document() == buffer.getDocument() && request.revision() == buffer.documentRevision()
+            && request.fileType() == buffer.getFileType() && request.showWhitespace() == whitespace
+            && request.colors().equals(colors) && request.visibleStart() <= viewport.start() && request.visibleEnd() >= viewport.end();
+    }
+
     private void startSyntaxJob(SyntaxRequest request) {
+        runningSyntax = request;
         syntaxJobId = editor.asyncJobService.submit("Syntax highlighting", token -> highlightSnapshot(request, token),
             (snapshot, result, error) -> applySyntaxSnapshot(snapshot, result, error));
     }
@@ -610,9 +627,27 @@ final class SyntaxUiController {
 
     void lexicalDocumentChanged(FileBuffer buffer, FileBuffer.DocumentTextChange change) {
         GrammarHighlightService.LexicalCache cache = lexicalCaches.get(buffer);
-        if (cache == null || change == null) return;
-        if (change.incremental()) cache.changed(change.before(), change.after(), change.offset(), change.removedLength());
-        else cache.bind(change.after());
+        if (change == null) return;
+        if (cache != null) {
+            if (change.incremental()) cache.changed(change.before(), change.after(), change.offset(), change.removedLength());
+            else cache.bind(change.after());
+        }
+        if (paintedSyntaxText != change.before() || paintedSyntaxArea != editor.writingArea) return;
+        if (!change.incremental() || buffer.getFileType() == FileType.MARKDOWN) {
+            clearSyntaxHighlighting();
+            return;
+        }
+        // The grammar state and offsets preceding the edited line still agree.
+        int prefixEnd = change.before().lineStartOffset(change.before().positionAt(change.offset()).line());
+        int low = 0, high = validSyntaxSpanCount;
+        while (low < high) {
+            int middle = (low + high) >>> 1;
+            if (editor.syntaxForegroundSpans.get(middle).end <= prefixEnd) low = middle + 1;
+            else high = middle;
+        }
+        validSyntaxSpanCount = low;
+        paintedSyntaxText = change.after();
+        clearWhitespaceHighlights();
     }
 
     void forgetLexicalState(FileBuffer buffer) { lexicalCaches.remove(buffer); }
@@ -660,6 +695,7 @@ final class SyntaxUiController {
     private void applySyntaxSnapshot(AsyncJobService.JobSnapshot job, SyntaxResult result, Exception error) {
         if (job == null || job.getId() != syntaxJobId) return;
         syntaxJobId = -1;
+        runningSyntax = null;
         if (!syntaxShutdown && pendingSyntax != null) {
             SyntaxRequest next = pendingSyntax;
             pendingSyntax = null;
@@ -672,11 +708,10 @@ final class SyntaxUiController {
             || request.buffer().documentRevision() != request.revision()) return;
         clearSyntaxHighlighting();
         editor.syntaxForegroundSpans.addAll(result.spans());
-        if (request.fileType() == FileType.MARKDOWN) {
-            installedMarkdownText = new java.lang.ref.WeakReference<>(request.text());
-            installedMarkdownDocument = new java.lang.ref.WeakReference<>(request.document());
-            installedMarkdownRevision = request.revision();
-        }
+        installedSyntax = request;
+        paintedSyntaxText = request.text();
+        paintedSyntaxArea = editor.writingArea;
+        validSyntaxSpanCount = result.spans().size();
         Highlighter highlighter = editor.writingArea.getHighlighter();
         for (Range range : result.trailingWhitespace()) {
             try {
@@ -688,11 +723,19 @@ final class SyntaxUiController {
         editor.writingArea.repaint();
     }
 
+    List<SyntaxSpan> currentSyntaxSpans(JTextArea area) {
+        FileBuffer buffer = editor.getCurrentBuffer();
+        if (area == null || area != editor.writingArea || area != paintedSyntaxArea || buffer == null
+            || area.getDocument() != buffer.getDocument() || buffer.textSnapshot() != paintedSyntaxText) return List.of();
+        return validSyntaxSpanCount == editor.syntaxForegroundSpans.size() ? editor.syntaxForegroundSpans
+            : editor.syntaxForegroundSpans.subList(0, validSyntaxSpanCount);
+    }
+
     boolean markdownSyntaxIsCurrent(javax.swing.text.Document document) {
         FileBuffer buffer = editor.getCurrentBuffer();
         return buffer == null || buffer.getFileType() != FileType.MARKDOWN
-            || (installedMarkdownText.get() == buffer.textSnapshot() && installedMarkdownDocument.get() == document
-                && buffer.getDocument() == document && installedMarkdownRevision == buffer.documentRevision());
+            || installedSyntax != null && installedSyntax.text() == buffer.textSnapshot()
+            && installedSyntax.document() == document && installedSyntax.revision() == buffer.documentRevision();
     }
 
     private EnumMap<GrammarHighlightService.Scope, Color> syntaxColors() {
@@ -705,12 +748,16 @@ final class SyntaxUiController {
     }
 
     private Range syntaxViewport(VersionedTextSnapshot text) {
+        return syntaxViewport(text, VIRTUAL_SYNTAX_CONTEXT_LINES);
+    }
+
+    private Range syntaxViewport(VersionedTextSnapshot text, int padding) {
         try {
             Rectangle visible = editor.writingArea.getVisibleRect();
             int start = editor.writingArea.viewToModel2D(new Point(visible.x, visible.y));
             int end = editor.writingArea.viewToModel2D(new Point(visible.x + visible.width, visible.y + visible.height));
-            int startLine = Math.max(0, text.positionAt(Math.max(0, start)).line() - VIRTUAL_SYNTAX_CONTEXT_LINES);
-            int endLine = Math.min(text.lineCount() - 1, text.positionAt(Math.max(0, end)).line() + VIRTUAL_SYNTAX_CONTEXT_LINES);
+            int startLine = Math.max(0, text.positionAt(Math.max(0, start)).line() - padding);
+            int endLine = Math.min(text.lineCount() - 1, text.positionAt(Math.max(0, end)).line() + padding);
             return new Range(text.lineStartOffset(startLine), text.lineEndOffset(endLine));
         } catch (RuntimeException ignored) {
             return new Range(0, text.length());
@@ -767,15 +814,21 @@ final class SyntaxUiController {
 
 
     void clearSyntaxHighlighting() {
-        Highlighter highlighter = editor.writingArea.getHighlighter();
-        for (Object tag : editor.syntaxHighlightTags) {
-            highlighter.removeHighlight(tag);
-        }
-        editor.syntaxHighlightTags.clear();
+        clearWhitespaceHighlights();
+        installedSyntax = null;
+        paintedSyntaxText = null;
+        paintedSyntaxArea = null;
+        validSyntaxSpanCount = 0;
         editor.syntaxForegroundSpans.clear();
         editor.clearBracketHighlighting();
     }
 
+    private void clearWhitespaceHighlights() {
+        JTextArea area = paintedSyntaxArea == null ? editor.writingArea : paintedSyntaxArea;
+        Highlighter highlighter = area.getHighlighter();
+        for (Object tag : editor.syntaxHighlightTags) highlighter.removeHighlight(tag);
+        editor.syntaxHighlightTags.clear();
+    }
 
     String[] syntaxKeywordsFor(FileType fileType) {
         return editor.syntaxHighlightService.keywordsFor(fileType);

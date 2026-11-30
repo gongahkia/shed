@@ -16,6 +16,9 @@ import java.util.*;
 import java.util.List;
 
 final class LspController {
+    private static final int DIAGNOSTIC_COALESCE_MS = 24;
+    private final java.util.concurrent.atomic.AtomicBoolean diagnosticRefreshQueued = new java.util.concurrent.atomic.AtomicBoolean();
+    private int nextDocumentVersion;
     private static final int CHANGE_DEBOUNCE_MS = 120;
     private static final int DECORATION_DEBOUNCE_MS = 350;
     private static final int MAX_INLINE_INLAY_HINTS = 160;
@@ -2304,10 +2307,7 @@ final class LspController {
                     editor.toolchainService.environment(workspaceRoot))
                 : new LspClient(remote.command(), workspaceRoot, remote.rootUri(), editor.configManager.getLspFeatureSettings());
             client.setWorkspaceEditHandler(this::applyWorkspaceEditFromServer);
-            client.setDiagnosticsChangedHandler(() -> SwingUtilities.invokeLater(() -> {
-                scheduleDiagnosticRefresh();
-                editor.problemsController.diagnosticsChanged();
-            }));
+            client.setDiagnosticsChangedHandler(this::queueDiagnosticRefresh);
             editor.lspClients.put(key, client);
             if (remote == null) remoteLspEndpoints.remove(key);
             else remoteLspEndpoints.put(key, remote);
@@ -2442,10 +2442,7 @@ final class LspController {
             }
             LspClient client = started.client();
             client.setWorkspaceEditHandler(this::applyWorkspaceEditFromServer);
-            client.setDiagnosticsChangedHandler(() -> SwingUtilities.invokeLater(() -> {
-                scheduleDiagnosticRefresh();
-                editor.problemsController.diagnosticsChanged();
-            }));
+            client.setDiagnosticsChangedHandler(this::queueDiagnosticRefresh);
             editor.lspClients.put(key, client);
             if (editor.perfService != null) {
                 editor.perfService.recordDuration("lsp.startup", launchStartedAt, "." + extension);
@@ -2511,12 +2508,27 @@ final class LspController {
             return;
         }
         VersionedTextSnapshot content = buffer.textSnapshot();
-        client.didOpen(uri, languageId(buffer), content.text());
-        editor.lspDocumentVersions.put(uri, 1);
+        int version = ++nextDocumentVersion;
+        editor.lspDocumentVersions.put(uri, version);
+        client.didOpen(uri, languageId(buffer), content.text(), version);
         documentSyncStates.put(uri, new LspDocumentSyncState(content));
         scheduleLspDecorations(buffer);
     }
 
+    void closeLspDocument(FileBuffer buffer) {
+        if (buffer == null || !buffer.hasFilePath() || editor.buffers.stream()
+            .anyMatch(open -> open != buffer && Objects.equals(open.getFile(), buffer.getFile()))) return;
+        String uri = bufferUri(buffer);
+        if (editor.lspDocumentVersions.remove(uri) == null) return;
+        documentSyncStates.remove(uri);
+        if (pendingLspChange == buffer) {
+            pendingLspChange = null;
+            if (lspChangeTimer != null) lspChangeTimer.stop();
+        }
+        LspClient client = existingLspClient(buffer);
+        if (client != null && client.isAlive()) client.didClose(uri);
+        scheduleDiagnosticRefresh();
+    }
 
     void syncLspChange(FileBuffer buffer) {
         syncLspChange(buffer, (FileBuffer.DocumentTextChange) null);
@@ -2529,6 +2541,7 @@ final class LspController {
 
     void syncLspChange(FileBuffer buffer, FileBuffer.DocumentTextChange textChange) {
         if (definitionRequests != null) definitionRequests.sourceChanged(buffer);
+        if (buffer == editor.getCurrentBuffer()) editor.editorUiController.clearDiagnosticPresentation();
         if (buffer == null || !buffer.hasFilePath() || buffer.isLargeFile()) {
             return;
         }
@@ -2545,6 +2558,7 @@ final class LspController {
             syncState.reconcile(buffer.textSnapshot());
         }
         clearLspDecorations();
+        if (pendingLspChange != null && pendingLspChange != buffer) flushPendingLspChange(pendingLspChange);
         pendingLspChange = buffer;
         if (lspChangeTimer == null) {
             lspChangeTimer = new Timer(CHANGE_DEBOUNCE_MS, event -> flushPendingLspChange(pendingLspChange));
@@ -2568,6 +2582,7 @@ final class LspController {
         if (definitionRequests != null) definitionRequests.close();
         cancelAutomaticLaunches(key -> true);
         workspaceSymbolCoordinator.close();
+        if (editor.diagnosticRefreshTimer != null) editor.diagnosticRefreshTimer.stop();
         if (lspChangeTimer != null) {
             lspChangeTimer.stop();
         }
@@ -2600,7 +2615,7 @@ final class LspController {
             scheduleLspDecorations(buffer);
             return;
         }
-        int version = editor.lspDocumentVersions.getOrDefault(uri, 1) + 1;
+        int version = ++nextDocumentVersion;
         editor.lspDocumentVersions.put(uri, version);
         List<LspDocumentChange> changes = syncState.drainChanges();
         String content = client.documentSyncKind() == LspClient.DocumentSyncKind.INCREMENTAL && !changes.isEmpty()
@@ -2614,12 +2629,32 @@ final class LspController {
     }
 
 
+    private void queueDiagnosticRefresh() {
+        if (!diagnosticRefreshQueued.compareAndSet(false, true)) return;
+        SwingUtilities.invokeLater(() -> {
+            diagnosticRefreshQueued.set(false);
+            scheduleDiagnosticRefresh();
+        });
+    }
+
     void scheduleDiagnosticRefresh() {
+        if (editor.closingDown) return;
         if (editor.diagnosticRefreshTimer == null) {
-            editor.diagnosticRefreshTimer = new javax.swing.Timer(500, ev -> editor.refreshDiagnosticRanges());
+            editor.diagnosticRefreshTimer = new Timer(DIAGNOSTIC_COALESCE_MS, ev -> {
+                editor.refreshDiagnosticRanges();
+                editor.problemsController.diagnosticsChanged();
+            });
             editor.diagnosticRefreshTimer.setRepeats(false);
         }
-        editor.diagnosticRefreshTimer.restart();
+        if (!editor.diagnosticRefreshTimer.isRunning()) editor.diagnosticRefreshTimer.start();
+    }
+
+    LspClient.DiagnosticReport currentDiagnosticReport(FileBuffer buffer, LspClient client, String uri) {
+        if (buffer == null || client == null || !client.isAlive()) return null;
+        LspDocumentSyncState state = documentSyncStates.get(uri);
+        if (state != null && state.hasPendingChanges()) return null;
+        var report = client.diagnosticReport(uri);
+        return report != null && Objects.equals(report.version(), editor.lspDocumentVersions.get(uri)) ? report : null;
     }
 
     void refreshLspDecorations() {

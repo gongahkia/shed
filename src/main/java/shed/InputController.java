@@ -17,9 +17,15 @@ import java.util.List;
 
 final class InputController {
     private final Texteditor editor;
-    private final CompletionRequestState completionRequestState;
     private int completionJobId;
-    private CompletionRequestState.Snapshot activeCompletionRequest;
+    private int localCompletionJobId = -1;
+    private CompletionQuery activeCompletionRequest;
+    private List<LspClient.CompletionItem> rankedLocalCompletion;
+    private String completionFallbackReason;
+
+    private record CompletionQuery(FileBuffer buffer, VersionedTextSnapshot text, long revision, JTextArea area,
+                                   int caret, String prefix, boolean fuzzy, String uri, int version, LspClient client) { }
+    private record ServerCompletion(boolean hasMatches, List<LspClient.CompletionItem> ranked) { }
     private final SnippetSession snippetSession;
     private final OpenBufferCompletionIndex openBufferCompletionIndex;
     private final CompletionRanker completionRanker;
@@ -50,7 +56,6 @@ final class InputController {
 
     InputController(Texteditor editor) {
         this.editor = editor;
-        this.completionRequestState = new CompletionRequestState();
         this.completionJobId = -1;
         this.activeCompletionRequest = null;
         this.snippetSession = new SnippetSession();
@@ -1966,7 +1971,7 @@ final class InputController {
                 completionPopupAccept();
             }
         }
-        if (completionJobId >= 0 || isCompletionPopupVisible()) {
+        if (completionJobId >= 0 || localCompletionJobId >= 0 || isCompletionPopupVisible()) {
             dismissCompletionPopup();
         }
         if (signatureHelpJobId >= 0 || isSignatureHelpVisible()) {
@@ -2629,39 +2634,70 @@ final class InputController {
                 ? lastKeyPressNanos : now;
         }
         cancelCompletionJob();
-        completionRequestState.invalidate();
+        cancelCompletionResolve();
         activeCompletionRequest = null;
+        rankedLocalCompletion = null;
+        completionFallbackReason = null;
+        if (editor.completionPopup != null) editor.completionPopup.setVisible(false);
         String prefix = editor.currentCompletionPrefix();
         boolean serverTrigger = triggerKind == LspClient.CompletionTriggerKind.TRIGGER_CHARACTER && triggerCharacter != null;
-        if (!explicit && !serverTrigger && (prefix == null || prefix.length() < 2)) {
-            dismissCompletionPopup();
-            return;
-        }
+        if (!explicit && !serverTrigger && (prefix == null || prefix.length() < 2)) return;
         FileBuffer buffer = editor.getCurrentBuffer();
+        if (buffer == null) return;
         List<LspClient.CompletionItem> snippets = snippetCompletionItems(prefix);
         editor.flushLspChange(buffer);
         LspClient client = editor.existingLspClient(buffer);
-        if (buffer == null || client == null || !buffer.hasFilePath() || !client.supports(LspCapability.COMPLETION)) {
-            showCompletionPopup(mergeCompletionItems(snippets, localCompletionItems(prefix)), prefix, localCompletionSource(buffer, null));
-            return;
+        if (!buffer.hasFilePath() || client == null || !client.supports(LspCapability.COMPLETION)) client = null;
+        String uri = client == null ? null : editor.bufferUri(buffer);
+        int caret = editor.writingArea.getCaretPosition();
+        var query = new CompletionQuery(buffer, buffer.textSnapshot(), buffer.documentRevision(), editor.writingArea, caret, prefix,
+            editor.configManager.getLspCompletionFuzzyMatching(), uri, client == null ? 0 : editor.lspDocumentVersions.getOrDefault(uri, 0), client);
+        activeCompletionRequest = query;
+        if (client != null) {
+            var position = query.text().positionAt(caret);
+            long queued = System.nanoTime();
+            completionJobId = editor.asyncJobService.submit("LSP completion", token -> {
+                editor.perfService.recordDuration("completion.server.worker-queue", queued, "");
+                List<LspClient.CompletionItem> items = query.client().completion(uri, position.line(), position.character(),
+                    triggerKind, triggerCharacter, (wait, reply) -> {
+                        editor.perfService.recordNanos("completion.server.transport-queue", wait, "");
+                        editor.perfService.recordNanos("completion.server.round-trip", reply, "");
+                    });
+                if (items.isEmpty()) return new ServerCompletion(false, List.of());
+                return new ServerCompletion(true, completionRanker.rank(prefix, mergeCompletionItems(items, snippets), query.fuzzy(), 12));
+            }, (snapshot, items, error) -> completeInlineCompletion(query, snapshot, items, error));
         }
-        try {
-            String uri = editor.bufferUri(buffer);
-            int caretOffset = editor.writingArea.getCaretPosition();
-            int line = editor.writingArea.getLineOfOffset(caretOffset);
-            int column = caretOffset - editor.writingArea.getLineStartOffset(line);
-            int documentVersion = editor.lspDocumentVersions.getOrDefault(uri, 0);
-            CompletionRequestState.Snapshot request = completionRequestState.begin(uri, documentVersion, caretOffset, prefix);
-            activeCompletionRequest = request;
-            List<LspClient.CompletionItem> local = mergeCompletionItems(snippets, localCompletionItems(prefix));
-            if (!completionRanker.rank(prefix, local, editor.configManager.getLspCompletionFuzzyMatching(), 12).isEmpty()) {
-                showCompletionPopup(local, prefix, "Local suggestions; language server loading");
+        startLocalCompletion(query, snippets);
+    }
+
+    private void startLocalCompletion(CompletionQuery query, List<LspClient.CompletionItem> snippets) {
+        String prefix = query.prefix();
+        boolean wordsEnabled = editor.configManager.getLspCompletionLocalWords() && prefix != null && !prefix.isBlank();
+        if (wordsEnabled) scheduleMissingOpenBufferWordIndex();
+        var view = openBufferCompletionIndex.capture(wordsEnabled ? editor.buffers : null, query.buffer());
+        List<String> nearby = wordsEnabled && !openBufferCompletionIndex.hasSnapshot(query.buffer(), query.text())
+            ? editor.collectBufferCompletions(prefix) : List.of();
+        localCompletionJobId = editor.asyncJobService.submit("Local completion ranking", token -> {
+            long started = System.nanoTime();
+            var items = new ArrayList<LspClient.CompletionItem>();
+            for (var candidate : openBufferCompletionIndex.complete(view, prefix, query.caret(), 12, editor.fuzzyMatchService)) {
+                items.add(new LspClient.CompletionItem(candidate.word(), "open buffer", 1));
             }
-            completionJobId = editor.asyncJobService.submit("LSP completion", token -> client.completion(uri, line, column, triggerKind, triggerCharacter),
-                (snapshot, items, error) -> completeInlineCompletion(request, snapshot, items, error));
-        } catch (BadLocationException ignored) {
-            dismissCompletionPopup();
-        }
+            for (String word : nearby) items.add(new LspClient.CompletionItem(word, "current buffer", 1));
+            var ranked = completionRanker.rank(prefix, mergeCompletionItems(snippets, items), query.fuzzy(), 12);
+            editor.perfService.recordDuration("completion.local.rank", started, "items=" + ranked.size());
+            return ranked;
+        }, (job, items, error) -> {
+            if (activeCompletionRequest != query || job.getId() != localCompletionJobId) return;
+            localCompletionJobId = -1;
+            if (job.getStatus() != AsyncJobService.Status.SUCCEEDED || !isCurrentCompletion(query)) return;
+            if (!openBufferCompletionIndex.isCurrent(view)) {
+                startLocalCompletion(query, snippets);
+                return;
+            }
+            rankedLocalCompletion = items;
+            publishLocalCompletion(query);
+        });
     }
 
 
@@ -2671,8 +2707,9 @@ final class InputController {
         cancelCompletionJob();
         cancelCompletionResolve();
         completionResolveAttempts.clear();
-        completionRequestState.invalidate();
         activeCompletionRequest = null;
+        rankedLocalCompletion = null;
+        completionFallbackReason = null;
         snippetSession.clear();
         if (editor.completionPopup != null && editor.completionPopup.isVisible()) editor.completionPopup.setVisible(false);
     }
@@ -2682,8 +2719,9 @@ final class InputController {
         cancelCompletionJob();
         cancelCompletionResolve();
         completionResolveAttempts.clear();
-        completionRequestState.invalidate();
         activeCompletionRequest = null;
+        rankedLocalCompletion = null;
+        completionFallbackReason = null;
         if (editor.completionPopup != null && editor.completionPopup.isVisible()) editor.completionPopup.setVisible(false);
     }
 
@@ -2707,7 +2745,7 @@ final class InputController {
     void completionPopupAccept(java.util.function.Consumer<LspCompletionApplication.Result> checkedApply) {
         if (editor.completionList == null) return;
         LspClient.CompletionItem selected = editor.completionList.getSelectedValue();
-        if (!isCurrentCompletion(editor.completionPrefix)) {
+        if (!isCurrentCompletion(activeCompletionRequest)) {
             dismissCompletionPopup();
             return;
         }
@@ -2738,20 +2776,26 @@ final class InputController {
         return labels;
     }
 
-    private void completeInlineCompletion(CompletionRequestState.Snapshot request, AsyncJobService.JobSnapshot snapshot,
-                                          List<LspClient.CompletionItem> items, Exception error) {
-        if (snapshot == null || snapshot.getStatus() == AsyncJobService.Status.CANCELLED || !isCurrentCompletion(request)) {
-            return;
-        }
+    private void completeInlineCompletion(CompletionQuery query, AsyncJobService.JobSnapshot job,
+                                          ServerCompletion result, Exception error) {
+        if (activeCompletionRequest != query || job.getId() != completionJobId) return;
         completionJobId = -1;
-        if (error != null || items == null || items.isEmpty()) {
-            String reason = error == null ? "language server returned no matches" : error.getMessage();
-            showCompletionPopup(mergeCompletionItems(snippetCompletionItems(request.prefix()), localCompletionItems(request.prefix())),
-                request.prefix(), localCompletionSource(editor.getCurrentBuffer(), reason));
+        if (job.getStatus() == AsyncJobService.Status.CANCELLED || !isCurrentCompletion(query)) return;
+        if (error != null || result == null || !result.hasMatches()) {
+            completionFallbackReason = error == null ? "language server returned no matches" : error.getMessage();
+            if (rankedLocalCompletion != null) publishLocalCompletion(query);
             return;
         }
-        showCompletionPopup(mergeCompletionItems(items, snippetCompletionItems(request.prefix())), request.prefix(),
-            "Language server suggestions");
+        cancelCompletionJob();
+        rankedLocalCompletion = null;
+        showCompletionPopup(result.ranked(), query.prefix(), "Language server suggestions");
+    }
+
+    private void publishLocalCompletion(CompletionQuery query) {
+        if (completionJobId >= 0 && rankedLocalCompletion.isEmpty()) return;
+        String source = completionJobId >= 0 ? "Local suggestions; language server loading"
+            : localCompletionSource(query.buffer(), completionFallbackReason);
+        showCompletionPopup(rankedLocalCompletion, query.prefix(), source);
     }
 
     private String localCompletionSource(FileBuffer buffer, String requestReason) {
@@ -2762,9 +2806,9 @@ final class InputController {
         return "Local fallback — LSP unavailable: " + compact;
     }
 
-    private void showCompletionPopup(List<LspClient.CompletionItem> completions, String prefix, String source) {
-        if (completions == null || completions.isEmpty()) {
-            dismissCompletionPopup();
+    private void showCompletionPopup(List<LspClient.CompletionItem> ranked, String prefix, String source) {
+        if (ranked.isEmpty()) {
+            dismissCompletionPopupForCaretMove();
             return;
         }
         try {
@@ -2774,13 +2818,7 @@ final class InputController {
             editor.completionModel.clear();
             editor.completionSource.setText(source == null ? "" : source);
             editor.completionSource.setToolTipText(source);
-            List<LspClient.CompletionItem> ranked = completionRanker.rank(prefix, completions,
-                editor.configManager.getLspCompletionFuzzyMatching(), 12);
             int max = ranked.size();
-            if (max == 0) {
-                dismissCompletionPopup();
-                return;
-            }
             int selectedIndex = 0;
             for (int i = 0; i < max; i++) {
                 LspClient.CompletionItem item = ranked.get(i);
@@ -2932,6 +2970,8 @@ final class InputController {
     private void cancelCompletionJob() {
         if (completionJobId >= 0) editor.asyncJobService.cancel(completionJobId);
         completionJobId = -1;
+        if (localCompletionJobId >= 0) editor.asyncJobService.cancel(localCompletionJobId);
+        localCompletionJobId = -1;
     }
 
     private void cancelCompletionResolve() {
@@ -2940,18 +2980,13 @@ final class InputController {
         resolvingCompletion = null;
     }
 
-    private boolean isCurrentCompletion(CompletionRequestState.Snapshot request) {
-        FileBuffer buffer = editor.getCurrentBuffer();
-        if (buffer == null || !buffer.hasFilePath()) return false;
-        String uri = editor.bufferUri(buffer);
-        return completionRequestState.matches(request, uri, editor.lspDocumentVersions.getOrDefault(uri, 0),
-            editor.writingArea.getCaretPosition(), editor.currentCompletionPrefix());
-    }
-
-    private boolean isCurrentCompletion(String prefix) {
-        return activeCompletionRequest == null
-            ? Objects.equals(prefix, editor.currentCompletionPrefix())
-            : isCurrentCompletion(activeCompletionRequest);
+    private boolean isCurrentCompletion(CompletionQuery query) {
+        if (query == null || query != activeCompletionRequest || editor.closingDown || composingText
+            || editor.getCurrentBuffer() != query.buffer() || editor.writingArea != query.area()
+            || query.buffer().textSnapshot() != query.text() || query.buffer().documentRevision() != query.revision()
+            || editor.writingArea.getCaretPosition() != query.caret()) return false;
+        return query.client() == null || editor.lspDocumentVersions.getOrDefault(query.uri(), 0) == query.version()
+            && editor.existingLspClient(query.buffer()) == query.client();
     }
 
     private List<LspClient.CompletionItem> localCompletionItems(String prefix) {
@@ -3056,7 +3091,7 @@ final class InputController {
         return items;
     }
 
-    private List<LspClient.CompletionItem> mergeCompletionItems(List<LspClient.CompletionItem> first, List<LspClient.CompletionItem> second) {
+    private static List<LspClient.CompletionItem> mergeCompletionItems(List<LspClient.CompletionItem> first, List<LspClient.CompletionItem> second) {
         LinkedHashMap<String, LspClient.CompletionItem> merged = new LinkedHashMap<>();
         for (LspClient.CompletionItem item : first) merged.put(item.getLabel() + '\u0000' + item.getInsertText(), item);
         for (LspClient.CompletionItem item : second) merged.putIfAbsent(item.getLabel() + '\u0000' + item.getInsertText(), item);

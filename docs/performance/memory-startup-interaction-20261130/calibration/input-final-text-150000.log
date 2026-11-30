@@ -1,0 +1,20 @@
+baseline 0 PASS
+Traceback (most recent call last):
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 219, in <module>
+    if __name__=='__main__': raise SystemExit(main())
+                                              ~~~~^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 204, in main
+    for name in list(paths) if pair%2==0 else list(paths)[::-1]: run(name,pair)
+                                                                 ~~~^^^^^^^^^^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 200, in run
+    retire(process,fixture,helpers);fixture.close()
+    ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 51, in retire
+    for pid, _ in visual.owned_processes(process.pid, fixture.root, helpers):
+                  ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-visual.py", line 31, in owned_processes
+    command = Path(f'/proc/{pid}/cmdline').read_bytes()
+  File "/usr/lib/python3.14/pathlib/__init__.py", line 778, in read_bytes
+    return f.read()
+           ~~~~~~^^
+ProcessLookupError: [Errno 3] No such process

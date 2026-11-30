@@ -1,0 +1,17 @@
+baseline 0 PASS
+candidate 0 PASS
+sublime 0 PASS
+sublime 1 PASS
+candidate 1 PASS
+baseline 1 PASS
+Traceback (most recent call last):
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 220, in <module>
+    if __name__=='__main__': raise SystemExit(main())
+                                              ~~~~^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 205, in main
+    for name in list(paths) if pair%2==0 else list(paths)[::-1]: run(name,pair)
+                                                                 ~~~^^^^^^^^^^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 165, in run
+    if visual.source_pixels_ready(capture(input_box),after): raise RuntimeError('unchanged text falsely matches changed glyphs')
+                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: unchanged text falsely matches changed glyphs

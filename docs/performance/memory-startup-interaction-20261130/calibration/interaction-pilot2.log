@@ -1,0 +1,13 @@
+Traceback (most recent call last):
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 179, in <module>
+    if __name__=='__main__': raise SystemExit(main())
+                                              ~~~~^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 164, in main
+    for name in list(paths) if pair%2==0 else list(paths)[::-1]: run(name,pair)
+                                                                 ~~~^^^^^^^^^^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 119, in run
+    time.sleep(1);find_word(MARKER);keys('ctrl+Home','End');time.sleep(.25)
+                  ~~~~~~~~~^^^^^^^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 118, in find_word
+    raise RuntimeError('OCR did not verify exact input marker '+word)
+RuntimeError: OCR did not verify exact input marker VISUALBENCHMARKREADY

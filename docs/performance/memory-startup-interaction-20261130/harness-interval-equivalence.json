@@ -1,0 +1,9 @@
+{
+  "only_changed_function": "copy_expected",
+  "AST_equal_outside_function": true,
+  "scope": "clipboard setup/restoration outside the measured intervals; not proof of identical JIT or scheduling state",
+  "sha256": {
+    "target/memory-startup-interaction/interaction-runner-qualified-v1.py": "7d70e23cf97534eb1352a54df4088b3a3bf8e2da237b11779e9255fb19d3dcd2",
+    "scripts/benchmark-editor-interaction.py": "a9312358590c61710f2e2df7dc1b5cd4a4d3184fa474f72fb329107d91250598"
+  }
+}

@@ -1,0 +1,13 @@
+Traceback (most recent call last):
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 203, in <module>
+    if __name__=='__main__': raise SystemExit(main())
+                                              ~~~~^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 188, in main
+    for name in list(paths) if pair%2==0 else list(paths)[::-1]: run(name,pair)
+                                                                 ~~~^^^^^^^^^^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 148, in run
+    after.save(output/f'{pair}-{label}-input-template.png');keys('ctrl+Home','End','BackSpace');save_expected(source);wait_pixels(before_box,before)
+                                                                                                ~~~~~~~~~~~~~^^^^^^^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 140, in save_expected
+    raise RuntimeError('saved source did not match the controlled edit')
+RuntimeError: saved source did not match the controlled edit

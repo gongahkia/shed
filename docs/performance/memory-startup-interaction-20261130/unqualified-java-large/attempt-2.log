@@ -1,0 +1,15 @@
+baseline 0 PASS
+candidate 0 PASS
+Traceback (most recent call last):
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 241, in <module>
+    if __name__=='__main__': raise SystemExit(main())
+                                              ~~~~^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 226, in main
+    for name in list(paths) if pair%2==0 else list(paths)[::-1]: run(name,pair)
+                                                                 ~~~^^^^^^^^^^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 175, in run
+    copy_expected(MARKER+'Q');time.sleep(.3)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 164, in copy_expected
+    raise RuntimeError('private-display clipboard did not verify controlled source; see clipboard-error artifact')
+RuntimeError: private-display clipboard did not verify controlled source; see clipboard-error artifact

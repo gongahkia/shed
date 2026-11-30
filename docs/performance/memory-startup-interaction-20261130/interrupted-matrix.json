@@ -1,0 +1,7 @@
+{
+  "exit": 143,
+  "cause": "SIGTERM; external cause not verified",
+  "partial_timing_included": false,
+  "fixture_identity_and_source_verified": true,
+  "fixture_removed": true
+}

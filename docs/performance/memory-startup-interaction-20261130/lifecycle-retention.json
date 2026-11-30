@@ -1,0 +1,48 @@
+{
+  "baseline": [
+    {
+      "unique_essential_text_bytes": 19800000,
+      "stage": "loaded",
+      "undo_estimated_bytes": 0,
+      "characters": 9900000,
+      "gap_array_characters": 10424289
+    },
+    {
+      "unique_essential_text_bytes": 19800002,
+      "stage": "one_edit_and_save",
+      "undo_estimated_bytes": 66,
+      "characters": 9900001,
+      "gap_array_characters": 10424289
+    },
+    {
+      "unique_essential_text_bytes": 20,
+      "stage": "large_delete_and_save",
+      "undo_estimated_bytes": 0,
+      "characters": 10,
+      "gap_array_characters": 10424289
+    }
+  ],
+  "candidate": [
+    {
+      "undo_estimated_bytes": 0,
+      "characters": 9900000,
+      "gap_array_characters": 10424289,
+      "unique_essential_text_bytes": 9900000,
+      "stage": "loaded"
+    },
+    {
+      "undo_estimated_bytes": 66,
+      "characters": 9900001,
+      "gap_array_characters": 10424289,
+      "unique_essential_text_bytes": 19800002,
+      "stage": "one_edit_and_save"
+    },
+    {
+      "undo_estimated_bytes": 0,
+      "characters": 10,
+      "gap_array_characters": 10424289,
+      "unique_essential_text_bytes": 10,
+      "stage": "large_delete_and_save"
+    }
+  ]
+}

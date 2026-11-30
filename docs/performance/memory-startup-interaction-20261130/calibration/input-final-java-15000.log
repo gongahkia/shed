@@ -1,0 +1,18 @@
+baseline 0 PASS
+candidate 0 PASS
+Traceback (most recent call last):
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 220, in <module>
+    if __name__=='__main__': raise SystemExit(main())
+                                              ~~~~^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 205, in main
+    for name in list(paths) if pair%2==0 else list(paths)[::-1]: run(name,pair)
+                                                                 ~~~^^^^^^^^^^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 158, in run
+    copy_expected(MARKER+'Q');time.sleep(.3)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 152, in copy_expected
+    copied=subprocess.run([str(args.jdk/'bin/java'),'-Xmx128m',f'-Duser.home={home}',f'-Djava.io.tmpdir={fixture.run_root/"tmp"}','-cp',str(output),'ClipboardControl'],env=env,check=True,capture_output=True,text=True,timeout=8)
+  File "/usr/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['/usr/lib/jvm/java-21-openjdk/bin/java', '-Xmx128m', '-Duser.home=/tmp/shed-native-t5y7k3g7/run/home', '-Djava.io.tmpdir=/tmp/shed-native-t5y7k3g7/run/tmp', '-cp', '/home/gongahkia/coding/projects/shed/target/memory-startup-interaction/input-final-java-15000', 'ClipboardControl']' returned non-zero exit status 1.

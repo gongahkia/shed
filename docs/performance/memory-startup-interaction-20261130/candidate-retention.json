@@ -1,0 +1,17 @@
+{
+  "pid": 580131,
+  "characters": 10050000,
+  "gap_array_characters": 10574289,
+  "undo_entries": 0,
+  "undo_estimated_bytes": 0,
+  "snapshot_piece_backing_bytes": 10050000,
+  "snapshot_nodes": 1227,
+  "disk_and_saved_unique_backing_bytes": 10050000,
+  "disk_and_saved_unique_arrays": 1,
+  "combined_unique_text_backing_bytes": 10050000,
+  "cached_layouts": 2,
+  "cached_layout_characters": 132,
+  "heap_used": 81386856,
+  "perf": "Perf\n========================================\n\nstatus.render count=20 last=355us avg=779us p95=2391us max=2490us lines=150001\nstartup.window-visible count=1 last=5742246us avg=5742246us p95=5742246us max=5742246us constructor to visible\nsymbol.cache count=2 last=189480us avg=95272us p95=189480us max=189480us chars=10050000 lines=150001\ndiagnostic.paint count=6 last=127us avg=68us p95=175us max=175us ranges=0\nfile.open.load count=1 last=511902us avg=511902us p95=511902us max=511902us bytes=10050000\nsyntax.highlight count=3 last=9980us avg=18195us p95=38543us max=38543us scanChars=10117 readChars=10117 scanStart=0 checkpoints=1 totalChars=10050000 tokens=1057\nfile.open.install count=1 last=161443us avg=161443us p95=161443us max=161443us chars=10050000\nstartup.files-installed count=1 last=6494629us avg=6494629us p95=6494629us max=6494629us files=1\nlsp.startup.failed count=1 last=129457us avg=129457us p95=129457us max=129457us .java\ngit.blame count=14 last=8014us avg=5500us p95=9586us max=9586us line=1\n\nSlow edits (at least 16ms, newest first):\nnone\n",
+  "smaps_rollup": "e0000000-7ffd817b4000 ---p 00000000 00:00 0                              [rollup]\nRss:              313840 kB\nPss:              306854 kB\nPss_Dirty:        286452 kB\nPss_Anon:         286420 kB\nPss_File:          20402 kB\nPss_Shmem:            32 kB\nShared_Clean:      11088 kB\nShared_Dirty:          0 kB\nPrivate_Clean:     16300 kB\nPrivate_Dirty:    286452 kB\nReferenced:       261724 kB\nAnonymous:        286420 kB\nKSM:                   0 kB\nLazyFree:              0 kB\nAnonHugePages:         0 kB\nShmemPmdMapped:        0 kB\nFilePmdMapped:         0 kB\nShared_Hugetlb:        0 kB\nPrivate_Hugetlb:       0 kB\nSwap:                  0 kB\nSwapPss:               0 kB\nLocked:                0 kB\n"
+}

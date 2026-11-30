@@ -1,0 +1,12 @@
+{
+  "training": {
+    "exit": 0,
+    "archive_bytes": 27009024,
+    "shared_editor": true
+  },
+  "cached": {
+    "exit": 0,
+    "archive_bytes": 27009024,
+    "shared_editor": true
+  }
+}

@@ -1,0 +1,20 @@
+baseline 0 PASS
+candidate 0 PASS
+sublime 0 PASS
+sublime 1 PASS
+candidate 1 PASS
+baseline 1 PASS
+Traceback (most recent call last):
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 210, in <module>
+    if __name__=='__main__': raise SystemExit(main())
+                                              ~~~~^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 195, in main
+    for name in list(paths) if pair%2==0 else list(paths)[::-1]: run(name,pair)
+                                                                 ~~~^^^^^^^^^^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 155, in run
+    after.save(output/f'{pair}-{label}-input-template.png');keys('ctrl+Home','End','BackSpace');wait_pixels(before_box,before)
+                                                                                                ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/home/gongahkia/coding/projects/shed/scripts/benchmark-editor-interaction.py", line 117, in wait_pixels
+    frame.save(output/f'{pair}-{label}-failed.png');raise RuntimeError('expected source pixels did not arrive')
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: expected source pixels did not arrive

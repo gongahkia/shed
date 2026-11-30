@@ -1,0 +1,63 @@
+Exception in thread "main" java.awt.datatransfer.UnsupportedFlavorException: Unicode String
+	at java.desktop/sun.awt.datatransfer.SunClipboard.getData(SunClipboard.java:216)
+	at ClipboardControl.main(ClipboardControl.java:1)
+
+Exception in thread "main" java.awt.datatransfer.UnsupportedFlavorException: Unicode String
+	at java.desktop/sun.awt.datatransfer.SunClipboard.getData(SunClipboard.java:216)
+	at ClipboardControl.main(ClipboardControl.java:1)
+
+Exception in thread "main" java.awt.datatransfer.UnsupportedFlavorException: Unicode String
+	at java.desktop/sun.awt.datatransfer.SunClipboard.getData(SunClipboard.java:216)
+	at ClipboardControl.main(ClipboardControl.java:1)
+
+Exception in thread "main" java.awt.datatransfer.UnsupportedFlavorException: Unicode String
+	at java.desktop/sun.awt.datatransfer.SunClipboard.getData(SunClipboard.java:216)
+	at ClipboardControl.main(ClipboardControl.java:1)
+
+Exception in thread "main" java.awt.datatransfer.UnsupportedFlavorException: Unicode String
+	at java.desktop/sun.awt.datatransfer.SunClipboard.getData(SunClipboard.java:216)
+	at ClipboardControl.main(ClipboardControl.java:1)
+
+Exception in thread "main" java.awt.datatransfer.UnsupportedFlavorException: Unicode String
+	at java.desktop/sun.awt.datatransfer.SunClipboard.getData(SunClipboard.java:216)
+	at ClipboardControl.main(ClipboardControl.java:1)
+
+Exception in thread "main" java.awt.datatransfer.UnsupportedFlavorException: Unicode String
+	at java.desktop/sun.awt.datatransfer.SunClipboard.getData(SunClipboard.java:216)
+	at ClipboardControl.main(ClipboardControl.java:1)
+
+Exception in thread "main" java.awt.datatransfer.UnsupportedFlavorException: Unicode String
+	at java.desktop/sun.awt.datatransfer.SunClipboard.getData(SunClipboard.java:216)
+	at ClipboardControl.main(ClipboardControl.java:1)
+
+Exception in thread "main" java.awt.datatransfer.UnsupportedFlavorException: Unicode String
+	at java.desktop/sun.awt.datatransfer.SunClipboard.getData(SunClipboard.java:216)
+	at ClipboardControl.main(ClipboardControl.java:1)
+
+Exception in thread "main" java.awt.datatransfer.UnsupportedFlavorException: Unicode String
+	at java.desktop/sun.awt.datatransfer.SunClipboard.getData(SunClipboard.java:216)
+	at ClipboardControl.main(ClipboardControl.java:1)
+
+Exception in thread "main" java.awt.datatransfer.UnsupportedFlavorException: Unicode String
+	at java.desktop/sun.awt.datatransfer.SunClipboard.getData(SunClipboard.java:216)
+	at ClipboardControl.main(ClipboardControl.java:1)
+
+Exception in thread "main" java.awt.datatransfer.UnsupportedFlavorException: Unicode String
+	at java.desktop/sun.awt.datatransfer.SunClipboard.getData(SunClipboard.java:216)
+	at ClipboardControl.main(ClipboardControl.java:1)
+
+Exception in thread "main" java.awt.datatransfer.UnsupportedFlavorException: Unicode String
+	at java.desktop/sun.awt.datatransfer.SunClipboard.getData(SunClipboard.java:216)
+	at ClipboardControl.main(ClipboardControl.java:1)
+
+Exception in thread "main" java.awt.datatransfer.UnsupportedFlavorException: Unicode String
+	at java.desktop/sun.awt.datatransfer.SunClipboard.getData(SunClipboard.java:216)
+	at ClipboardControl.main(ClipboardControl.java:1)
+
+Exception in thread "main" java.awt.datatransfer.UnsupportedFlavorException: Unicode String
+	at java.desktop/sun.awt.datatransfer.SunClipboard.getData(SunClipboard.java:216)
+	at ClipboardControl.main(ClipboardControl.java:1)
+
+Exception in thread "main" java.awt.datatransfer.UnsupportedFlavorException: Unicode String
+	at java.desktop/sun.awt.datatransfer.SunClipboard.getData(SunClipboard.java:216)
+	at ClipboardControl.main(ClipboardControl.java:1)

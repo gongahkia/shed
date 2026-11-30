@@ -1,0 +1,2198 @@
+{
+  "exit": 0,
+  "errors": [],
+  "runs": [
+    {
+      "editor": "baseline",
+      "pair": 0,
+      "samples": [
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 0,
+          "ms": 15.337030999944545,
+          "last_absent_ms": 9.776072998647578,
+          "polls": 3,
+          "max_capture_gap_ms": 6.5666289992805105
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 0,
+          "ms": 13.456443000904983,
+          "last_absent_ms": 4.794721000507707,
+          "polls": 2,
+          "max_capture_gap_ms": 8.661722000397276
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 1,
+          "ms": 17.160825998871587,
+          "last_absent_ms": 10.101996002049418,
+          "polls": 3,
+          "max_capture_gap_ms": 7.058829996822169
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 1,
+          "ms": 13.001811999856727,
+          "last_absent_ms": 5.268584998702863,
+          "polls": 2,
+          "max_capture_gap_ms": 7.733227001153864
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 2,
+          "ms": 17.02044199919328,
+          "last_absent_ms": 11.016188000212424,
+          "polls": 3,
+          "max_capture_gap_ms": 6.346135000057984
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 2,
+          "ms": 11.19665100122802,
+          "last_absent_ms": 4.722058001789264,
+          "polls": 2,
+          "max_capture_gap_ms": 6.474592999438755
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 3,
+          "ms": 15.511228000832489,
+          "last_absent_ms": 9.239038998202886,
+          "polls": 3,
+          "max_capture_gap_ms": 6.272189002629602
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 3,
+          "ms": 13.26707800035365,
+          "last_absent_ms": 5.182982997212093,
+          "polls": 2,
+          "max_capture_gap_ms": 8.084095003141556
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 4,
+          "ms": 15.903707000688883,
+          "last_absent_ms": 10.211551998509094,
+          "polls": 3,
+          "max_capture_gap_ms": 5.918398997891927
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 4,
+          "ms": 11.398569000448333,
+          "last_absent_ms": 4.4541579991346225,
+          "polls": 2,
+          "max_capture_gap_ms": 6.944411001313711
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 5,
+          "ms": 15.294498000002932,
+          "last_absent_ms": 9.844192998571089,
+          "polls": 3,
+          "max_capture_gap_ms": 5.915811998420395
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 5,
+          "ms": 10.491364002518822,
+          "last_absent_ms": 3.924889002519194,
+          "polls": 2,
+          "max_capture_gap_ms": 6.5664749999996275
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 6,
+          "ms": 16.23644700157456,
+          "last_absent_ms": 10.05296199946315,
+          "polls": 3,
+          "max_capture_gap_ms": 6.183485002111411
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 6,
+          "ms": 9.69582999823615,
+          "last_absent_ms": 3.5414869998930953,
+          "polls": 2,
+          "max_capture_gap_ms": 6.154342998343054
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 7,
+          "ms": 14.389370997378137,
+          "last_absent_ms": 9.512797998468159,
+          "polls": 3,
+          "max_capture_gap_ms": 5.205943998589646
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 7,
+          "ms": 12.236558002769016,
+          "last_absent_ms": 4.981551002856577,
+          "polls": 2,
+          "max_capture_gap_ms": 7.255006999912439
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 8,
+          "ms": 16.675155999109847,
+          "last_absent_ms": 10.54414300233475,
+          "polls": 3,
+          "max_capture_gap_ms": 6.462430003011832
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 8,
+          "ms": 11.356047001754632,
+          "last_absent_ms": 4.763971999636851,
+          "polls": 2,
+          "max_capture_gap_ms": 6.592075002117781
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 9,
+          "ms": 14.601366001443239,
+          "last_absent_ms": 8.808877999399556,
+          "polls": 3,
+          "max_capture_gap_ms": 5.792488002043683
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 9,
+          "ms": 9.015286999783712,
+          "last_absent_ms": 2.6970609978889115,
+          "polls": 2,
+          "max_capture_gap_ms": 6.3182260018948
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 10,
+          "ms": 16.50837199849775,
+          "last_absent_ms": 10.730186997534474,
+          "polls": 3,
+          "max_capture_gap_ms": 5.778185000963276
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 10,
+          "ms": 11.702760002663126,
+          "last_absent_ms": 4.482072999962838,
+          "polls": 2,
+          "max_capture_gap_ms": 7.220687002700288
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 11,
+          "ms": 14.679703999718186,
+          "last_absent_ms": 9.29188800000702,
+          "polls": 3,
+          "max_capture_gap_ms": 5.587971001659753
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 11,
+          "ms": 9.405566997884307,
+          "last_absent_ms": 3.007234998221975,
+          "polls": 2,
+          "max_capture_gap_ms": 6.398331999662332
+        }
+      ],
+      "load_before": [
+        3.7490234375,
+        2.43359375,
+        2.98876953125
+      ],
+      "load_after": [
+        3.3935546875,
+        2.40234375,
+        2.97314453125
+      ],
+      "clipboard_source_verified": true,
+      "clipboard_checks": [
+        {
+          "full_source": false,
+          "attempts": 1,
+          "wait_ms": 243.19822100005695,
+          "transient_errors": [],
+          "focus_matches_top_level": false
+        },
+        {
+          "full_source": true,
+          "attempts": 1,
+          "wait_ms": 649.4210780001595,
+          "transient_errors": [],
+          "focus_matches_top_level": false
+        }
+      ],
+      "input_box": [
+        267,
+        77,
+        274,
+        89
+      ],
+      "scroll_box": [
+        120,
+        200,
+        480,
+        450
+      ]
+    },
+    {
+      "editor": "candidate",
+      "pair": 0,
+      "samples": [
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 0,
+          "ms": 16.181873997993534,
+          "last_absent_ms": 11.078801999246934,
+          "polls": 3,
+          "max_capture_gap_ms": 5.677793997165281
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 0,
+          "ms": 14.668071999039967,
+          "last_absent_ms": 5.604882000625366,
+          "polls": 2,
+          "max_capture_gap_ms": 9.0631899984146
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 1,
+          "ms": 15.98116300010588,
+          "last_absent_ms": 10.080028001539176,
+          "polls": 3,
+          "max_capture_gap_ms": 6.2552560011681635
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 1,
+          "ms": 9.776529001101153,
+          "last_absent_ms": 3.5527399995771702,
+          "polls": 2,
+          "max_capture_gap_ms": 6.223789001523983
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 2,
+          "ms": 16.99712399931741,
+          "last_absent_ms": 10.816919002536451,
+          "polls": 3,
+          "max_capture_gap_ms": 6.180204996780958
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 2,
+          "ms": 9.65695900231367,
+          "last_absent_ms": 3.582411001843866,
+          "polls": 2,
+          "max_capture_gap_ms": 6.074548000469804
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 3,
+          "ms": 17.969734999496723,
+          "last_absent_ms": 12.01660800143145,
+          "polls": 3,
+          "max_capture_gap_ms": 7.9068110026128124
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 3,
+          "ms": 9.519668001303216,
+          "last_absent_ms": 4.159981999691809,
+          "polls": 2,
+          "max_capture_gap_ms": 5.359686001611408
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 4,
+          "ms": 15.80489199841395,
+          "last_absent_ms": 9.971413997845957,
+          "polls": 3,
+          "max_capture_gap_ms": 5.833478000567993
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 4,
+          "ms": 8.690822000062326,
+          "last_absent_ms": 3.0743559982511215,
+          "polls": 2,
+          "max_capture_gap_ms": 5.6164660018112045
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 5,
+          "ms": 14.520011998683913,
+          "last_absent_ms": 9.309925000707153,
+          "polls": 3,
+          "max_capture_gap_ms": 5.651421000948176
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 5,
+          "ms": 9.975374003261095,
+          "last_absent_ms": 3.713649002747843,
+          "polls": 2,
+          "max_capture_gap_ms": 6.261725000513252
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 6,
+          "ms": 15.0513860025967,
+          "last_absent_ms": 9.080895000806777,
+          "polls": 3,
+          "max_capture_gap_ms": 5.970491001789924
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 6,
+          "ms": 9.057205999852158,
+          "last_absent_ms": 3.5364149989618454,
+          "polls": 2,
+          "max_capture_gap_ms": 5.520791000890313
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 7,
+          "ms": 14.11020000159624,
+          "last_absent_ms": 8.739351000258466,
+          "polls": 3,
+          "max_capture_gap_ms": 5.370849001337774
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 7,
+          "ms": 10.596732998237712,
+          "last_absent_ms": 4.143979997024871,
+          "polls": 2,
+          "max_capture_gap_ms": 6.452753001212841
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 8,
+          "ms": 20.587890001479536,
+          "last_absent_ms": 15.84336800078745,
+          "polls": 4,
+          "max_capture_gap_ms": 5.883361001906451
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 8,
+          "ms": 10.299650999513688,
+          "last_absent_ms": 3.8536530009878334,
+          "polls": 2,
+          "max_capture_gap_ms": 6.445997998525854
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 9,
+          "ms": 14.801657998759765,
+          "last_absent_ms": 9.548230998916551,
+          "polls": 3,
+          "max_capture_gap_ms": 5.253426999843214
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 9,
+          "ms": 10.713183997722808,
+          "last_absent_ms": 4.774106997501804,
+          "polls": 2,
+          "max_capture_gap_ms": 5.939077000221005
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 10,
+          "ms": 14.421209998545237,
+          "last_absent_ms": 9.077348997379886,
+          "polls": 3,
+          "max_capture_gap_ms": 5.542258997593308
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 10,
+          "ms": 10.50978000057512,
+          "last_absent_ms": 3.366908000316471,
+          "polls": 2,
+          "max_capture_gap_ms": 7.142872000258649
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 11,
+          "ms": 16.69106899862527,
+          "last_absent_ms": 10.392264997790335,
+          "polls": 3,
+          "max_capture_gap_ms": 6.298804000834934
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 11,
+          "ms": 11.561502000404289,
+          "last_absent_ms": 5.099377998703858,
+          "polls": 2,
+          "max_capture_gap_ms": 6.462124001700431
+        }
+      ],
+      "load_before": [
+        3.3935546875,
+        2.40234375,
+        2.97314453125
+      ],
+      "load_after": [
+        3.09228515625,
+        2.3720703125,
+        2.95751953125
+      ],
+      "clipboard_source_verified": true,
+      "clipboard_checks": [
+        {
+          "full_source": false,
+          "attempts": 1,
+          "wait_ms": 188.49835899891332,
+          "transient_errors": [],
+          "focus_matches_top_level": false
+        },
+        {
+          "full_source": true,
+          "attempts": 1,
+          "wait_ms": 600.4417359981744,
+          "transient_errors": [],
+          "focus_matches_top_level": false
+        }
+      ],
+      "input_box": [
+        267,
+        77,
+        274,
+        89
+      ],
+      "scroll_box": [
+        120,
+        200,
+        480,
+        450
+      ]
+    },
+    {
+      "editor": "sublime",
+      "pair": 0,
+      "samples": [
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 0,
+          "ms": 23.07470500090858,
+          "last_absent_ms": 18.260323002323275,
+          "polls": 5,
+          "max_capture_gap_ms": 5.290028002491454
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 0,
+          "ms": 145.0133399994229,
+          "last_absent_ms": 139.09624999723746,
+          "polls": 24,
+          "max_capture_gap_ms": 7.677615998545662
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 1,
+          "ms": 9.565788001054898,
+          "last_absent_ms": 3.9223249987117015,
+          "polls": 2,
+          "max_capture_gap_ms": 5.643463002343196
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 1,
+          "ms": 147.1991420003178,
+          "last_absent_ms": 140.97047500035842,
+          "polls": 24,
+          "max_capture_gap_ms": 8.128416000545258
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 2,
+          "ms": 15.22483599910629,
+          "last_absent_ms": 9.0380309993634,
+          "polls": 3,
+          "max_capture_gap_ms": 6.18680499974289
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 2,
+          "ms": 146.98121499895933,
+          "last_absent_ms": 141.99347600151668,
+          "polls": 25,
+          "max_capture_gap_ms": 7.35754699780955
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 3,
+          "ms": 14.201257999957306,
+          "last_absent_ms": 8.813937001832528,
+          "polls": 3,
+          "max_capture_gap_ms": 5.773100001533749
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 3,
+          "ms": 147.34721800050465,
+          "last_absent_ms": 141.78626099965186,
+          "polls": 25,
+          "max_capture_gap_ms": 7.310459997825092
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 4,
+          "ms": 18.615021999721648,
+          "last_absent_ms": 13.722624000365613,
+          "polls": 4,
+          "max_capture_gap_ms": 5.755955000495305
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 4,
+          "ms": 146.06680300130392,
+          "last_absent_ms": 140.04165500227828,
+          "polls": 26,
+          "max_capture_gap_ms": 6.901131000631722
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 5,
+          "ms": 16.074334998847917,
+          "last_absent_ms": 9.42889499856392,
+          "polls": 3,
+          "max_capture_gap_ms": 6.6454400002839975
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 5,
+          "ms": 151.3558370024839,
+          "last_absent_ms": 145.45845500106225,
+          "polls": 27,
+          "max_capture_gap_ms": 7.409703997836914
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 6,
+          "ms": 14.517212999635376,
+          "last_absent_ms": 9.102700001676567,
+          "polls": 3,
+          "max_capture_gap_ms": 5.8275170013075694
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 6,
+          "ms": 144.1456009997637,
+          "last_absent_ms": 137.95850899987272,
+          "polls": 24,
+          "max_capture_gap_ms": 8.542881998437224
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 7,
+          "ms": 15.347996999480529,
+          "last_absent_ms": 8.814302000246244,
+          "polls": 3,
+          "max_capture_gap_ms": 6.533694999234285
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 7,
+          "ms": 155.39666000040597,
+          "last_absent_ms": 148.861162000685,
+          "polls": 25,
+          "max_capture_gap_ms": 9.088105001865188
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 8,
+          "ms": 14.536524999130052,
+          "last_absent_ms": 8.764954000071157,
+          "polls": 3,
+          "max_capture_gap_ms": 5.771570999058895
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 8,
+          "ms": 148.88704000259168,
+          "last_absent_ms": 141.77839400144876,
+          "polls": 22,
+          "max_capture_gap_ms": 11.27674599774764
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 9,
+          "ms": 20.045535999088315,
+          "last_absent_ms": 14.585629000066547,
+          "polls": 4,
+          "max_capture_gap_ms": 6.07527600004687
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 9,
+          "ms": 133.18335399890202,
+          "last_absent_ms": 127.07987799876719,
+          "polls": 24,
+          "max_capture_gap_ms": 6.609244999708608
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 10,
+          "ms": 13.76068299941835,
+          "last_absent_ms": 8.775158999924315,
+          "polls": 3,
+          "max_capture_gap_ms": 5.624915000225883
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 10,
+          "ms": 144.85684700048296,
+          "last_absent_ms": 139.7687560020131,
+          "polls": 25,
+          "max_capture_gap_ms": 7.285667001269758
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 11,
+          "ms": 30.62640200005262,
+          "last_absent_ms": 24.615840997284977,
+          "polls": 5,
+          "max_capture_gap_ms": 7.228815997223137
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 11,
+          "ms": 146.4354279996769,
+          "last_absent_ms": 139.69766999798594,
+          "polls": 24,
+          "max_capture_gap_ms": 7.893384998169495
+        }
+      ],
+      "load_before": [
+        3.09228515625,
+        2.3720703125,
+        2.95751953125
+      ],
+      "load_after": [
+        2.6162109375,
+        2.29345703125,
+        2.92529296875
+      ],
+      "clipboard_source_verified": true,
+      "clipboard_checks": [
+        {
+          "full_source": false,
+          "attempts": 1,
+          "wait_ms": 175.7210399991891,
+          "transient_errors": [],
+          "focus_matches_top_level": true
+        },
+        {
+          "full_source": true,
+          "attempts": 1,
+          "wait_ms": 648.4573270026885,
+          "transient_errors": [],
+          "focus_matches_top_level": true
+        }
+      ],
+      "input_box": [
+        252,
+        65,
+        258,
+        75
+      ],
+      "scroll_box": [
+        120,
+        200,
+        480,
+        450
+      ]
+    },
+    {
+      "editor": "sublime",
+      "pair": 1,
+      "samples": [
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 0,
+          "ms": 16.162977000931278,
+          "last_absent_ms": 9.869223002169747,
+          "polls": 3,
+          "max_capture_gap_ms": 6.293753998761531
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 0,
+          "ms": 145.21401000092737,
+          "last_absent_ms": 137.3832319986832,
+          "polls": 24,
+          "max_capture_gap_ms": 7.8307780022441875
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 1,
+          "ms": 17.186771001433954,
+          "last_absent_ms": 11.378970000805566,
+          "polls": 3,
+          "max_capture_gap_ms": 8.179239997843979
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 1,
+          "ms": 150.20305100188125,
+          "last_absent_ms": 144.70109600006253,
+          "polls": 24,
+          "max_capture_gap_ms": 8.590434001234826
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 2,
+          "ms": 26.242497999191983,
+          "last_absent_ms": 21.293171997967875,
+          "polls": 5,
+          "max_capture_gap_ms": 5.612349003058625
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 2,
+          "ms": 152.7973509982985,
+          "last_absent_ms": 146.5618229995016,
+          "polls": 25,
+          "max_capture_gap_ms": 7.7356500005407725
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 3,
+          "ms": 14.029427999048494,
+          "last_absent_ms": 8.994763000373496,
+          "polls": 3,
+          "max_capture_gap_ms": 5.9246320015517995
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 3,
+          "ms": 151.5461269991647,
+          "last_absent_ms": 145.880069998384,
+          "polls": 25,
+          "max_capture_gap_ms": 8.763236000959296
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 4,
+          "ms": 13.118160000885837,
+          "last_absent_ms": 8.157922002283158,
+          "polls": 3,
+          "max_capture_gap_ms": 5.067635000159498
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 4,
+          "ms": 147.33567700022832,
+          "last_absent_ms": 139.65175100020133,
+          "polls": 24,
+          "max_capture_gap_ms": 7.923925000795862
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 5,
+          "ms": 22.277054998994572,
+          "last_absent_ms": 14.209479999408359,
+          "polls": 3,
+          "max_capture_gap_ms": 8.22402400081046
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 5,
+          "ms": 148.2800989979296,
+          "last_absent_ms": 141.93532399804099,
+          "polls": 21,
+          "max_capture_gap_ms": 10.146988999622408
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 6,
+          "ms": 17.630026002734667,
+          "last_absent_ms": 12.984981000045082,
+          "polls": 4,
+          "max_capture_gap_ms": 5.402071998105384
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 6,
+          "ms": 145.6493000005139,
+          "last_absent_ms": 138.5107429996424,
+          "polls": 24,
+          "max_capture_gap_ms": 7.892768000601791
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 7,
+          "ms": 15.736623001430416,
+          "last_absent_ms": 10.655064001184655,
+          "polls": 3,
+          "max_capture_gap_ms": 7.04868699904182
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 7,
+          "ms": 145.70534700033022,
+          "last_absent_ms": 139.31007299834164,
+          "polls": 23,
+          "max_capture_gap_ms": 7.9313650021504145
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 8,
+          "ms": 16.749320999224437,
+          "last_absent_ms": 10.8263940019242,
+          "polls": 3,
+          "max_capture_gap_ms": 6.087297002522973
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 8,
+          "ms": 146.9841340003768,
+          "last_absent_ms": 139.85952000075486,
+          "polls": 25,
+          "max_capture_gap_ms": 7.597979001729982
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 9,
+          "ms": 13.544621000619372,
+          "last_absent_ms": 8.97661500130198,
+          "polls": 3,
+          "max_capture_gap_ms": 5.874809998204
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 9,
+          "ms": 151.54868599711335,
+          "last_absent_ms": 145.9163979998266,
+          "polls": 26,
+          "max_capture_gap_ms": 6.620201002078829
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 10,
+          "ms": 17.911663999257144,
+          "last_absent_ms": 13.328339002327994,
+          "polls": 4,
+          "max_capture_gap_ms": 5.443621001177235
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 10,
+          "ms": 142.75882099900628,
+          "last_absent_ms": 137.6399440014211,
+          "polls": 25,
+          "max_capture_gap_ms": 6.902954999532085
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 11,
+          "ms": 17.492407001554966,
+          "last_absent_ms": 12.96705000277143,
+          "polls": 4,
+          "max_capture_gap_ms": 5.425058003311278
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 11,
+          "ms": 148.7815699983912,
+          "last_absent_ms": 143.78488999864203,
+          "polls": 27,
+          "max_capture_gap_ms": 6.735213999490952
+        }
+      ],
+      "load_before": [
+        2.6162109375,
+        2.29345703125,
+        2.92529296875
+      ],
+      "load_after": [
+        2.4111328125,
+        2.26220703125,
+        2.90380859375
+      ],
+      "clipboard_source_verified": true,
+      "clipboard_checks": [
+        {
+          "full_source": false,
+          "attempts": 1,
+          "wait_ms": 151.6442480024125,
+          "transient_errors": [],
+          "focus_matches_top_level": true
+        },
+        {
+          "full_source": true,
+          "attempts": 1,
+          "wait_ms": 569.6666030016786,
+          "transient_errors": [],
+          "focus_matches_top_level": true
+        }
+      ],
+      "input_box": [
+        252,
+        65,
+        258,
+        75
+      ],
+      "scroll_box": [
+        120,
+        200,
+        480,
+        450
+      ]
+    },
+    {
+      "editor": "candidate",
+      "pair": 1,
+      "samples": [
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 0,
+          "ms": 16.08061599836219,
+          "last_absent_ms": 10.55954500043299,
+          "polls": 3,
+          "max_capture_gap_ms": 5.672485000104643
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 0,
+          "ms": 11.549363000085577,
+          "last_absent_ms": 4.067318001034437,
+          "polls": 2,
+          "max_capture_gap_ms": 7.482044999051141
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 1,
+          "ms": 14.59363699905225,
+          "last_absent_ms": 9.052934001374524,
+          "polls": 3,
+          "max_capture_gap_ms": 5.794059001345886
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 1,
+          "ms": 10.88218899894855,
+          "last_absent_ms": 3.840894998575095,
+          "polls": 2,
+          "max_capture_gap_ms": 7.041294000373455
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 2,
+          "ms": 20.698402000562055,
+          "last_absent_ms": 14.751994000107516,
+          "polls": 3,
+          "max_capture_gap_ms": 9.021118999953615
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 2,
+          "ms": 9.703230000013718,
+          "last_absent_ms": 3.92192799699842,
+          "polls": 2,
+          "max_capture_gap_ms": 5.781302003015298
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 3,
+          "ms": 14.841054002317833,
+          "last_absent_ms": 9.64440100142383,
+          "polls": 3,
+          "max_capture_gap_ms": 5.687893000867916
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 3,
+          "ms": 11.797945997386705,
+          "last_absent_ms": 3.8948679975874256,
+          "polls": 2,
+          "max_capture_gap_ms": 7.9030779997992795
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 4,
+          "ms": 15.522543002589373,
+          "last_absent_ms": 10.074318000988569,
+          "polls": 3,
+          "max_capture_gap_ms": 6.243946001632139
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 4,
+          "ms": 10.470940000232076,
+          "last_absent_ms": 3.439005002292106,
+          "polls": 2,
+          "max_capture_gap_ms": 7.03193499793997
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 5,
+          "ms": 14.464013001997955,
+          "last_absent_ms": 9.335311999166152,
+          "polls": 3,
+          "max_capture_gap_ms": 5.722420999518363
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 5,
+          "ms": 11.089242001617095,
+          "last_absent_ms": 3.972559999965597,
+          "polls": 2,
+          "max_capture_gap_ms": 7.116682001651498
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 6,
+          "ms": 14.218340002116747,
+          "last_absent_ms": 8.83458300086204,
+          "polls": 3,
+          "max_capture_gap_ms": 5.63321099980385
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 6,
+          "ms": 10.714028998336289,
+          "last_absent_ms": 3.884638997988077,
+          "polls": 2,
+          "max_capture_gap_ms": 6.829390000348212
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 7,
+          "ms": 14.85148699794081,
+          "last_absent_ms": 9.226768001099117,
+          "polls": 3,
+          "max_capture_gap_ms": 5.816320001031272
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 7,
+          "ms": 9.58342299782089,
+          "last_absent_ms": 3.8598289975197986,
+          "polls": 2,
+          "max_capture_gap_ms": 5.723594000301091
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 8,
+          "ms": 14.986940997914644,
+          "last_absent_ms": 9.165921997919213,
+          "polls": 3,
+          "max_capture_gap_ms": 5.821018999995431
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 8,
+          "ms": 9.413076000782894,
+          "last_absent_ms": 3.8104110026324634,
+          "polls": 2,
+          "max_capture_gap_ms": 5.602664998150431
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 9,
+          "ms": 14.497526000923244,
+          "last_absent_ms": 9.186980001686607,
+          "polls": 3,
+          "max_capture_gap_ms": 5.310545999236638
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 9,
+          "ms": 10.668242000974715,
+          "last_absent_ms": 3.666522999992594,
+          "polls": 2,
+          "max_capture_gap_ms": 7.001719000982121
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 10,
+          "ms": 15.250455002387753,
+          "last_absent_ms": 10.169758003030438,
+          "polls": 3,
+          "max_capture_gap_ms": 5.537206001463346
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 10,
+          "ms": 10.874947998672724,
+          "last_absent_ms": 4.203015996608883,
+          "polls": 2,
+          "max_capture_gap_ms": 6.671932002063841
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 11,
+          "ms": 16.514737999386853,
+          "last_absent_ms": 11.451793001469923,
+          "polls": 3,
+          "max_capture_gap_ms": 6.569337001565145
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 11,
+          "ms": 9.50853800168261,
+          "last_absent_ms": 3.4014990014838986,
+          "polls": 2,
+          "max_capture_gap_ms": 6.107039000198711
+        }
+      ],
+      "load_before": [
+        2.4111328125,
+        2.26220703125,
+        2.90380859375
+      ],
+      "load_after": [
+        2.11376953125,
+        2.20361328125,
+        2.8779296875
+      ],
+      "clipboard_source_verified": true,
+      "clipboard_checks": [
+        {
+          "full_source": false,
+          "attempts": 1,
+          "wait_ms": 274.0415180014679,
+          "transient_errors": [],
+          "focus_matches_top_level": false
+        },
+        {
+          "full_source": true,
+          "attempts": 1,
+          "wait_ms": 510.31515800059424,
+          "transient_errors": [],
+          "focus_matches_top_level": false
+        }
+      ],
+      "input_box": [
+        267,
+        77,
+        274,
+        89
+      ],
+      "scroll_box": [
+        120,
+        200,
+        480,
+        450
+      ]
+    },
+    {
+      "editor": "baseline",
+      "pair": 1,
+      "samples": [
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 0,
+          "ms": 17.744208002113737,
+          "last_absent_ms": 11.464699000498513,
+          "polls": 3,
+          "max_capture_gap_ms": 6.585453000298003
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 0,
+          "ms": 14.389037998626009,
+          "last_absent_ms": 4.9599619997025,
+          "polls": 2,
+          "max_capture_gap_ms": 9.429075998923508
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 1,
+          "ms": 17.339110003376845,
+          "last_absent_ms": 11.203945003217086,
+          "polls": 3,
+          "max_capture_gap_ms": 6.25991600099951
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 1,
+          "ms": 11.503697001899127,
+          "last_absent_ms": 4.02048000250943,
+          "polls": 2,
+          "max_capture_gap_ms": 7.483216999389697
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 2,
+          "ms": 20.19610600109445,
+          "last_absent_ms": 13.675721998879453,
+          "polls": 3,
+          "max_capture_gap_ms": 8.627354996860959
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 2,
+          "ms": 12.911705001897644,
+          "last_absent_ms": 5.300171000271803,
+          "polls": 2,
+          "max_capture_gap_ms": 7.6115340016258415
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 3,
+          "ms": 17.735484001605073,
+          "last_absent_ms": 11.328910000884207,
+          "polls": 3,
+          "max_capture_gap_ms": 6.406574000720866
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 3,
+          "ms": 11.930892000236781,
+          "last_absent_ms": 4.044687997520668,
+          "polls": 2,
+          "max_capture_gap_ms": 7.886204002716113
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 4,
+          "ms": 16.03387100112741,
+          "last_absent_ms": 10.29210900014732,
+          "polls": 3,
+          "max_capture_gap_ms": 6.951660998311127
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 4,
+          "ms": 12.246074998984113,
+          "last_absent_ms": 4.0170399988710415,
+          "polls": 2,
+          "max_capture_gap_ms": 8.229035000113072
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 5,
+          "ms": 15.738949998194585,
+          "last_absent_ms": 10.161038000660483,
+          "polls": 3,
+          "max_capture_gap_ms": 5.6998190011654515
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 5,
+          "ms": 10.028320000856183,
+          "last_absent_ms": 4.280066001228988,
+          "polls": 2,
+          "max_capture_gap_ms": 5.748253999627195
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 6,
+          "ms": 15.245741997205187,
+          "last_absent_ms": 10.493699999642558,
+          "polls": 3,
+          "max_capture_gap_ms": 6.880721000925405
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 6,
+          "ms": 11.104607001470868,
+          "last_absent_ms": 4.347584002971416,
+          "polls": 2,
+          "max_capture_gap_ms": 6.757022998499451
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 7,
+          "ms": 16.746598997997353,
+          "last_absent_ms": 10.408048001409043,
+          "polls": 3,
+          "max_capture_gap_ms": 6.33855099658831
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 7,
+          "ms": 9.9676610007009,
+          "last_absent_ms": 3.6978560019633733,
+          "polls": 2,
+          "max_capture_gap_ms": 6.269804998737527
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 8,
+          "ms": 9.6407309974893,
+          "last_absent_ms": 4.171496999333613,
+          "polls": 2,
+          "max_capture_gap_ms": 5.469233998155687
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 8,
+          "ms": 10.65674499841407,
+          "last_absent_ms": 3.9463539978896733,
+          "polls": 2,
+          "max_capture_gap_ms": 6.710391000524396
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 9,
+          "ms": 16.175517997908173,
+          "last_absent_ms": 10.46352199773537,
+          "polls": 3,
+          "max_capture_gap_ms": 6.077320998883806
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 9,
+          "ms": 11.71889300167095,
+          "last_absent_ms": 4.446531002031406,
+          "polls": 2,
+          "max_capture_gap_ms": 7.272361999639543
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 10,
+          "ms": 16.005262001272058,
+          "last_absent_ms": 9.707001001515891,
+          "polls": 3,
+          "max_capture_gap_ms": 6.298260999756167
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 10,
+          "ms": 11.18078199942829,
+          "last_absent_ms": 4.539931996987434,
+          "polls": 2,
+          "max_capture_gap_ms": 6.640850002440857
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 11,
+          "ms": 15.611963997798739,
+          "last_absent_ms": 9.95022200004314,
+          "polls": 3,
+          "max_capture_gap_ms": 5.95507300022291
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 11,
+          "ms": 11.006460001226515,
+          "last_absent_ms": 4.18044700199971,
+          "polls": 2,
+          "max_capture_gap_ms": 6.826012999226805
+        }
+      ],
+      "load_before": [
+        2.11376953125,
+        2.20361328125,
+        2.8779296875
+      ],
+      "load_after": [
+        2.404296875,
+        2.263671875,
+        2.890625
+      ],
+      "clipboard_source_verified": true,
+      "clipboard_checks": [
+        {
+          "full_source": false,
+          "attempts": 1,
+          "wait_ms": 277.4113749983371,
+          "transient_errors": [],
+          "focus_matches_top_level": false
+        },
+        {
+          "full_source": true,
+          "attempts": 1,
+          "wait_ms": 1010.2495270002692,
+          "transient_errors": [],
+          "focus_matches_top_level": false
+        }
+      ],
+      "input_box": [
+        267,
+        77,
+        274,
+        89
+      ],
+      "scroll_box": [
+        120,
+        200,
+        480,
+        450
+      ]
+    },
+    {
+      "editor": "baseline",
+      "pair": 2,
+      "samples": [
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 0,
+          "ms": 17.200161000801018,
+          "last_absent_ms": 12.071500001184177,
+          "polls": 3,
+          "max_capture_gap_ms": 6.801967003411846
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 0,
+          "ms": 18.985783000971423,
+          "last_absent_ms": 11.946444999921368,
+          "polls": 3,
+          "max_capture_gap_ms": 8.32334799997625
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 1,
+          "ms": 17.08919499651529,
+          "last_absent_ms": 11.000942999089602,
+          "polls": 3,
+          "max_capture_gap_ms": 6.580721001228085
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 1,
+          "ms": 10.651059998053825,
+          "last_absent_ms": 3.3008790014719125,
+          "polls": 2,
+          "max_capture_gap_ms": 7.350180996581912
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 2,
+          "ms": 15.986164999048924,
+          "last_absent_ms": 10.854364998522215,
+          "polls": 3,
+          "max_capture_gap_ms": 6.96594799956074
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 2,
+          "ms": 11.381403997802408,
+          "last_absent_ms": 3.9227479974215385,
+          "polls": 2,
+          "max_capture_gap_ms": 7.45865600038087
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 3,
+          "ms": 16.19241699881968,
+          "last_absent_ms": 10.110608996910742,
+          "polls": 3,
+          "max_capture_gap_ms": 6.140916997537715
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 3,
+          "ms": 10.817360001965426,
+          "last_absent_ms": 3.2778510030766483,
+          "polls": 2,
+          "max_capture_gap_ms": 7.539508998888778
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 4,
+          "ms": 16.33134299845551,
+          "last_absent_ms": 10.473579000972677,
+          "polls": 3,
+          "max_capture_gap_ms": 6.138823999208398
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 4,
+          "ms": 12.26135099932435,
+          "last_absent_ms": 4.7628209977119695,
+          "polls": 2,
+          "max_capture_gap_ms": 7.49853000161238
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 5,
+          "ms": 15.892830997472629,
+          "last_absent_ms": 10.347544997785008,
+          "polls": 3,
+          "max_capture_gap_ms": 6.1100249986338895
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 5,
+          "ms": 12.666083999647526,
+          "last_absent_ms": 4.775056997459615,
+          "polls": 2,
+          "max_capture_gap_ms": 7.891027002187911
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 6,
+          "ms": 15.430605999426916,
+          "last_absent_ms": 9.946186997694895,
+          "polls": 3,
+          "max_capture_gap_ms": 6.042822999006603
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 6,
+          "ms": 10.994244999892544,
+          "last_absent_ms": 3.89748499947018,
+          "polls": 2,
+          "max_capture_gap_ms": 7.096760000422364
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 7,
+          "ms": 16.217625998251606,
+          "last_absent_ms": 8.396989000175381,
+          "polls": 3,
+          "max_capture_gap_ms": 7.820636998076225
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 7,
+          "ms": 10.698601003241492,
+          "last_absent_ms": 3.447054001298966,
+          "polls": 2,
+          "max_capture_gap_ms": 7.2515470019425265
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 8,
+          "ms": 15.853914999752305,
+          "last_absent_ms": 10.527515998546733,
+          "polls": 3,
+          "max_capture_gap_ms": 6.472779998148326
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 8,
+          "ms": 10.06640699779382,
+          "last_absent_ms": 3.8732169996364973,
+          "polls": 2,
+          "max_capture_gap_ms": 6.193189998157322
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 9,
+          "ms": 15.365397001005476,
+          "last_absent_ms": 9.813309003220638,
+          "polls": 3,
+          "max_capture_gap_ms": 5.862317000719486
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 9,
+          "ms": 10.640345000865636,
+          "last_absent_ms": 3.948953002691269,
+          "polls": 2,
+          "max_capture_gap_ms": 6.6913919981743675
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 10,
+          "ms": 14.48344900200027,
+          "last_absent_ms": 8.69058100215625,
+          "polls": 3,
+          "max_capture_gap_ms": 5.79286799984402
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 10,
+          "ms": 11.292264000076102,
+          "last_absent_ms": 4.581178000080399,
+          "polls": 2,
+          "max_capture_gap_ms": 6.711085999995703
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 11,
+          "ms": 15.227297000819817,
+          "last_absent_ms": 10.66615500167245,
+          "polls": 3,
+          "max_capture_gap_ms": 5.385399999795482
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 11,
+          "ms": 11.713589999999385,
+          "last_absent_ms": 5.67316499655135,
+          "polls": 2,
+          "max_capture_gap_ms": 6.040425003448036
+        }
+      ],
+      "load_before": [
+        2.404296875,
+        2.263671875,
+        2.890625
+      ],
+      "load_after": [
+        2.181640625,
+        2.2216796875,
+        2.8701171875
+      ],
+      "clipboard_source_verified": true,
+      "clipboard_checks": [
+        {
+          "full_source": false,
+          "attempts": 1,
+          "wait_ms": 154.71404699928826,
+          "transient_errors": [],
+          "focus_matches_top_level": false
+        },
+        {
+          "full_source": true,
+          "attempts": 1,
+          "wait_ms": 615.5547289999959,
+          "transient_errors": [],
+          "focus_matches_top_level": false
+        }
+      ],
+      "input_box": [
+        267,
+        77,
+        274,
+        89
+      ],
+      "scroll_box": [
+        120,
+        200,
+        480,
+        450
+      ]
+    },
+    {
+      "editor": "candidate",
+      "pair": 2,
+      "samples": [
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 0,
+          "ms": 15.56670500212931,
+          "last_absent_ms": 10.293826999259181,
+          "polls": 3,
+          "max_capture_gap_ms": 6.083946998842293
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 0,
+          "ms": 13.494242000888335,
+          "last_absent_ms": 4.068133999680867,
+          "polls": 2,
+          "max_capture_gap_ms": 9.426108001207467
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 1,
+          "ms": 18.358181001531193,
+          "last_absent_ms": 11.962784003117122,
+          "polls": 3,
+          "max_capture_gap_ms": 7.945666002342477
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 1,
+          "ms": 11.001507999026217,
+          "last_absent_ms": 3.1678550003562123,
+          "polls": 2,
+          "max_capture_gap_ms": 7.833652998670004
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 2,
+          "ms": 18.250167999212863,
+          "last_absent_ms": 11.664764999295585,
+          "polls": 3,
+          "max_capture_gap_ms": 6.585402999917278
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 2,
+          "ms": 10.486175000551157,
+          "last_absent_ms": 3.8232599981711246,
+          "polls": 2,
+          "max_capture_gap_ms": 6.662915002380032
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 3,
+          "ms": 15.39474200035329,
+          "last_absent_ms": 9.65662000089651,
+          "polls": 3,
+          "max_capture_gap_ms": 5.73812199945678
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 3,
+          "ms": 9.067203001905,
+          "last_absent_ms": 3.5198149998905137,
+          "polls": 2,
+          "max_capture_gap_ms": 5.547388002014486
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 4,
+          "ms": 15.958589003275847,
+          "last_absent_ms": 9.649916002672398,
+          "polls": 3,
+          "max_capture_gap_ms": 6.308673000603449
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 4,
+          "ms": 10.283559997333214,
+          "last_absent_ms": 3.680632999021327,
+          "polls": 2,
+          "max_capture_gap_ms": 6.602926998311887
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 5,
+          "ms": 16.37692700023763,
+          "last_absent_ms": 10.816450998390792,
+          "polls": 3,
+          "max_capture_gap_ms": 6.537224999192404
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 5,
+          "ms": 10.888232998695457,
+          "last_absent_ms": 4.059430997585878,
+          "polls": 2,
+          "max_capture_gap_ms": 6.82880200110958
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 6,
+          "ms": 16.24895599888987,
+          "last_absent_ms": 10.797165999974823,
+          "polls": 3,
+          "max_capture_gap_ms": 5.8173360012006015
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 6,
+          "ms": 10.405945999082178,
+          "last_absent_ms": 3.9143609974416904,
+          "polls": 2,
+          "max_capture_gap_ms": 6.4915850016404875
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 7,
+          "ms": 15.696500999183627,
+          "last_absent_ms": 9.38216600115993,
+          "polls": 3,
+          "max_capture_gap_ms": 6.314334998023696
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 7,
+          "ms": 10.519799998292001,
+          "last_absent_ms": 3.2977379996737,
+          "polls": 2,
+          "max_capture_gap_ms": 7.222061998618301
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 8,
+          "ms": 21.017578001192305,
+          "last_absent_ms": 15.754172000015387,
+          "polls": 4,
+          "max_capture_gap_ms": 5.754508998506935
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 8,
+          "ms": 10.466134997841436,
+          "last_absent_ms": 3.838308999547735,
+          "polls": 2,
+          "max_capture_gap_ms": 6.627825998293702
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 9,
+          "ms": 15.058637000038289,
+          "last_absent_ms": 9.427475000848062,
+          "polls": 3,
+          "max_capture_gap_ms": 5.999300999974366
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 9,
+          "ms": 9.535752000374487,
+          "last_absent_ms": 3.5060699992754962,
+          "polls": 2,
+          "max_capture_gap_ms": 6.02968200109899
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 10,
+          "ms": 13.881058002880309,
+          "last_absent_ms": 8.914462003303925,
+          "polls": 3,
+          "max_capture_gap_ms": 5.722376001358498
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 10,
+          "ms": 10.37154099685722,
+          "last_absent_ms": 3.5433989978628233,
+          "polls": 2,
+          "max_capture_gap_ms": 6.828141998994397
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 11,
+          "ms": 16.315895998559427,
+          "last_absent_ms": 11.366738999640802,
+          "polls": 3,
+          "max_capture_gap_ms": 6.47143199967104
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 11,
+          "ms": 10.138088000530843,
+          "last_absent_ms": 3.1744070001877844,
+          "polls": 2,
+          "max_capture_gap_ms": 6.963681000343058
+        }
+      ],
+      "load_before": [
+        2.181640625,
+        2.2216796875,
+        2.8701171875
+      ],
+      "load_after": [
+        2.0732421875,
+        2.197265625,
+        2.85498046875
+      ],
+      "clipboard_source_verified": true,
+      "clipboard_checks": [
+        {
+          "full_source": false,
+          "attempts": 1,
+          "wait_ms": 226.0453269991558,
+          "transient_errors": [],
+          "focus_matches_top_level": false
+        },
+        {
+          "full_source": true,
+          "attempts": 1,
+          "wait_ms": 725.600490000943,
+          "transient_errors": [],
+          "focus_matches_top_level": false
+        }
+      ],
+      "input_box": [
+        267,
+        77,
+        274,
+        89
+      ],
+      "scroll_box": [
+        120,
+        200,
+        480,
+        450
+      ]
+    },
+    {
+      "editor": "sublime",
+      "pair": 2,
+      "samples": [
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 0,
+          "ms": 22.722064997651614,
+          "last_absent_ms": 17.953054997633444,
+          "polls": 5,
+          "max_capture_gap_ms": 5.636780999338953
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 0,
+          "ms": 149.6249559968419,
+          "last_absent_ms": 143.81970599788474,
+          "polls": 26,
+          "max_capture_gap_ms": 6.814748998294817
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 1,
+          "ms": 31.549048999295337,
+          "last_absent_ms": 25.73100899826386,
+          "polls": 5,
+          "max_capture_gap_ms": 8.114316999126459
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 1,
+          "ms": 145.895677000226,
+          "last_absent_ms": 137.30671300072572,
+          "polls": 24,
+          "max_capture_gap_ms": 8.588963999500265
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 2,
+          "ms": 33.38257399809663,
+          "last_absent_ms": 28.183595997688826,
+          "polls": 6,
+          "max_capture_gap_ms": 7.776030997774797
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 2,
+          "ms": 148.29944500161218,
+          "last_absent_ms": 143.07828299934044,
+          "polls": 23,
+          "max_capture_gap_ms": 8.314579998113913
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 3,
+          "ms": 28.726246000587707,
+          "last_absent_ms": 21.784628999739652,
+          "polls": 6,
+          "max_capture_gap_ms": 6.941617000848055
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 3,
+          "ms": 143.77371999944444,
+          "last_absent_ms": 137.58005400086404,
+          "polls": 22,
+          "max_capture_gap_ms": 8.132384999044007
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 4,
+          "ms": 13.174332001653966,
+          "last_absent_ms": 7.9535590011801105,
+          "polls": 3,
+          "max_capture_gap_ms": 5.220773000473855
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 4,
+          "ms": 147.05046800008859,
+          "last_absent_ms": 140.6661080000049,
+          "polls": 24,
+          "max_capture_gap_ms": 7.0978189978632145
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 5,
+          "ms": 13.9371969999047,
+          "last_absent_ms": 8.379150000109803,
+          "polls": 3,
+          "max_capture_gap_ms": 5.558046999794897
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 5,
+          "ms": 144.79950299937627,
+          "last_absent_ms": 138.9874199994665,
+          "polls": 24,
+          "max_capture_gap_ms": 6.994351999310311
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 6,
+          "ms": 15.321865001169499,
+          "last_absent_ms": 9.317814001406077,
+          "polls": 3,
+          "max_capture_gap_ms": 6.004050999763422
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 6,
+          "ms": 147.17089099940495,
+          "last_absent_ms": 140.1781239983393,
+          "polls": 24,
+          "max_capture_gap_ms": 7.925961999717401
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 7,
+          "ms": 26.574290001008194,
+          "last_absent_ms": 20.167564998700982,
+          "polls": 5,
+          "max_capture_gap_ms": 6.406725002307212
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 7,
+          "ms": 152.83825699953013,
+          "last_absent_ms": 146.5425829992455,
+          "polls": 23,
+          "max_capture_gap_ms": 8.753052999963984
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 8,
+          "ms": 15.211851001367904,
+          "last_absent_ms": 9.507804999884684,
+          "polls": 3,
+          "max_capture_gap_ms": 6.226792000234127
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 8,
+          "ms": 145.2257879973331,
+          "last_absent_ms": 138.22898199941847,
+          "polls": 23,
+          "max_capture_gap_ms": 8.497844002704369
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 9,
+          "ms": 31.074703998456243,
+          "last_absent_ms": 22.670540998660726,
+          "polls": 3,
+          "max_capture_gap_ms": 12.00854399939999
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 9,
+          "ms": 135.74279300155467,
+          "last_absent_ms": 129.28130100044655,
+          "polls": 21,
+          "max_capture_gap_ms": 7.877487998484867
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 10,
+          "ms": 14.783688999159494,
+          "last_absent_ms": 10.007001001213212,
+          "polls": 3,
+          "max_capture_gap_ms": 6.044524001481477
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 10,
+          "ms": 145.62988999750814,
+          "last_absent_ms": 140.43720599875087,
+          "polls": 24,
+          "max_capture_gap_ms": 8.186768001905875
+        },
+        {
+          "operation": "key-to-observed-glyph",
+          "sample": 11,
+          "ms": 13.591592000011588,
+          "last_absent_ms": 8.857693999743788,
+          "polls": 3,
+          "max_capture_gap_ms": 5.061465002654586
+        },
+        {
+          "operation": "page-down-to-target-viewport",
+          "sample": 11,
+          "ms": 150.52308500162326,
+          "last_absent_ms": 143.07836100124405,
+          "polls": 24,
+          "max_capture_gap_ms": 7.703684001171496
+        }
+      ],
+      "load_before": [
+        2.0732421875,
+        2.197265625,
+        2.85498046875
+      ],
+      "load_after": [
+        2.125,
+        2.2041015625,
+        2.8466796875
+      ],
+      "clipboard_source_verified": true,
+      "clipboard_checks": [
+        {
+          "full_source": false,
+          "attempts": 1,
+          "wait_ms": 350.85996800262365,
+          "transient_errors": [],
+          "focus_matches_top_level": true
+        },
+        {
+          "full_source": true,
+          "attempts": 1,
+          "wait_ms": 740.0003529983223,
+          "transient_errors": [],
+          "focus_matches_top_level": true
+        }
+      ],
+      "input_box": [
+        252,
+        65,
+        258,
+        75
+      ],
+      "scroll_box": [
+        120,
+        200,
+        480,
+        450
+      ]
+    }
+  ],
+  "method": "XTest injection command launch to first observed expected pixels; includes command and capture latency, not physical keyboard/display latency",
+  "hashes": {
+    "baseline": "cb28a1b4ae66f1722213b76020e92ac86187ffcf6e191a33ecca0724480a0747",
+    "candidate": "45bf3797901047aee75462684159554075998bc5704def0d82bd255244727f16",
+    "sublime": "8b105b1839d7809f60ec186b6c6dcb2d107e22ad23f42c5f8ba7dec67ab43d92"
+  },
+  "runner_sha256": "7d70e23cf97534eb1352a54df4088b3a3bf8e2da237b11779e9255fb19d3dcd2",
+  "fixture": {
+    "lines": 150000,
+    "bytes": 10349952,
+    "language": "text"
+  },
+  "pairs": 3,
+  "samples_per_operation": 12,
+  "requested_poll_ms": 2,
+  "metrics": {
+    "baseline": {
+      "key-to-observed-glyph": {
+        "median_ms": 15.986164999048924,
+        "p95_ms": 17.744208002113737,
+        "samples": 36,
+        "max_capture_gap_ms": 8.627354996860959
+      },
+      "page-down-to-target-viewport": {
+        "median_ms": 11.292264000076102,
+        "p95_ms": 14.389037998626009,
+        "samples": 36,
+        "max_capture_gap_ms": 9.429075998923508
+      }
+    },
+    "candidate": {
+      "key-to-observed-glyph": {
+        "median_ms": 15.56670500212931,
+        "p95_ms": 20.698402000562055,
+        "samples": 36,
+        "max_capture_gap_ms": 9.021118999953615
+      },
+      "page-down-to-target-viewport": {
+        "median_ms": 10.466134997841436,
+        "p95_ms": 13.494242000888335,
+        "samples": 36,
+        "max_capture_gap_ms": 9.426108001207467
+      }
+    },
+    "sublime": {
+      "key-to-observed-glyph": {
+        "median_ms": 16.074334998847917,
+        "p95_ms": 31.549048999295337,
+        "samples": 36,
+        "max_capture_gap_ms": 12.00854399939999
+      },
+      "page-down-to-target-viewport": {
+        "median_ms": 146.9841340003768,
+        "p95_ms": 152.83825699953013,
+        "samples": 36,
+        "max_capture_gap_ms": 11.27674599774764
+      }
+    }
+  }
+}

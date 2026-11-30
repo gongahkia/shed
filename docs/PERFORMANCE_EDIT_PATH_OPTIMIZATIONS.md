@@ -1,5 +1,7 @@
 # Undo, endpoint lookup and source-paint optimization
 
+The newer [memory, startup and matched-input report](PERFORMANCE_MEMORY_STARTUP_INTERACTION.md) repeats ThinkPad measurements against this product and adds current Sublime controls, including unresolved qualification gaps. The figures below describe this preceding round.
+
 The three profiled paths now avoid redundant work: undo trimming avoids whole-history membership scans, absent language endpoints avoid filesystem root discovery, and source foreground painting reuses bounded text layouts. The paired ThinkPad runs show lower typing/paint latency, including event-thread CPU time. This does not establish Sublime parity or a universal memory reduction.
 
 ## Behavior and limits

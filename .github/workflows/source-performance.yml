@@ -42,8 +42,13 @@ jobs:
       - name: Build candidate and baseline
         shell: bash
         run: |
-          mvn -B -ntp -Djava.awt.headless=true -Dtest=SourceOptimizationTest,MarkdownHighlightTest,DocumentFormatPreservationTest,FileBufferTest,VersionedTextSnapshotTest package
+          mvn -B -ntp -DskipTests package
           mvn -B -ntp -DskipTests -f target/performance-baseline/pom.xml package
+      - name: Run reviewed non-native correctness tests
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          python scripts/ci-source-benchmark-tests.py
       - name: Run paired native-JVM model measurements
         shell: bash
         env:
@@ -57,5 +62,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: source-performance-${{ matrix.os }}
-          path: target/source-performance/
+          path: |
+            target/source-performance/
+            target/source-correctness.json
           if-no-files-found: warn

@@ -313,6 +313,7 @@ final class GrammarHighlightService {
     private static final class SnapshotLines {
         private final VersionedTextSnapshot text;
         private final BooleanSupplier cancelled;
+        private final String materialized;
         private String chunk = "";
         private int index;
         private int next;
@@ -322,6 +323,7 @@ final class GrammarHighlightService {
 
         SnapshotLines(VersionedTextSnapshot text, int offset, BooleanSupplier cancelled) {
             this.text = text; this.next = offset; this.cancelled = cancelled;
+            this.materialized = text.materializedText();
         }
 
         private boolean readChunk() {
@@ -333,6 +335,14 @@ final class GrammarHighlightService {
 
         void nextCodeLine() {
             if (cancelled.getAsBoolean()) throw new CancellationException();
+            if (materialized != null) {
+                codeText = materialized; codeStart = next;
+                int newline = materialized.indexOf('\n', next);
+                codeEnd = newline < 0 ? materialized.length() : newline;
+                next = codeEnd + (newline < 0 ? 0 : 1);
+                readCharacters += next - codeStart;
+                return;
+            }
             if (index == chunk.length()) readChunk();
             int newline = chunk.indexOf('\n', index);
             if (newline >= 0) {
@@ -822,8 +832,12 @@ final class GrammarHighlightService {
     private record Line(String text, State start, State end, List<Token> tokens) {}
     private record TagResult(int end, String name, boolean closing, FileType embedded) {}
     private record State(Mode mode, FileType embedded, Mode innerMode, String marker) {
-        static State normal() { return new State(Mode.NORMAL, FileType.TEXT, Mode.NORMAL, ""); }
-        State withEmbedded(FileType type, String marker) { return new State(mode, type, Mode.NORMAL, marker); }
+        private static final State NORMAL = new State(Mode.NORMAL, FileType.TEXT, Mode.NORMAL, "");
+        static State normal() { return NORMAL; }
+        State withEmbedded(FileType type, String marker) {
+            return embedded == type && innerMode == Mode.NORMAL && this.marker.equals(marker)
+                ? this : new State(mode, type, Mode.NORMAL, marker);
+        }
     }
     private enum Mode { NORMAL, BLOCK_COMMENT, DOUBLE, SINGLE, BACKTICK, TRIPLE_DOUBLE, TRIPLE_SINGLE, HTML_COMMENT, HTML_EMBEDDED, FENCE }
 }

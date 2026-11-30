@@ -102,9 +102,13 @@ final class VersionedTextSnapshot {
         return text.toString();
     }
 
-    String text() {
+    String materializedText() {
         var reference = materialized;
-        String value = reference == null ? null : reference.get();
+        return reference == null ? null : reference.get();
+    }
+
+    String text() {
+        String value = materializedText();
         if (value == null) {
             value = substring(0, length());
             // cached flat text must not keep a full extra copy alive for each historical revision

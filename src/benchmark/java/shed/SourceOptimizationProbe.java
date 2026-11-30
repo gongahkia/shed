@@ -59,6 +59,12 @@ public final class SourceOptimizationProbe {
                 if(!tokens.equals(grammar.highlightViewport(text.text(),FileType.JAVA,start,end)))throw new AssertionError("cached lexer differs");rows.add(row);
             }
         }
+        for(var encoding:List.of(StandardCharsets.UTF_8,StandardCharsets.UTF_16LE,StandardCharsets.UTF_16BE))
+            for(String value:List.of("ascii\r\nline\r\n", "α😀\rline\n")){
+                byte[] bytes=TextFileCodec.encodeRaw(value,encoding.name(),true);Path file=Files.write(work.resolve("encoding.txt"),bytes);var buffer=new FileBuffer(file.toFile());buffer.save();
+                if(!Arrays.equals(bytes,Files.readAllBytes(file)))throw new AssertionError("encoding/save bytes changed: "+encoding);
+            }
+        checks.put("encoding_save_roundtrips",true);
         checks.put("java",System.getProperty("java.runtime.version"));checks.put("os",System.getProperty("os.name"));checks.put("arch",System.getProperty("os.arch"));checks.put("samples",samples);
         System.out.println(MiniJson.stringify(Map.of("checks",checks,"samples",rows)));
     }

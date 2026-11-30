@@ -58,10 +58,10 @@ Five alternating launches per editor, independent fresh profiles, 150,000-line /
 | --- | ---: | ---: | ---: |
 | First verified source glyphs, median ms | 1,229.29 | 1,185.26 | 3,329.13 |
 | Window mapped, median ms | 751.73 | 721.96 | 232.87 |
-| PSS at verified glyphs, median MiB | 398.66 | 290.65 | 194.85 |
-| Summed RSS at verified glyphs, median MiB | 411.62 | 303.58 | 245.37 |
+| PSS ~1 s after verified glyphs, median MiB | 398.66 | 290.65 | 194.85 |
+| Summed RSS ~1 s after verified glyphs, median MiB | 411.62 | 303.58 | 245.37 |
 
-PSS fell about 27%, while remaining about 49% above Sublime in this sample. This is a memory snapshot at a specific readiness point, not steady-state or peak memory. The captured Shed frame still has pending syntax colors; Sublime's capture has colors and a minimap. Therefore the source-glyph readiness number **is not equivalent syntax readiness or evidence Shed beats Sublime overall**. Sublime still maps its window much earlier. These comparisons use different default fonts/rendering and no configured live language server. Captures are retained for inspection.
+PSS fell about 27%, while remaining about 49% above Sublime in this sample. Correction: the runner waits one second after source glyphs before sampling memory; the previous table/chart labeled this as memory at verified glyphs. It is neither steady-state nor peak memory. The saved frame was captured at glyph readiness, before that memory sample; the captured Shed frame still has pending syntax colors while Sublime's capture has colors and a minimap. Therefore the source-glyph readiness number **is not equivalent syntax readiness or evidence Shed beats Sublime overall**. Sublime still maps its window much earlier. These comparisons use different default fonts/rendering and no configured live language server. Captures are retained for inspection.
 
 The unchanged typing/paint probe used six alternating fresh JVM pairs per size and 150 measured one-character insert/completed-source-paint samples per revision. It excludes physical keyboard delivery, compositor/GPU presentation and the restoration edit.
 

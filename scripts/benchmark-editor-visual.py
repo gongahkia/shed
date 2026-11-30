@@ -90,7 +90,7 @@ def main():
     if archive:
         paths['candidate-cds'] = paths['candidate']
     templates = {}; observations = []
-    report = {'benchmark_script_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), 'method': 'fresh profile per launch, common first verified source pixels; 20 ms requested polling, captures and scheduling add overhead; no OS cache purge', 'runs': observations, 'artifacts': {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in paths.items()}, 'errors': [], 'exit': 1}
+    report = {'benchmark_script_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), 'method': 'fresh profile per launch, common first verified source pixels; memory sampled after a further one-second wait; 20 ms requested polling, captures and scheduling add overhead; no OS cache purge', 'runs': observations, 'artifacts': {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in paths.items()}, 'errors': [], 'exit': 1}
     if archive:
         report['cds_archive'] = {'path': str(archive), 'sha256': hashlib.sha256(archive.read_bytes()).hexdigest(), 'bytes': archive.stat().st_size}
     if args.shed_launcher:
@@ -167,9 +167,10 @@ def main():
                     raise RuntimeError(f'{name}: expected source pixels did not appear')
                 time.sleep(1)
                 memory = process_memory(process.pid, fixture.root, helper_directory)
+                memory_delay_ms = (time.monotonic() - started) * 1000 - ready_ms
                 if memory['processes'] < 1: raise RuntimeError('no owned live process for memory sample')
                 assert document.read_text() == source
-                observations.append({'editor': name, 'mapped_window_ms': mapped_ms, 'verified_source_pixels_ms': ready_ms, 'polls': polls, 'maximum_poll_gap_ms': max(gaps), **memory, 'load': load})
+                observations.append({'editor': name, 'mapped_window_ms': mapped_ms, 'verified_source_pixels_ms': ready_ms, 'memory_sample_after_source_ms': memory_delay_ms, 'polls': polls, 'maximum_poll_gap_ms': max(gaps), **memory, 'load': load})
                 screenshot.save(output / f'{name}-verified.png')
                 print(json.dumps(observations[-1]), flush=True)
         finally:

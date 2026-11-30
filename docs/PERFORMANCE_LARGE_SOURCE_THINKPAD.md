@@ -19,6 +19,8 @@ Three FileBuffer loads per size in a fresh JVM per revision, ASCII Java fixtures
 
 ## Actual desktop file readiness and memory
 
+Memory sampling correction: the visual runner waits one second after first verified source glyphs before reading PSS/RSS. The saved screenshot is from glyph readiness, not that later memory sample. These figures are neither steady-state nor peak memory.
+
 Three fresh profiles per editor and size, alternating forward/reverse order, private Xvfb, 1120×760 windows, Java 21 with 64–512 MiB heap bounds, same generated Java source per size. AppCDS is disabled in these direct-JVM comparisons. Source pixels are matched against an OCR-verified independently calibrated crop after geometry verification. This includes startup, file loading and first verified source glyphs, not full-document syntax convergence or equivalent language-service capability.
 
 | Fixture | Previous Shed median ms | Candidate Shed median ms | Sublime 4215 median ms | Candidate / Sublime PSS median MiB |

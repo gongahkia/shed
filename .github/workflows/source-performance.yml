@@ -48,11 +48,11 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          python scripts/ci-source-benchmark-tests.py
+          python scripts/ci-portable-tests.py
       - name: Check preserved macOS rendering baseline
         if: always() && runner.os == 'macOS'
         shell: bash
-        run: SHED_RENDER_BASELINE_CONTROL=1 python scripts/ci-source-benchmark-tests.py
+        run: SHED_RENDER_BASELINE_CONTROL=1 python scripts/ci-portable-tests.py
       - name: Run paired native-JVM model measurements
         if: ${{ !cancelled() }}
         shell: bash

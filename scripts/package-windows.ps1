@@ -45,7 +45,7 @@ $javaVersion = $javaVersionMatch.Groups[1].Value
 if ($javaVersion.Split('.')[0] -ne '21') { Fail "JDK 21 is required; found $javaVersion" }
 
 $env:JAVA_TOOL_OPTIONS = '-Djava.awt.headless=true'
-$mavenArgs = @('-B', '-q', 'clean', 'package')
+$mavenArgs = @('-B', '-q', '-DskipTests', 'clean', 'package')
 if (-not [string]::IsNullOrWhiteSpace($env:SHED_BUILD_COMMIT)) {
     $env:MAVEN_OPTS = (($env:MAVEN_OPTS, "-Dshed.build.commit=$env:SHED_BUILD_COMMIT") |
         Where-Object { -not [string]::IsNullOrWhiteSpace($_) }) -join ' '

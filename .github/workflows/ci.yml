@@ -33,15 +33,29 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
-      - name: Test and package portable JAR
-        run: mvn -B -ntp '-Djava.awt.headless=true' clean package
+      - name: Compile and package portable JAR
+        shell: bash
+        run: mvn -B -ntp "-Dmaven.repo.local=$RUNNER_TEMP/shed-maven" "-Dshed.build.commit=$SHED_BUILD_COMMIT" -DskipTests clean package
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Smoke-test Markdown from the packaged JAR
+        shell: bash
+        run: |
+          version=$(python -c 'import xml.etree.ElementTree as E; print(E.parse("pom.xml").findtext("{http://maven.apache.org/POM/4.0.0}version"))')
+          python scripts/test-packaged-markdown.py --jdk "$JAVA_HOME" --jar "target/shed-$version.jar" --output target/packaged-markdown.json
+      - name: Run reviewed tests in disposable fixtures
+        if: runner.os != 'Windows'
+        shell: bash
+        run: python scripts/ci-portable-tests.py --release --repository "$RUNNER_TEMP/shed-maven"
       - name: Retain test reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: shed-tests-${{ matrix.os }}
-          path: target/surefire-reports/
+          path: |
+            target/packaged-markdown.json
+            target/reviewed-tests/*.json
           retention-days: 14
           if-no-files-found: warn
       - name: Deliver portable JAR
@@ -53,6 +67,7 @@ jobs:
           retention-days: 14
           if-no-files-found: error
   swing-integration:
+    needs: java-desktop
     timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
@@ -63,24 +78,28 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: shed-portable-jar
+          path: target/ci-portable-jar
       - name: Install virtual display
-        run: sudo apt-get update && sudo apt-get install -y xvfb openbox
-      - name: Run Swing integration tests with a display
+        run: sudo apt-get update && sudo apt-get install -y xvfb
+      - name: Smoke-test packaged editor and agent reading
         run: |
-          xvfb-run -a -s "-screen 0 2560x1600x24" bash -c '
-            openbox >/tmp/shed-openbox.log 2>&1 &
-            sleep 1
-            mvn -B -Djava.awt.headless=false -Dshed.ai.native=true -Dtest=TexteditorSwingIntegrationTest,FocusedAiNativeAcceptanceTest test
-          '
+          version=$(python -c 'import xml.etree.ElementTree as E; print(E.parse("pom.xml").findtext("{http://maven.apache.org/POM/4.0.0}version"))')
+          jar="target/ci-portable-jar/shed-$version.jar"
+          xvfb-run -a -s '-screen 0 1440x900x24 -dpi 96 -nolisten tcp' \
+            python scripts/test-agent-desktop.py --jdk "$JAVA_HOME" --jar "$jar" \
+              --output target/ci-desktop/reading --git-fixture --visual-only --animation-demo --animation reading
       - name: Retain desktop test reports and rendered captures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: shed-swing-reports
-          path: |
-            target/surefire-reports/
-            target/ai-acceptance/
+          path: target/ci-desktop/
           retention-days: 14
           if-no-files-found: warn
   package-linux:

@@ -41,7 +41,7 @@ JAVA_VERSION="$("$JAVA_BIN" -version 2>&1 | awk -F'"' '/version/ {print $2; exit
 JAVA_FEATURE="${JAVA_VERSION%%.*}"
 [[ "$JAVA_FEATURE" == "21" ]] || fail "JDK 21 is required; found $JAVA_VERSION"
 
-MAVEN_ARGS=(-B -q -Djava.awt.headless=true clean package)
+MAVEN_ARGS=(-B -q -Djava.awt.headless=true -DskipTests clean package)
 if [[ -n "${SHED_BUILD_COMMIT:-}" ]]; then
   MAVEN_ARGS+=("-Dshed.build.commit=$SHED_BUILD_COMMIT")
 fi

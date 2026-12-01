@@ -122,12 +122,12 @@ class LspTransportConcurrencyTest {
             var firstRequest = peer.await("textDocument/hover");
             try {
                 second.start(); assertTrue(entered.await(2, TimeUnit.SECONDS));
-                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-                while (second.getState() == Thread.State.RUNNABLE && System.nanoTime() < deadline) Thread.onSpinWait();
+                var secondRequest = peer.await("textDocument/definition");
                 second.interrupt();
+                assertEquals(secondRequest.get("id"), MiniJson.asObject(peer.await("$/cancelRequest").get("params")).get("id"));
                 assertTrue(cancelled.await(1, TimeUnit.SECONDS), "cancelled definition still waits for unrelated transport owner");
                 assertTrue(first.isAlive(), "the held peer response must still be outstanding");
-                assertTrue(peer.requests.stream().noneMatch(request -> "textDocument/definition".equals(request.get("method"))));
+
             } finally {
                 peer.respond(firstRequest, java.util.Map.of("contents", "hover"));
                 first.join(3000); second.interrupt(); second.join(3000); client.stop();
@@ -169,20 +169,74 @@ class LspTransportConcurrencyTest {
                 var definition = workers.submit(() -> client.definition("file:///source.java", 0, 2));
                 var defRequest = peer.await("textDocument/definition");
                 var completion = workers.submit(() -> client.completion("file:///source.java", 0, 2));
-                // Both features may wait, but their transport serialization must not hold the EDT.
+                // The completion response can overtake the held definition response.
                 CountDownLatch input = new CountDownLatch(1);
                 javax.swing.SwingUtilities.invokeLater(input::countDown);
                 assertTrue(input.await(2, TimeUnit.SECONDS));
-                peer.respond(defRequest, InProcessLspFixture.location("file:///definition.java"));
                 var compRequest = peer.await("textDocument/completion");
                 peer.respond(compRequest, java.util.List.of(java.util.Map.of("label", "completion-value")));
-                assertEquals("file:///definition.java", definition.get(2, TimeUnit.SECONDS).getUri());
                 assertEquals("completion-value", completion.get(2, TimeUnit.SECONDS).getFirst().getLabel());
+                assertFalse(definition.isDone());
+                peer.respond(defRequest, InProcessLspFixture.location("file:///definition.java"));
+                assertEquals("file:///definition.java", definition.get(2, TimeUnit.SECONDS).getUri());
                 var references = workers.submit(() -> client.references("file:///source.java", 0, 2, true));
                 var refsRequest = peer.await("textDocument/references");
                 peer.respond(refsRequest, InProcessLspFixture.location("file:///references.java"));
                 assertEquals("file:///references.java", references.get(2, TimeUnit.SECONDS).getFirst().getUri());
             } finally { workers.shutdownNow(); assertTrue(workers.awaitTermination(3, TimeUnit.SECONDS)); client.stop(); }
+        }
+    }
+
+    @Test void queuedDocumentWritesPreserveOrderAndDoNotBlockTheEdt() throws Exception {
+        try (var peer = new InProcessLspFixture();
+             var workers = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            var client = peer.client();
+            peer.await("initialized");
+            var pause = peer.pauseDocumentOpen();
+            String uri = "file:///source.java";
+            try {
+                javax.swing.SwingUtilities.invokeLater(() -> client.didOpen(uri, "java", "abc", 1));
+                assertTrue(pause.reached().await(2, TimeUnit.SECONDS));
+                var edtRan = new CountDownLatch(1);
+                javax.swing.SwingUtilities.invokeLater(() -> {
+                    client.didChange(uri, 2, "abcd");
+                    edtRan.countDown();
+                });
+                assertTrue(edtRan.await(1, TimeUnit.SECONDS), "the server pipe held the Swing event thread");
+                var completion = workers.submit(() -> client.completion(uri, 0, 4));
+                pause.release().countDown();
+                assertEquals("textDocument/didOpen", peer.requests.poll(2, TimeUnit.SECONDS).get("method"));
+                assertEquals("textDocument/didChange", peer.requests.poll(2, TimeUnit.SECONDS).get("method"));
+                var request = peer.requests.poll(2, TimeUnit.SECONDS);
+                assertEquals("textDocument/completion", request.get("method"));
+                peer.respond(request, java.util.List.of(java.util.Map.of("label", "abcd")));
+                assertEquals("abcd", completion.get(2, TimeUnit.SECONDS).getFirst().getLabel());
+            } finally {
+                pause.release().countDown();
+                client.stop();
+            }
+        }
+    }
+
+    @Test void olderSameVersionPullCannotReplaceANewerReport() throws Exception {
+        try (var peer = new InProcessLspFixture(true);
+             var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var client = peer.client();
+            String uri = "file:///source.java";
+            try {
+                client.didOpen(uri, "java", "text");
+                var old = workers.submit(() -> client.pullDiagnostics(uri));
+                var oldRequest = peer.await("textDocument/diagnostic");
+                var current = workers.submit(() -> client.pullDiagnostics(uri));
+                var currentRequest = peer.await("textDocument/diagnostic");
+                peer.respond(currentRequest, java.util.Map.of("kind", "full", "items", java.util.List.of()));
+                assertTrue(current.get(2, TimeUnit.SECONDS).isEmpty());
+                peer.respond(oldRequest, java.util.Map.of("kind", "full", "items", java.util.List.of(java.util.Map.of("message", "stale"))));
+                assertTrue(old.get(2, TimeUnit.SECONDS).isEmpty());
+                assertTrue(client.diagnosticReport(uri).entries().isEmpty());
+            } finally {
+                client.stop();
+            }
         }
     }
 

@@ -2861,14 +2861,6 @@ final class LspController {
     }
 
 
-    void pollLspNotifications(FileBuffer buffer) {
-        LspClient client = existingLspClient(buffer);
-        if (client != null) {
-            client.drainNotifications();
-        }
-    }
-
-
     LspClient existingLspClient(FileBuffer buffer) {
         if (buffer == null || !buffer.hasFilePath()) {
             return null;

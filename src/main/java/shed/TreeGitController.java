@@ -18,9 +18,11 @@ final class TreeGitController {
     private enum InteractiveGitView { BRANCHES, LOG }
 
     private final Texteditor editor;
+    private File treeWorkingDirectory;
     private File cachedGitRoot;
     private File cachedGitWorkingDirectory;
     private boolean cachedGitRootResolved;
+    private int gitContextJobId = -1;
     private final ProjectFileScanner projectFileScanner;
     private final Map<Path, WorkspaceIndexService> finderIndexes = new java.util.concurrent.ConcurrentHashMap<>();
     private int finderJobId = -1;
@@ -405,7 +407,6 @@ final class TreeGitController {
         setWorkspaceTreeRoot(root, false);
         mountExplorer(root);
         editor.explorerSidebar.open(true);
-        editor.fileExplorer.refreshExternalChanges();
         editor.fileExplorer.focusTree();
         return "File sidebar opened";
     }
@@ -414,21 +415,18 @@ final class TreeGitController {
     private void mountExplorer(File root) {
         if (editor.fileExplorer != null && root.equals(explorerRoot)) return;
         explorerRoot = root;
-        editor.fileExplorer = new FileTreePanel(editor, root, this::listTreeChildren,
+        editor.fileExplorer = new FileTreePanel(editor, root, this::unsortedTreeChildren,
             file -> editor.showMessage(openTreeFile(file)), () -> { });
         editor.explorerSidebar.explorer(editor.fileExplorer);
     }
 
     void setWorkspaceTreeRoot(File root, boolean showTree) {
         editor.treeRoot = root == null ? null : WorkspaceRootResolver.normalizedIdentity(root.toPath()).toFile();
-        cachedGitRoot = null;
-        cachedGitWorkingDirectory = null;
-        cachedGitRootResolved = false;
-        if (editor.treeRoot != null) editor.workspaceController.observeTreeRoot(editor.treeRoot);
-        File treeGitRoot = resolveGitRoot();
-        editor.gitBranch = treeGitRoot == null ? "" : resolveBranchName(treeGitRoot);
-        editor.updateStatusBar();
-        editor.refreshGitGutter();
+        File tree = editor.treeRoot;
+        treeWorkingDirectory = tree == null || tree.isDirectory() ? tree : tree.getParentFile();
+        if (tree != null) editor.workspaceController.observeTreeRoot(tree);
+        if (gitContextJobId < 0) cachedGitRootResolved = false;
+        refreshGitGutter();
         if (editor.treeRoot == null) {
             editor.fileExplorer = null; explorerRoot = null;
             if (editor.explorerSidebar != null) editor.explorerSidebar.explorer(null);
@@ -481,9 +479,13 @@ final class TreeGitController {
     }
 
 
-    File[] listTreeChildren(File directory) {
-        File[] children = directory.listFiles(file -> (!editor.shouldSkipHiddenPath(file)||ExternalChangeSnapshot.safeHiddenName(file.getName()))
+    private File[] unsortedTreeChildren(File directory) {
+        return directory.listFiles(file -> (!editor.shouldSkipHiddenPath(file) || ExternalChangeSnapshot.safeHiddenName(file.getName()))
             && (editor.workspaceController == null || !editor.workspaceController.isExplorerExcluded(file)));
+    }
+
+    File[] listTreeChildren(File directory) {
+        File[] children = unsortedTreeChildren(directory);
         if (children == null || children.length == 0) {
             return new File[0];
         }
@@ -1076,7 +1078,11 @@ final class TreeGitController {
 
 
     File resolveGitRoot() {
-        CommandResult result = runCommand(gitWorkingDirectory(), List.of("git", "rev-parse", "--show-toplevel"));
+        return resolveGitRoot(gitWorkingDirectory(), null);
+    }
+
+    private File resolveGitRoot(File directory, AsyncJobService.JobToken token) {
+        CommandResult result = runCommand(directory, List.of("git", "rev-parse", "--show-toplevel"), token);
         if (result.exitCode != 0) {
             return null;
         }
@@ -1094,12 +1100,7 @@ final class TreeGitController {
             File parent = new File(buffer.getFilePath()).getParentFile();
             if (parent != null) return parent;
         }
-        if (editor.treeRoot != null) {
-            if (editor.treeRoot.isDirectory()) return editor.treeRoot;
-            File parent = editor.treeRoot.getParentFile();
-            if (parent != null) return parent;
-        }
-        return new File(".");
+        return treeWorkingDirectory == null ? new File(".") : treeWorkingDirectory;
     }
 
 
@@ -1135,21 +1136,47 @@ final class TreeGitController {
     }
 
 
+    void refreshGitContext() {
+        File directory = gitWorkingDirectory().toPath().toAbsolutePath().normalize().toFile();
+        if (!directory.equals(cachedGitWorkingDirectory)) {
+            if (gitContextJobId >= 0) editor.asyncJobService.cancel(gitContextJobId);
+            gitContextJobId = -1;
+            cachedGitWorkingDirectory = directory;
+            cachedGitRoot = null;
+            cachedGitRootResolved = false;
+            editor.gitBranch = "";
+            editor.requestStatusBarRefresh();
+        }
+        if (cachedGitRootResolved || gitContextJobId >= 0) return;
+        gitContextJobId = editor.asyncJobService.submit("Git workspace context", token -> {
+            File root = resolveGitRoot(directory, token);
+            String branch = root == null || token.isCancelled() ? "" : resolveBranchName(root, token);
+            if ("HEAD".equals(branch) && !token.isCancelled()) {
+                CommandResult detached = runCommand(root, List.of("git", "rev-parse", "--short", "HEAD"), token);
+                if (detached.exitCode == 0) branch = detached.stdout.strip();
+            }
+            return new GitContext(root, branch);
+        }, (job, context, error) -> {
+            if (job.getId() != gitContextJobId) return;
+            gitContextJobId = -1;
+            if (editor.closingDown || !directory.equals(gitWorkingDirectory().toPath().toAbsolutePath().normalize().toFile())
+                || error != null || context == null) return;
+            cachedGitRoot = context.root();
+            cachedGitRootResolved = true;
+            editor.gitBranch = context.branch();
+            editor.requestStatusBarRefresh();
+            refreshGitGutter();
+        });
+    }
+
+    private record GitContext(File root, String branch) { }
+
     void refreshGitGutter() {
+        refreshGitContext();
         FileBuffer buffer = editor.getCurrentBuffer();
         if (buffer == null || !buffer.hasFilePath()) return;
         editor.clearGitBlameCache();
         String filePath = buffer.getFilePath();
-        File workingDirectory = gitWorkingDirectory().getAbsoluteFile();
-        if (!workingDirectory.equals(cachedGitWorkingDirectory)) {
-            cachedGitWorkingDirectory = workingDirectory;
-            cachedGitRoot = null;
-            cachedGitRootResolved = false;
-        }
-        if (!cachedGitRootResolved) {
-            cachedGitRoot = resolveGitRoot();
-            cachedGitRootResolved = true;
-        }
         File gitRoot = cachedGitRoot;
         if (gitRoot == null) return;
         if (gitGutterJobId >= 0) {
@@ -1389,7 +1416,11 @@ final class TreeGitController {
     }
 
     private String resolveBranchName(File gitRoot) {
-        CommandResult result = runCommand(gitRoot, List.of("git", "rev-parse", "--abbrev-ref", "HEAD"));
+        return resolveBranchName(gitRoot, null);
+    }
+
+    private String resolveBranchName(File gitRoot, AsyncJobService.JobToken token) {
+        CommandResult result = runCommand(gitRoot, List.of("git", "rev-parse", "--abbrev-ref", "HEAD"), token);
         return result.exitCode == 0 ? result.stdout.strip() : "";
     }
 

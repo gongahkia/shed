@@ -152,6 +152,39 @@ class GrammarHighlightServiceTest {
         assertTrue(compareTail(grammar, cache, text).scanStart() > 0);
     }
 
+    @Test
+    void idleCheckpointSlicesAccelerateADeepJumpAndRespectMultilineEdits() {
+        var grammar = new GrammarHighlightService();
+        var before = VersionedTextSnapshot.of("public class Sample {} // comment\n".repeat(24_000));
+        var cache = new GrammarHighlightService.LexicalCache(FileType.JAVA);
+        long generation = cache.bind(before);
+        while (grammar.warmCheckpoints(before, cache, generation, 4096, () -> false)) { }
+        assertEquals(before.lineCount() - 1, cache.lastVerifiedLine(before, generation));
+        var warm = compareTail(grammar, cache, before);
+        assertTrue(warm.scannedLines() < 256);
+
+        var after = before.replace(0, 0, "/*\n");
+        cache.changed(before, after, 0, 0);
+        assertFalse(grammar.warmCheckpoints(before, cache, generation, 4096, () -> false));
+        while (grammar.warmCheckpoints(after, cache, cache.bind(after), 4096, () -> false)) { }
+        assertTrue(compareTail(grammar, cache, after).tokens().stream()
+            .allMatch(token -> token.scope() == GrammarHighlightService.Scope.COMMENT));
+    }
+
+    @Test
+    void aWarmSliceRetainsProgressBeforeTheFirstRegularCheckpoint() {
+        var grammar = new GrammarHighlightService();
+        var text = VersionedTextSnapshot.of("class Sample {}\n".repeat(24_000));
+        var cache = new GrammarHighlightService.LexicalCache(FileType.JAVA);
+        long generation = cache.bind(text);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        assertTrue(grammar.warmCheckpoints(text, cache, generation, 4096, () -> calls.incrementAndGet() > 40));
+        int interruptedAt = cache.lastVerifiedLine(text, generation);
+        assertTrue(interruptedAt > 0 && interruptedAt < 128);
+        while (grammar.warmCheckpoints(text, cache, generation, 4096, () -> false)) { }
+        assertTrue(compareTail(grammar, cache, text).scannedLines() < 256);
+    }
+
     private GrammarHighlightService.LexicalResult compareTail(GrammarHighlightService grammar,
             GrammarHighlightService.LexicalCache cache, VersionedTextSnapshot text) {
         int start = text.lineStartOffset(text.lineCount() - 3);

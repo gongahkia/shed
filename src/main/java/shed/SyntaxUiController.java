@@ -16,7 +16,12 @@ final class SyntaxUiController {
     static final int MAX_FULL_SYNTAX_CHARS = 750_000;
     static final int MAX_FULL_SYNTAX_LINES = 20_000;
     private static final int VIRTUAL_SYNTAX_CONTEXT_LINES = 120;
-    private static final int SYNTAX_VIEWPORT_MARGIN_LINES = 32;
+    private static final int SYNTAX_VIEWPORT_MARGIN_LINES = 12;
+    private static final int INITIAL_SYNTAX_CONTEXT_LINES = 32;
+    private static final int SYNTAX_WARM_IDLE_MS = 200;
+    private static final int SYNTAX_WARM_PAUSE_MS = 25;
+    private static final int SYNTAX_WARM_SLICE_LINES = 4096;
+    private static final long SYNTAX_WARM_SLICE_NANOS = 12_000_000;
     private static final int SYNTAX_EDIT_COALESCE_MS = 32;
     private static final int EDIT_IDLE_DEBOUNCE_MS = 120;
     private static final int LARGE_SYMBOL_IDLE_DEBOUNCE_MS = 1_200;
@@ -25,6 +30,7 @@ final class SyntaxUiController {
     private final Texteditor editor;
     private int highlightedLine = -1;
     private Timer syntaxHighlightTimer;
+    private Timer syntaxWarmTimer;
     private Timer symbolRefreshTimer;
     private Timer gitBlameTimer;
     private FileBuffer cachedSymbolBuffer;
@@ -138,6 +144,7 @@ final class SyntaxUiController {
         paintedSyntaxText = null;
         paintedSyntaxArea = null;
         if (syntaxHighlightTimer != null) syntaxHighlightTimer.stop();
+        if (syntaxWarmTimer != null) syntaxWarmTimer.stop();
         if (symbolRefreshTimer != null) symbolRefreshTimer.stop();
         if (gitBlameTimer != null) gitBlameTimer.stop();
         clearGitBlameCache();
@@ -260,6 +267,7 @@ final class SyntaxUiController {
     }
 
     void scheduleSyntaxHighlighting() {
+        if (syntaxWarmTimer != null) syntaxWarmTimer.stop();
         if (syntaxHighlightTimer == null) {
             syntaxHighlightTimer = new Timer(SYNTAX_EDIT_COALESCE_MS, event -> applySyntaxHighlighting());
             syntaxHighlightTimer.setRepeats(false);
@@ -498,8 +506,17 @@ final class SyntaxUiController {
     }
 
 
+    void applyInitialThemeColors() {
+        editor.editorUiController.applyInitialUiTheme();
+        applyEditorThemeColors();
+    }
+
     void applyThemeColors() {
         editor.editorUiController.applyUiTheme();
+        applyEditorThemeColors();
+    }
+
+    private void applyEditorThemeColors() {
         if (editor.toolWindowHost != null) editor.toolWindowHost.refreshAppearance();
         if (editor.inlineFindBar != null) editor.inlineFindBar.refreshAppearance();
         if (editor.openEditorsBar != null) editor.openEditorsBar.refreshAppearance();
@@ -566,6 +583,7 @@ final class SyntaxUiController {
         if (syntaxShutdown) return;
         FileBuffer buffer = editor.getCurrentBuffer();
         if (!shouldHighlightSyntax(buffer) || buffer.textSnapshot().length() == 0) {
+            if (syntaxWarmTimer != null) syntaxWarmTimer.stop();
             syntaxGeneration++;
             pendingSyntax = null;
             clearSyntaxHighlighting();
@@ -581,8 +599,10 @@ final class SyntaxUiController {
         SyntaxRequest latest = pendingSyntax != null ? pendingSyntax
             : runningSyntax != null && runningSyntax.generation() == syntaxGeneration ? runningSyntax : installedSyntax;
         if (coversViewport(latest, buffer, text, visible, colors, whitespace)) return;
+        if (syntaxWarmTimer != null) syntaxWarmTimer.stop();
         long generation = ++syntaxGeneration;
-        Range padded = virtualized ? syntaxViewport(text) : visible;
+        boolean initial = installedSyntax == null || installedSyntax.text() != text;
+        Range padded = !virtualized ? visible : initial ? syntaxViewport(text, INITIAL_SYNTAX_CONTEXT_LINES) : syntaxViewport(text);
         GrammarHighlightService.LexicalCache cache = virtualized && buffer.getFileType() != FileType.HTML ? lexicalCache(buffer) : null;
         long cacheGeneration = cache == null ? 0 : cache.bind(text);
         SyntaxRequest request = new SyntaxRequest(buffer, text, buffer.getFileType(), colors,
@@ -606,6 +626,38 @@ final class SyntaxUiController {
         runningSyntax = request;
         syntaxJobId = editor.asyncJobService.submit("Syntax highlighting", token -> highlightSnapshot(request, token),
             (snapshot, result, error) -> applySyntaxSnapshot(snapshot, result, error));
+    }
+
+    private void scheduleSyntaxWarm(int delay) {
+        if (syntaxWarmTimer == null) {
+            syntaxWarmTimer = new Timer(delay, event -> startSyntaxWarm());
+            syntaxWarmTimer.setRepeats(false);
+        }
+        syntaxWarmTimer.setInitialDelay(delay);
+        syntaxWarmTimer.restart();
+    }
+
+    private void startSyntaxWarm() {
+        SyntaxRequest request = installedSyntax;
+        if (syntaxShutdown || syntaxJobId >= 0 || request == null || request.lexicalCache() == null
+            || request.generation() != syntaxGeneration || request.buffer() != editor.getCurrentBuffer()
+            || request.text() != request.buffer().textSnapshot() || paintedSyntaxArea != editor.writingArea) return;
+        int last = request.lexicalCache().lastVerifiedLine(request.text(), request.cacheGeneration());
+        if (last < 0 || last >= request.text().lineCount() - 1) return;
+        // Use the same slot as foreground syntax so only one scan can publish cache state.
+        syntaxJobId = editor.asyncJobService.submit("Warm syntax checkpoints", token -> {
+            long started = System.nanoTime();
+            boolean more = editor.grammarHighlightService.warmCheckpoints(request.text(), request.lexicalCache(),
+                request.cacheGeneration(), SYNTAX_WARM_SLICE_LINES, () -> token.isCancelled()
+                    || request.generation() != syntaxGeneration || System.nanoTime() - started >= SYNTAX_WARM_SLICE_NANOS);
+            editor.perfService.recordDuration("syntax.warm", started, "fromLine=" + last);
+            return more;
+        }, (job, more, error) -> {
+            if (!finishSyntaxJob(job)) return;
+            if (!syntaxShutdown && request.generation() == syntaxGeneration && Boolean.TRUE.equals(more)) {
+                scheduleSyntaxWarm(SYNTAX_WARM_PAUSE_MS);
+            }
+        });
     }
 
     private GrammarHighlightService.LexicalCache lexicalCache(FileBuffer buffer) {
@@ -692,8 +744,8 @@ final class SyntaxUiController {
         return new SyntaxResult(request, List.copyOf(spans), trailingWhitespace);
     }
 
-    private void applySyntaxSnapshot(AsyncJobService.JobSnapshot job, SyntaxResult result, Exception error) {
-        if (job == null || job.getId() != syntaxJobId) return;
+    private boolean finishSyntaxJob(AsyncJobService.JobSnapshot job) {
+        if (job == null || job.getId() != syntaxJobId) return false;
         syntaxJobId = -1;
         runningSyntax = null;
         if (!syntaxShutdown && pendingSyntax != null) {
@@ -701,6 +753,11 @@ final class SyntaxUiController {
             pendingSyntax = null;
             startSyntaxJob(next);
         }
+        return true;
+    }
+
+    private void applySyntaxSnapshot(AsyncJobService.JobSnapshot job, SyntaxResult result, Exception error) {
+        if (!finishSyntaxJob(job)) return;
         if (syntaxShutdown || job.getStatus() != AsyncJobService.Status.SUCCEEDED || result == null || error != null) return;
         SyntaxRequest request = result.request();
         if (request.generation() != syntaxGeneration || request.buffer() != editor.getCurrentBuffer()
@@ -721,6 +778,7 @@ final class SyntaxUiController {
         }
         editor.applyBracketHighlighting();
         editor.writingArea.repaint();
+        if (request.lexicalCache() != null) scheduleSyntaxWarm(SYNTAX_WARM_IDLE_MS);
     }
 
     List<SyntaxSpan> currentSyntaxSpans(JTextArea area) {

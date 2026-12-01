@@ -13,11 +13,17 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.ReentrantLock;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class LspClient {
     private static final int MAX_CODE_LENSES = 500;
@@ -599,20 +605,23 @@ public class LspClient {
 
     private final Process process;
     private final BufferedOutputStream stdin;
-    private final BlockingQueue<Map<String, Object>> messageQueue;
-    private final List<Map<String, Object>> deferredMessages;
-    record DiagnosticReport(Integer version, List<Diagnostic> entries, long receivedNanos) { }
+    private final ThreadPoolExecutor writer = serialExecutor("shed-lsp-writer", 256);
+    private final ThreadPoolExecutor serverRequests = serialExecutor("shed-lsp-server-requests", 32);
+    private final Map<Integer, PendingRequest> pendingReplies = new ConcurrentHashMap<>();
+    private final Semaphore requestSlots = new Semaphore(128);
+    private final AtomicBoolean stopping = new AtomicBoolean();
+    private final AtomicBoolean closed = new AtomicBoolean();
+    private final AtomicInteger requestIds = new AtomicInteger();
+
+    record DiagnosticReport(Integer version, List<Diagnostic> entries, long receivedNanos, long freshnessNanos) { }
     private final Map<String, DiagnosticReport> diagnostics;
     private final Map<String, Integer> diagnosticDocumentVersions = new ConcurrentHashMap<>();
     private record PullDiagnosticReport(String id, List<Diagnostic> entries) { }
     private final Map<String, PullDiagnosticReport> pullDiagnosticReports;
-    private final Set<Integer> staleRequestIds;
-    private final ReentrantLock requestLock = new ReentrantLock();
     private final LspFeatureSettings featureSettings;
-    private WorkspaceEditHandler workspaceEditHandler;
+    private volatile WorkspaceEditHandler workspaceEditHandler;
     private volatile Runnable diagnosticsChangedHandler;
-    private int requestId;
-    private boolean initialized;
+    private volatile boolean initialized;
     private LspCapabilityModel capabilityModel;
     private DocumentSyncKind documentSyncKind;
     private List<String> semanticTokenTypes;
@@ -662,13 +671,9 @@ public class LspClient {
     LspClient(Process process, String rootUri, LspFeatureSettings featureSettings) throws IOException {
         this.process = java.util.Objects.requireNonNull(process);
         this.stdin = new BufferedOutputStream(process.getOutputStream());
-        this.messageQueue = new LinkedBlockingQueue<>();
-        this.deferredMessages = new ArrayList<>();
         this.diagnostics = new ConcurrentHashMap<>();
         this.pullDiagnosticReports = new ConcurrentHashMap<>();
-        this.staleRequestIds = ConcurrentHashMap.newKeySet();
         this.featureSettings = featureSettings == null ? LspFeatureSettings.defaults() : featureSettings;
-        this.requestId = 0;
         this.initialized = false;
         this.capabilityModel = LspCapabilityModel.uninitialized();
         this.documentSyncKind = DocumentSyncKind.FULL;
@@ -678,7 +683,12 @@ public class LspClient {
         this.codeLensResolveSupported = false;
         this.documentLinkResolveSupported = false;
         startReaderThread();
-        initialize(rootUri);
+        try {
+            initialize(rootUri);
+        } catch (IOException | RuntimeException failure) {
+            closeTransport();
+            throw failure;
+        }
     }
 
     private static List<String> commandLine(String command, String[] args) {
@@ -708,7 +718,7 @@ public class LspClient {
     }
 
     public boolean isAlive() {
-        return initialized && process.isAlive();
+        return initialized && !stopping.get() && !closed.get() && process.isAlive();
     }
 
     public boolean supports(LspCapability capability) {
@@ -1290,10 +1300,11 @@ public class LspClient {
         PullDiagnosticReport previous = pullDiagnosticReports.get(uri);
         if (previous != null) params.put("previousResultId", previous.id());
         Integer expected = diagnosticDocumentVersions.get(uri);
+        long requestedAt = System.nanoTime();
         Map<String, Object> response = sendRequest("textDocument/diagnostic", params, 3000L);
         Map<String, Object> result = MiniJson.asObject(response == null ? null : response.get("result"));
         List<Diagnostic> parsed = pullDiagnosticEntries(result, previous);
-        if (parsed == null || !storePullDiagnostics(uri, expected, previous, result, parsed)) return List.of();
+        if (parsed == null || !storePullDiagnostics(uri, expected, previous, result, parsed, requestedAt)) return List.of();
         Runnable handler = diagnosticsChangedHandler;
         if (handler != null) handler.run();
         return parsed;
@@ -1309,6 +1320,7 @@ public class LspClient {
             previousResultIds.add(Map.of("uri", entry.getKey(), "value", entry.getValue().id()));
         }
         Map<String, Integer> expectedVersions = Map.copyOf(diagnosticDocumentVersions);
+        long requestedAt = System.nanoTime();
         Map<String, Object> response = sendRequest("workspace/diagnostic", Map.of("previousResultIds", previousResultIds), 5000L);
         Map<String, Object> result = MiniJson.asObject(response == null ? null : response.get("result"));
         List<Object> reports = MiniJson.asArray(result == null ? null : result.get("items"));
@@ -1323,7 +1335,7 @@ public class LspClient {
             List<Diagnostic> entries = pullDiagnosticEntries(report, prior);
             Integer version = MiniJson.asInt(report.get("version"));
             if (entries != null && storePullDiagnostics(uri, version == null ? expectedVersions.get(uri) : version,
-                prior, report, entries)) changed.put(uri, entries);
+                prior, report, entries, requestedAt)) changed.put(uri, entries);
         }
         Runnable handler = diagnosticsChangedHandler;
         if (!changed.isEmpty() && handler != null) handler.run();
@@ -1340,12 +1352,14 @@ public class LspClient {
     }
 
     private boolean storePullDiagnostics(String uri, Integer version, PullDiagnosticReport previous,
-                                         Map<String, Object> result, List<Diagnostic> entries) {
+                                         Map<String, Object> result, List<Diagnostic> entries, long requestedAt) {
         synchronized (diagnostics) {
             if (!java.util.Objects.equals(version, diagnosticDocumentVersions.get(uri))) return false;
+            var installed = diagnostics.get(uri);
+            if (installed != null && installed.freshnessNanos() > requestedAt) return false;
             // An unchanged response refers to its request's previousResultId.
             if ("unchanged".equals(result.get("kind")) && pullDiagnosticReports.get(uri) != previous) return false;
-            diagnostics.put(uri, new DiagnosticReport(version, entries, System.nanoTime()));
+            diagnostics.put(uri, new DiagnosticReport(version, entries, System.nanoTime(), requestedAt));
             String id = MiniJson.asString(result.get("resultId"));
             if (id == null || id.isBlank()) pullDiagnosticReports.remove(uri);
             else pullDiagnosticReports.put(uri, new PullDiagnosticReport(id, entries));
@@ -1644,7 +1658,6 @@ public class LspClient {
     }
 
     public List<Diagnostic> getDiagnostics(String uri) {
-        drainNotifications();
         DiagnosticReport report = diagnostics.get(uri);
         return report == null ? List.of() : new ArrayList<>(report.entries());
     }
@@ -1654,7 +1667,6 @@ public class LspClient {
     }
 
     public Map<String, List<Diagnostic>> diagnosticsSnapshot() {
-        drainNotifications();
         Map<String, List<Diagnostic>> snapshot = new LinkedHashMap<>();
         for (var entry : diagnostics.entrySet()) {
             snapshot.put(entry.getKey(), entry.getValue().entries());
@@ -1674,39 +1686,53 @@ public class LspClient {
         return parseNavigationSymbols(response == null ? null : response.get("result"), "", false);
     }
 
-    public void drainNotifications() {
-        // The request owner consumes responses and notifications while it waits. UI polling must not steal a response or wait for that owner.
-        if (!requestLock.tryLock()) return;
+    /** Notifications are continuously dispatched by the reader. */
+    public void drainNotifications() { }
+
+    public void stop() {
+        if (!stopping.compareAndSet(false, true) || closed.get()) return;
+        stopTransport();
+    }
+
+    private void stopTransport() {
         try {
-            while (true) {
-                Map<String, Object> message = messageQueue.poll();
-                if (message == null) {
-                    return;
+            sendRequest("shutdown", null, 1000L);
+            var written = new CompletableFuture<Void>();
+            if (enqueue(() -> {
+                try {
+                    writeFrame(notification("exit", null));
+                    written.complete(null);
+                } catch (IOException | RuntimeException failure) {
+                    written.completeExceptionally(failure);
                 }
-                if (message.containsKey("method")) {
-                    handleIncomingMethod(message);
-                } else {
-                    Integer responseId = MiniJson.asInt(message.get("id"));
-                    if (responseId != null && staleRequestIds.remove(responseId)) {
-                        continue;
-                    }
-                    synchronized (deferredMessages) {
-                        deferredMessages.add(message);
-                    }
-                }
-            }
+            })) written.get(250, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException | RuntimeException ignored) {
         } finally {
-            requestLock.unlock();
+            closeTransport();
+        }
+        try {
+            process.waitFor(250, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 
-    public void stop() {
-        try {
-            sendRequest("shutdown", null, 1000L);
-            sendNotification("exit", null);
-        } catch (Exception ignored) {
-        }
-        process.destroy();
+    private void closeTransport() {
+        if (!closed.compareAndSet(false, true)) return;
+        pendingReplies.forEach((id, request) -> request.response.complete(null));
+        writer.shutdownNow();
+        serverRequests.shutdownNow();
+        // Closing a process pipe can itself wait for a blocked writer.
+        Thread.ofVirtual().name("shed-lsp-close").start(process::destroyForcibly);
+        var handler = diagnosticsChangedHandler;
+        if (handler != null) handler.run();
+    }
+
+    private static ThreadPoolExecutor serialExecutor(String name, int capacity) {
+        return new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(capacity),
+            Thread.ofPlatform().daemon().name(name).factory());
     }
 
     private void initialize(String rootUri) throws IOException {
@@ -1943,118 +1969,97 @@ public class LspClient {
 
     private Map<String, Object> sendRequest(String method, Object params, long timeoutMs,
                                             java.util.function.BiConsumer<Long, Long> timing) {
-        // Only one request may consume the shared response queue at a time. Keep
-        // that wait off the write lock so didChange can be sent while a server
-        // is still computing an earlier completion response.
-        long queued = timing == null ? 0 : System.nanoTime();
+        if (closed.get() || Thread.currentThread().isInterrupted() || !requestSlots.tryAcquire()) return null;
+        int id = requestIds.incrementAndGet();
+        var pending = new PendingRequest();
+        pendingReplies.put(id, pending);
         try {
-            requestLock.lockInterruptibly();
-        } catch (InterruptedException error) {
-            Thread.currentThread().interrupt();
-            return null;
-        }
-        long acquired = timing == null ? 0 : System.nanoTime();
-        try {
-            int id = nextRequestId();
-            Map<String, Object> request = new LinkedHashMap<>();
-            request.put("jsonrpc", "2.0");
+            Map<String, Object> request = notification(method, params);
             request.put("id", id);
-            request.put("method", method);
-            request.put("params", params);
-            writeMessage(request);
-            Map<String, Object> response = waitForResponse(id, timeoutMs);
-            if (timing != null) timing.accept(acquired - queued, System.nanoTime() - acquired);
-            if (response == null) {
-                markRequestStale(id);
-                sendCancelRequest(id);
+            long queued = System.nanoTime();
+            if (!enqueue(() -> writeRequest(pending, request))) return null;
+            Map<String, Object> response = pending.response.get(timeoutMs, TimeUnit.MILLISECONDS);
+            if (response != null && timing != null) {
+                timing.accept(pending.started - queued, System.nanoTime() - pending.started);
             }
             return response;
+        } catch (TimeoutException | InterruptedException cancelled) {
+            if (pending.cancel()) sendNotification("$/cancelRequest", Map.of("id", id));
+            if (cancelled instanceof InterruptedException) Thread.currentThread().interrupt();
+            return null;
+        } catch (ExecutionException error) {
+            if (error.getCause() instanceof RuntimeException failure) throw failure;
+            return null;
         } finally {
-            requestLock.unlock();
+            pendingReplies.remove(id, pending);
+            requestSlots.release();
         }
     }
 
-    private void sendNotification(String method, Object params) {
+    private static final class PendingRequest {
+        private final CompletableFuture<Map<String, Object>> response = new CompletableFuture<>();
+        private volatile long started;
+        private boolean cancelled;
+
+        synchronized boolean begin() {
+            if (cancelled) return false;
+            started = System.nanoTime();
+            return true;
+        }
+
+        synchronized boolean cancel() {
+            cancelled = true;
+            return started != 0;
+        }
+    }
+
+    private void writeRequest(PendingRequest pending, Map<String, Object> request) {
+        if (!pending.begin()) return;
+        try {
+            writeFrame(request);
+        } catch (IOException error) {
+            closeTransport();
+        } catch (RuntimeException error) {
+            pending.response.completeExceptionally(error);
+        }
+    }
+
+    private static Map<String, Object> notification(String method, Object params) {
         Map<String, Object> notification = new LinkedHashMap<>();
         notification.put("jsonrpc", "2.0");
         notification.put("method", method);
         notification.put("params", params);
-        writeMessage(notification);
+        return notification;
     }
 
-    private void sendCancelRequest(int id) {
-        Map<String, Object> params = new LinkedHashMap<>();
-        params.put("id", id);
-        sendNotification("$/cancelRequest", params);
+    private void sendNotification(String method, Object params) {
+        writeMessage(notification(method, params));
     }
 
-    private void markRequestStale(int id) {
-        staleRequestIds.add(id);
-    }
-
-    private synchronized void writeMessage(Map<String, Object> body) {
+    private boolean enqueue(Runnable task) {
+        if (closed.get()) return false;
         try {
-            byte[] payload = MiniJson.stringify(body).getBytes(StandardCharsets.UTF_8);
-            stdin.write(("Content-Length: " + payload.length + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-            stdin.write(payload);
-            stdin.flush();
-        } catch (IOException ignored) {
+            writer.execute(task);
+            return true;
+        } catch (RejectedExecutionException full) {
+            // A dropped document notification would desynchronize the server.
+            closeTransport();
+            return false;
         }
     }
 
-    private Map<String, Object> waitForResponse(int id, long timeoutMs) {
-        Map<String, Object> deferred = removeDeferredResponse(id);
-        if (deferred != null) {
-            return deferred;
-        }
-
-        long deadline = System.currentTimeMillis() + timeoutMs;
-        while (System.currentTimeMillis() < deadline) {
-            long remaining = Math.max(1L, deadline - System.currentTimeMillis());
-            Map<String, Object> message;
-            try {
-                message = messageQueue.poll(remaining, TimeUnit.MILLISECONDS);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return null;
-            }
-            if (message == null) {
-                continue;
-            }
-            Integer responseId = MiniJson.asInt(message.get("id"));
-            if (responseId != null && responseId == id) {
-                staleRequestIds.remove(id);
-                return message;
-            }
-            if (responseId != null && staleRequestIds.remove(responseId)) {
-                continue;
-            }
-            if (message.containsKey("method")) {
-                handleIncomingMethod(message);
-            } else {
-                synchronized (deferredMessages) {
-                    deferredMessages.add(message);
-                }
-            }
-        }
-        return null;
+    private void writeMessage(Map<String, Object> body) {
+        enqueue(() -> {
+            try { writeFrame(body); }
+            catch (IOException | RuntimeException error) { closeTransport(); }
+        });
     }
 
-    private Map<String, Object> removeDeferredResponse(int id) {
-        synchronized (deferredMessages) {
-            for (int i = 0; i < deferredMessages.size(); i++) {
-                Map<String, Object> candidate = deferredMessages.get(i);
-                Integer responseId = MiniJson.asInt(candidate.get("id"));
-                if (responseId != null && responseId == id) {
-                    return deferredMessages.remove(i);
-                }
-                if (responseId != null && staleRequestIds.remove(responseId)) {
-                    deferredMessages.remove(i);
-                    i--;
-                }
-            }
-        }
-        return null;
+    private void writeFrame(Map<String, Object> body) throws IOException {
+        byte[] payload = MiniJson.stringify(body).getBytes(StandardCharsets.UTF_8);
+        stdin.write(("Content-Length: " + payload.length + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        stdin.write(payload);
+        stdin.flush();
     }
 
     private void handleNotification(Map<String, Object> message) {
@@ -2083,7 +2088,7 @@ public class LspClient {
     private boolean storeDiagnosticReport(String uri, Integer version, List<Diagnostic> entries, long received) {
         synchronized (diagnostics) {
             if (!java.util.Objects.equals(version, diagnosticDocumentVersions.get(uri))) return false;
-            diagnostics.put(uri, new DiagnosticReport(version, entries, received));
+            diagnostics.put(uri, new DiagnosticReport(version, entries, received, received));
             return true;
         }
     }
@@ -2110,15 +2115,15 @@ public class LspClient {
         return List.copyOf(parsed);
     }
 
-    private void handleIncomingMethod(Map<String, Object> message) {
-        if (message == null) {
-            return;
+    private void dispatchServerRequest(Map<String, Object> message) {
+        try {
+            serverRequests.execute(() -> {
+                try { handleServerRequest(message); }
+                catch (RuntimeException failure) { sendErrorResponse(message.get("id"), -32603, "Server request failed"); }
+            });
+        } catch (RejectedExecutionException full) {
+            sendErrorResponse(message.get("id"), -32603, "Server request queue unavailable");
         }
-        if (message.containsKey("id")) {
-            handleServerRequest(message);
-            return;
-        }
-        handleNotification(message);
     }
 
     private void handleServerRequest(Map<String, Object> message) {
@@ -2374,11 +2379,6 @@ public class LspClient {
         }
     }
 
-    private synchronized int nextRequestId() {
-        requestId += 1;
-        return requestId;
-    }
-
     private void startReaderThread() {
         Thread reader = new Thread(() -> {
             try (BufferedInputStream stdout = new BufferedInputStream(process.getInputStream())) {
@@ -2393,15 +2393,19 @@ public class LspClient {
                     }
                     Object parsed = MiniJson.parse(new String(body, StandardCharsets.UTF_8));
                     Map<String, Object> message = MiniJson.asObject(parsed);
-                    if (message != null) {
-                        if (!message.containsKey("id") && "textDocument/publishDiagnostics".equals(message.get("method"))) {
-                            handleNotification(message);
-                        } else {
-                            messageQueue.offer(message);
-                        }
+                    if (message == null) continue;
+                    if (message.containsKey("method")) {
+                        if (message.containsKey("id")) dispatchServerRequest(message);
+                        else handleNotification(message);
+                    } else {
+                        Integer id = MiniJson.asInt(message.get("id"));
+                        PendingRequest request = id == null ? null : pendingReplies.get(id);
+                        if (request != null) request.response.complete(message);
                     }
                 }
-            } catch (IOException ignored) {
+            } catch (IOException | RuntimeException ignored) {
+            } finally {
+                closeTransport();
             }
         }, "shed-lsp-reader");
         reader.setDaemon(true);

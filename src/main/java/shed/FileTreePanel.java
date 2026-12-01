@@ -37,17 +37,20 @@ final class FileTreePanel extends JPanel {
     private final Consumer<java.io.File> openFile;
     private final Runnable onActivate;
     private final Function<java.io.File,java.io.File[]> childLoader;
-    private boolean refreshingExternal,refreshAgain;
+    private final java.util.Set<java.io.File> pendingDirectories = new java.util.LinkedHashSet<>();
+    private final java.util.Map<java.io.File, java.util.List<FileTreeModel.Entry>> ignoredCandidates = new java.util.HashMap<>();
+    private boolean refreshAgain;
+    private int listingJob = -1;
+    private int ignoredJob = -1;
     private volatile java.util.Map<java.nio.file.Path,FileChangeMarks.Mark> changeMarks=java.util.Map.of();
     private ChangePulse changePulse;
     private java.util.Set<java.nio.file.Path> ignoredFiles=java.util.Set.of();
-    private record Listings(java.util.Map<java.io.File,java.io.File[]> files,java.util.Set<java.nio.file.Path> ignored) { }
 
     FileTreePanel(Texteditor editor, java.io.File root, Function<java.io.File, java.io.File[]> children, Consumer<java.io.File> openFile,
                   Runnable onActivate) {
         super(new BorderLayout());
         this.editor = editor;this.childLoader=children;
-        this.model = new FileTreeModel(root, this::visibleChildren);
+        this.model = new FileTreeModel(root);
         this.openFile = openFile == null ? file -> { } : openFile;
         this.onActivate = onActivate == null ? () -> { } : onActivate;
         this.tree = new JTree(model) {
@@ -72,7 +75,10 @@ final class FileTreePanel extends JPanel {
         tree.addTreeWillExpandListener(new javax.swing.event.TreeWillExpandListener() {
             @Override public void treeWillExpand(javax.swing.event.TreeExpansionEvent event) {
                 Object node = event.getPath().getLastPathComponent();
-                if (node instanceof FileTreeModel.Node entry) { model.loadChildren(entry);javax.swing.SwingUtilities.invokeLater(FileTreePanel.this::refreshExternalChanges); }
+                if (node instanceof FileTreeModel.Node entry && !entry.childrenLoaded()) {
+                    pendingDirectories.add(entry.file());
+                    loadListings();
+                }
             }
 
             @Override public void treeWillCollapse(javax.swing.event.TreeExpansionEvent event) {
@@ -107,30 +113,105 @@ final class FileTreePanel extends JPanel {
         if (tree != null) configureAppearance();
     }
 
-    void refreshExternalChanges(){
-        if(!isDisplayable())return;if(refreshingExternal){refreshAgain=true;return;}refreshingExternal=true;refreshAgain=false;
-        var directories=model.loadedDirectories();var expanded=new java.util.ArrayList<TreePath>();
-        var paths=tree.getExpandedDescendants(new TreePath(model.rootNode().getPath()));if(paths!=null)while(paths.hasMoreElements())expanded.add(paths.nextElement());
-        TreePath selected=tree.getSelectionPath();
-        editor.asyncJobService.submit("Refresh observed file tree",token->{
-            var listings=new java.util.HashMap<java.io.File,java.io.File[]>();for(var dir:directories){if(token.isCancelled())break;var values=visibleChildren(dir);listings.put(dir,values==null?new java.io.File[0]:values);}return new Listings(listings,GitIgnoredFiles.collect(listings.values(),token::isCancelled));
-        },(job,listings,error)->{
-            refreshingExternal=false;if(!isDisplayable()||error!=null||listings==null)return;ignoredFiles=listings.ignored();model.refreshListings(listings.files());for(var path:expanded)if(currentPath(path))tree.expandPath(path);if(selected!=null&&currentPath(selected))tree.setSelectionPath(selected);else tree.clearSelection();tree.repaint();if(refreshAgain)refreshExternalChanges();
+    void refreshExternalChanges() {
+        if (!isDisplayable() || !model.rootNode().directory()) return;
+        if (listingJob >= 0) {
+            refreshAgain = true;
+            return;
+        }
+        pendingDirectories.add(model.rootNode().file());
+        pendingDirectories.addAll(model.loadedDirectories());
+        loadListings();
+    }
+
+    private void loadListings() {
+        if (!isDisplayable() || listingJob >= 0 || pendingDirectories.isEmpty()) return;
+        var directories = java.util.List.copyOf(pendingDirectories);
+        pendingDirectories.clear();
+        var marks = changeMarks;
+        listingJob = editor.asyncJobService.submit("Load Explorer directories", token -> {
+            var listings = new java.util.LinkedHashMap<java.io.File, java.util.List<FileTreeModel.Entry>>();
+            for (var directory : directories) {
+                if (token.isCancelled()) break;
+                listings.put(directory, visibleChildren(directory, marks));
+            }
+            return listings;
+        }, (job, listings, error) -> {
+            if (job.getId() != listingJob) return;
+            listingJob = -1;
+            if (!isDisplayable() || editor.closingDown) return;
+            if (error == null && listings != null) {
+                var expanded = new java.util.ArrayList<TreePath>();
+                var paths = tree.getExpandedDescendants(new TreePath(model.rootNode().getPath()));
+                if (paths != null) while (paths.hasMoreElements()) expanded.add(paths.nextElement());
+                TreePath selected = tree.getSelectionPath();
+                model.installListings(listings);
+                for (var path : expanded) if (currentPath(path)) tree.expandPath(path);
+                if (selected != null && currentPath(selected)) tree.setSelectionPath(selected);
+                pendingDirectories.removeAll(listings.keySet());
+                refreshIgnoredFiles(listings);
+            }
+            if (refreshAgain) {
+                refreshAgain = false;
+                refreshExternalChanges();
+            } else loadListings();
         });
     }
 
-    void observeChanges(java.util.Map<java.nio.file.Path,FileChangeMarks.Mark> marks,java.util.Set<String> recent){
-        changeMarks=marks;changePulse.flash(recent);refreshExternalChanges();
+    private void refreshIgnoredFiles(java.util.Map<java.io.File, java.util.List<FileTreeModel.Entry>> listings) {
+        var loaded = java.util.Set.copyOf(model.loadedDirectories());
+        ignoredCandidates.keySet().retainAll(loaded);
+        listings.forEach((directory, entries) -> {
+            if (loaded.contains(directory)) ignoredCandidates.put(directory, entries);
+        });
+        var candidates = java.util.List.copyOf(ignoredCandidates.values());
+        if (ignoredJob >= 0) editor.asyncJobService.cancel(ignoredJob);
+        ignoredJob = editor.asyncJobService.submit("Check Explorer Git ignores",
+            token -> GitIgnoredFiles.collect(candidates.stream()
+                .map(entries -> entries.stream().map(FileTreeModel.Entry::file).toArray(java.io.File[]::new)).toList(),
+                token::isCancelled), (job, ignored, error) -> {
+                if (job.getId() != ignoredJob) return;
+                ignoredJob = -1;
+                if (!isDisplayable() || editor.closingDown || error != null || ignored == null) return;
+                ignoredFiles = ignored;
+                tree.repaint();
+            });
     }
-    private java.io.File[] visibleChildren(java.io.File directory){
-        var result=new java.util.LinkedHashMap<java.io.File,java.io.File>();var listed=childLoader.apply(directory);
-        if(listed!=null)for(var file:listed)result.put(file.getAbsoluteFile(),file);
-        var path=directory.toPath().toAbsolutePath().normalize();
-        for(var entry:changeMarks.entrySet())if(java.util.Objects.equals(entry.getKey().getParent(),path))result.putIfAbsent(entry.getKey().toFile(),entry.getKey().toFile());
-        return result.values().stream().sorted((a,b)->a.isDirectory()!=b.isDirectory()?(a.isDirectory()?-1:1):a.getName().compareToIgnoreCase(b.getName())).toArray(java.io.File[]::new);
+
+    void observeChanges(java.util.Map<java.nio.file.Path, FileChangeMarks.Mark> marks, java.util.Set<String> recent) {
+        changeMarks = marks;
+        changePulse.flash(recent);
+        refreshExternalChanges();
     }
-    @Override public void addNotify(){super.addNotify();if(editor!=null&&editor.asyncJobService!=null)refreshExternalChanges();}
-    @Override public void removeNotify(){if(changePulse!=null)changePulse.clear();super.removeNotify();}
+
+    private java.util.List<FileTreeModel.Entry> visibleChildren(java.io.File directory,
+            java.util.Map<java.nio.file.Path, FileChangeMarks.Mark> marks) {
+        var entries = new java.util.LinkedHashMap<java.io.File, FileTreeModel.Entry>();
+        for (var entry : FileTreeModel.entries(childLoader.apply(directory))) entries.put(entry.file(), entry);
+        var path = directory.toPath().toAbsolutePath().normalize();
+        for (var file : marks.keySet()) {
+            if (java.util.Objects.equals(file.getParent(), path) && !entries.containsKey(file.toFile())) {
+                var entry = FileTreeModel.Entry.read(file.toFile());
+                entries.put(entry.file(), entry);
+            }
+        }
+        return entries.values().stream().sorted(java.util.Comparator.comparing(FileTreeModel.Entry::directory).reversed()
+            .thenComparing(entry -> entry.file().getName(), String.CASE_INSENSITIVE_ORDER)).toList();
+    }
+
+    @Override public void addNotify() {
+        super.addNotify();
+        if (editor != null && editor.asyncJobService != null) refreshExternalChanges();
+    }
+
+    @Override public void removeNotify() {
+        if (changePulse != null) changePulse.clear();
+        if (listingJob >= 0) editor.asyncJobService.cancel(listingJob);
+        if (ignoredJob >= 0) editor.asyncJobService.cancel(ignoredJob);
+        listingJob = ignoredJob = -1;
+        refreshAgain = false;
+        super.removeNotify();
+    }
 
     private boolean currentPath(TreePath path){
         Object[] parts=path.getPath();if(parts.length==0||parts[0]!=model.rootNode())return false;
@@ -242,6 +323,7 @@ final class FileTreePanel extends JPanel {
     void refreshDensity() {
         int height = editor.configManager.getUiDensity().treeHeight(tree.getFontMetrics(tree.getFont()), editor.configManager.getUiZoom());
         tree.setRowHeight(height);
+        tree.setLargeModel(true);
         scrollPane.getVerticalScrollBar().setUnitIncrement(height);
         revalidate(); repaint();
     }
@@ -277,7 +359,7 @@ final class FileTreePanel extends JPanel {
             icon.setPreferredSize(new Dimension(iconWidth, 1));
             icon.setForeground(foreground);
             icon.setText("");
-            icon.setIcon(file == null ? null : file.isDirectory()
+            icon.setIcon(file == null ? null : node.directory()
                 ? expanded ? WorkbenchIcons.FOLDER_OPEN : WorkbenchIcons.FOLDER
                 : WorkbenchIcons.file(file.getName()));
             label.setForeground(foreground);

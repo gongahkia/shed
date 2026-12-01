@@ -1093,6 +1093,13 @@ final class EditorUiController {
         if (profile != null) profile.mark("UI font other windows");
     }
 
+    void applyInitialUiTheme() {
+        // The delegates were just created from the installed defaults.
+        UiThemeColors colors = uiThemeColors();
+        applyUiThemeRecursively(editor, colors);
+        if (commandPathPopup != null) applyUiThemeRecursively(commandPathPopup, colors);
+    }
+
     /** Applies the selected Shed palette to every standard Swing surface. */
     void applyUiTheme() {
         installUiThemeDefaults();
@@ -1645,7 +1652,6 @@ final class EditorUiController {
         FileBuffer buffer = editor.getCurrentBuffer();
         StringBuilder status = new StringBuilder();
         if (buffer != null) {
-            editor.pollLspNotifications(buffer);
             status.append(buffer.getDisplayName());
             if (buffer.isModified()) {
                 status.append(" [+]");
@@ -1984,7 +1990,9 @@ final class EditorUiController {
 
     private record DiagnosticRequest(EditorPane pane, FileBuffer buffer, VersionedTextSnapshot text,
                                      LspClient client, String uri, LspClient.DiagnosticReport report) { }
-    record DiagnosticPresentation(List<int[]> ranges, Map<Integer, Integer> markers) { }
+    record DiagnosticPresentation(List<int[]> ranges, Map<Integer, Integer> markers,
+                                  java.util.NavigableMap<Integer, List<int[]>> byLine) { }
+    private java.util.NavigableMap<Integer, List<int[]>> diagnosticPaintLines = Collections.emptyNavigableMap();
     private DiagnosticRequest installedDiagnostics;
     private int diagnosticMappingJob = -1;
 
@@ -1993,6 +2001,7 @@ final class EditorUiController {
         EditorPane pane = installedDiagnostics.pane();
         installedDiagnostics = null;
         editor.diagnosticRanges = List.of();
+        diagnosticPaintLines = Collections.emptyNavigableMap();
         pane.getLineNumberPanel().updateDiagnosticMarkers(null);
         pane.getTextArea().repaint();
     }
@@ -2000,50 +2009,62 @@ final class EditorUiController {
     void paintDiagnosticOverlay(Graphics g, JTextArea area) {
         long started = System.nanoTime();
         try {
-        if (installedDiagnostics == null || area != installedDiagnostics.pane().getTextArea()
-            || area.getDocument() != installedDiagnostics.buffer().getDocument()
-            || installedDiagnostics.text() != installedDiagnostics.buffer().textSnapshot()
-            || editor.diagnosticRanges.isEmpty()) return;
-        Graphics2D g2 = (Graphics2D) g;
-        FontMetrics fm = g2.getFontMetrics(area.getFont());
-        int ascent = fm.getAscent();
-        int descent = fm.getDescent();
-        int docLen = area.getDocument().getLength();
-        for (int[] dr : editor.diagnosticRanges) {
-            int start = dr[0], end = dr[1], severity = dr[2];
-            if (start >= docLen || end > docLen || start >= end) continue;
-            Color c;
-            switch (severity) {
-                case 1: c = new Color(0xFF, 0x44, 0x44, 0xCC); break; // error
-                case 2: c = new Color(0xFF, 0xCC, 0x00, 0xCC); break; // warning
-                case 3: c = new Color(0x55, 0x99, 0xFF, 0xCC); break; // info
-                default: c = new Color(0x99, 0x99, 0x99, 0xCC); break; // hint
+            if (installedDiagnostics == null || area != installedDiagnostics.pane().getTextArea()
+                || area.getDocument() != installedDiagnostics.buffer().getDocument()
+                || installedDiagnostics.text() != installedDiagnostics.buffer().textSnapshot()
+                || editor.diagnosticRanges.isEmpty()) return;
+            Graphics2D g2 = (Graphics2D) g;
+            FontMetrics fm = g2.getFontMetrics(area.getFont());
+            int ascent = fm.getAscent();
+            int descent = fm.getDescent();
+            int docLen = area.getDocument().getLength();
+            Rectangle clip = g.getClipBounds();
+            if (clip == null) clip = area.getVisibleRect();
+            var lines = area.getDocument().getDefaultRootElement();
+            // Include the adjacent line because a lower underline can cross the clip edge.
+            int first = Math.max(0, lines.getElementIndex(area.viewToModel2D(new Point(clip.x, clip.y))) - 1);
+            int last = lines.getElementIndex(area.viewToModel2D(new Point(clip.x, clip.y + clip.height))) + 1;
+            for (var ranges : diagnosticPaintLines.subMap(first, true, Math.max(first, last), true).values()) {
+                for (int[] dr : ranges) {
+                    paintDiagnosticRange(g2, area, ascent, descent, docLen, dr);
+                }
             }
-            g2.setColor(c);
-            try {
-                Rectangle2D r1 = area.modelToView2D(start);
-                Rectangle2D r2 = area.modelToView2D(end);
-                if (r1 == null || r2 == null) continue;
-                int y = (int) (r1.getY() + ascent + descent);
-                int x1 = (int) r1.getX();
-                int x2 = (int) r2.getX();
-                if ((int) r1.getY() != (int) r2.getY()) {
-                    // multiline: just underline first line to EOL
-                    x2 = area.getWidth();
-                }
-                // draw wavy underline
-                for (int x = x1; x < x2; x += 4) {
-                    int amp = (x / 4 % 2 == 0) ? 0 : 2;
-                    int nextAmp = ((x + 4) / 4 % 2 == 0) ? 0 : 2;
-                    g2.drawLine(x, y + amp, Math.min(x + 4, x2), y + nextAmp);
-                }
-            } catch (BadLocationException ignored) {}
-        }
         } finally {
             if (editor.perfService != null) {
                 editor.perfService.recordDuration("diagnostic.paint", started, "ranges=" + editor.diagnosticRanges.size());
             }
         }
+    }
+
+    private static void paintDiagnosticRange(Graphics2D g2, JTextArea area, int ascent, int descent, int docLen, int[] dr) {
+        int start = dr[0], end = dr[1], severity = dr[2];
+        if (start >= docLen || end > docLen || start >= end) return;
+        Color c;
+        switch (severity) {
+            case 1: c = new Color(0xFF, 0x44, 0x44, 0xCC); break; // error
+            case 2: c = new Color(0xFF, 0xCC, 0x00, 0xCC); break; // warning
+            case 3: c = new Color(0x55, 0x99, 0xFF, 0xCC); break; // info
+            default: c = new Color(0x99, 0x99, 0x99, 0xCC); break; // hint
+        }
+        g2.setColor(c);
+        try {
+            Rectangle2D r1 = area.modelToView2D(start);
+            Rectangle2D r2 = area.modelToView2D(end);
+            if (r1 == null || r2 == null) return;
+            int y = (int) (r1.getY() + ascent + descent);
+            int x1 = (int) r1.getX();
+            int x2 = (int) r2.getX();
+            if ((int) r1.getY() != (int) r2.getY()) {
+                // multiline: just underline first line to EOL
+                x2 = area.getWidth();
+            }
+            // draw wavy underline
+            for (int x = x1; x < x2; x += 4) {
+                int amp = (x / 4 % 2 == 0) ? 0 : 2;
+                int nextAmp = ((x + 4) / 4 % 2 == 0) ? 0 : 2;
+                g2.drawLine(x, y + amp, Math.min(x + 4, x2), y + nextAmp);
+            }
+        } catch (BadLocationException ignored) {}
     }
 
 
@@ -2086,6 +2107,7 @@ final class EditorUiController {
             if (job.getStatus() != AsyncJobService.Status.SUCCEEDED || mapped == null) return;
             installedDiagnostics = request;
             editor.diagnosticRanges = mapped.ranges();
+            diagnosticPaintLines = mapped.byLine();
             pane.getLineNumberPanel().updateDiagnosticMarkers(mapped.markers());
             editor.writingArea.repaint();
             editor.perfService.recordDuration("diagnostic.receive-to-install", report.receivedNanos(), "ranges=" + mapped.ranges().size());
@@ -2096,18 +2118,24 @@ final class EditorUiController {
     static DiagnosticPresentation mapDiagnostics(VersionedTextSnapshot text, List<LspClient.Diagnostic> diagnostics) {
         List<int[]> ranges = new ArrayList<>();
         Map<Integer, Integer> markers = new HashMap<>();
+        var byLine = new java.util.TreeMap<Integer, List<int[]>>();
         for (LspClient.Diagnostic diagnostic : diagnostics) {
-            if (Thread.currentThread().isInterrupted()) return new DiagnosticPresentation(List.of(), Map.of());
+            if (Thread.currentThread().isInterrupted()) return new DiagnosticPresentation(List.of(), Map.of(), Collections.emptyNavigableMap());
             int line = diagnostic.getLine();
             if (line < 0 || line >= text.lineCount()) continue;
             int start = text.offsetAt(line, diagnostic.getCharacter());
             int lineEnd = text.lineEndOffset(line);
             int end = Math.min(start + 1, lineEnd);
             while (end < lineEnd && !Character.isWhitespace(text.charAt(end))) end++;
-            if (end > start) ranges.add(new int[]{start, end, diagnostic.getSeverity()});
+            if (end > start) {
+                var range = new int[]{start, end, diagnostic.getSeverity()};
+                ranges.add(range);
+                byLine.computeIfAbsent(line, ignored -> new ArrayList<>()).add(range);
+            }
             markers.merge(line, diagnostic.getSeverity(), Math::min);
         }
-        return new DiagnosticPresentation(List.copyOf(ranges), Map.copyOf(markers));
+        byLine.replaceAll((line, values) -> List.copyOf(values));
+        return new DiagnosticPresentation(List.copyOf(ranges), Map.copyOf(markers), Collections.unmodifiableNavigableMap(byLine));
     }
 
     void paintSyntaxForegroundOverlay(Graphics g, JTextArea area) {

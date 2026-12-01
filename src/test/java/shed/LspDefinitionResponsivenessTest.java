@@ -35,10 +35,11 @@ class LspDefinitionResponsivenessTest {
                     SwingUtilities.invokeLater(() -> { timing[2] = System.nanoTime(); input.countDown(); });
                     var release = new CountDownLatch(1);
                     scheduler.schedule(() -> { peer.respond(request, InProcessLspFixture.location("file:///target.java")); release.countDown(); }, 200, TimeUnit.MILLISECONDS);
+                    assertFalse(input.await(50, TimeUnit.MILLISECONDS));
                     assertTrue(release.await(2, TimeUnit.SECONDS));
                     assertTrue(commandDone.await(2, TimeUnit.SECONDS)); assertTrue(input.await(2, TimeUnit.SECONDS));
                     assertNotNull(location.get());
-                    assertTrue(List.of(stack.get()).stream().anyMatch(frame -> frame.getClassName().equals("shed.LspClient") && frame.getMethodName().equals("waitForResponse")));
+                    assertTrue(List.of(stack.get()).stream().anyMatch(frame -> frame.getClassName().equals("shed.LspClient") && frame.getMethodName().equals("sendRequest")));
                     var row = Map.<String,Object>of("sample", sample, "dispatch_ms", (timing[1]-timing[0])/1e6,
                         "queued_input_ms", (timing[2]-queued)/1e6, "edt_stack", List.of(stack.get()).stream().map(Object::toString).toList());
                     rows.add(row);

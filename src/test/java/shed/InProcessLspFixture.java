@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -23,6 +24,14 @@ final class InProcessLspFixture extends Process implements AutoCloseable {
     private final boolean supportsPullDiagnostics;
     volatile boolean failDefinition;
     volatile boolean immediateDefinition;
+    record PausedWrite(CountDownLatch reached, CountDownLatch release) { }
+    private volatile PausedWrite pausedDocumentOpen;
+
+    PausedWrite pauseDocumentOpen() {
+        var pause = new PausedWrite(new CountDownLatch(1), new CountDownLatch(1));
+        pausedDocumentOpen = pause;
+        return pause;
+    }
     final java.util.concurrent.CountDownLatch readerClosed = new java.util.concurrent.CountDownLatch(1);
 
     InProcessLspFixture() { this(false); }
@@ -57,6 +66,16 @@ final class InProcessLspFixture extends Process implements AutoCloseable {
             if (header < 0) throw new AssertionError("incomplete LSP frame");
             Map<String, Object> message = MiniJson.asObject(MiniJson.parseStrict(frame.substring(header + 4)));
             String method = String.valueOf(message.get("method"));
+            var pause = pausedDocumentOpen;
+            if (pause != null && "textDocument/didOpen".equals(method)) {
+                pause.reached().countDown();
+                try {
+                    if (!pause.release().await(3, TimeUnit.SECONDS)) throw new IllegalStateException("peer write was never released");
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                }
+            }
             if (failDefinition && "textDocument/definition".equals(method)) throw new IllegalStateException("synthetic transport failure");
             if ("initialize".equals(method)) {
                 var capabilities = new java.util.HashMap<String, Object>(Map.of("definitionProvider", true, "hoverProvider", true,

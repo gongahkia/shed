@@ -210,6 +210,10 @@ final class GrammarHighlightService {
             return MarkdownKeyboardContext.before(text, point.offset(), point.context(), offset);
         }
 
+        synchronized int lastVerifiedLine(VersionedTextSnapshot text, long expected) {
+            return generation == expected && snapshot.get() == text ? checkpoints.lastKey() : -1;
+        }
+
         synchronized int checkpointCount() { return checkpoints.size() + suffix.size(); }
 
         private static TreeMap<Integer, Checkpoint> initialCheckpoints() {
@@ -235,6 +239,22 @@ final class GrammarHighlightService {
 
     LexicalResult highlightCached(VersionedTextSnapshot text, int visibleStart, int visibleEnd,
                                  LexicalCache cache, long generation, BooleanSupplier cancelled) {
+        return scanCached(text, visibleStart, visibleEnd, cache, generation, cancelled, true);
+    }
+
+    boolean warmCheckpoints(VersionedTextSnapshot text, LexicalCache cache, long generation, int sliceLines,
+                            BooleanSupplier cancelled) {
+        int previous = cache.lastVerifiedLine(text, generation);
+        if (previous < 0 || previous >= text.lineCount() - 1) return false;
+        int next = Math.min(text.lineCount() - 1, previous + sliceLines);
+        int target = text.lineStartOffset(next);
+        scanCached(text, target, target, cache, generation, cancelled, false);
+        int verified = cache.lastVerifiedLine(text, generation);
+        return verified > previous && verified < text.lineCount() - 1;
+    }
+
+    private LexicalResult scanCached(VersionedTextSnapshot text, int visibleStart, int visibleEnd, LexicalCache cache,
+                                     long generation, BooleanSupplier cancelled, boolean collectTokens) {
         MarkdownPlan plan = cache.plan(text, generation);
         if (plan == null) return null;
         TreeMap<Integer, Checkpoint> points = plan.points();
@@ -256,10 +276,7 @@ final class GrammarHighlightService {
         int lines = 0;
         try {
             while (line <= lastLine) {
-                if (obsolete.getAsBoolean()) {
-                    cache.publish(text, generation, plan);
-                    return null;
-                }
+                if (obsolete.getAsBoolean()) throw new CancellationException();
                 Checkpoint candidate = plan.suffix().isEmpty() ? null : plan.suffix().remove(line);
                 if (candidate != null && candidate.offset() == offset && candidate.state().equals(state) && candidate.context().equals(context)) {
                     // Same lexical state at an unchanged line boundary proves the remaining
@@ -282,11 +299,11 @@ final class GrammarHighlightService {
                 int length, origin = 0;
                 if (cache.fileType == FileType.MARKDOWN) {
                     String value = source.next(); length = value.length();
-                    state = markdown(value, state, line < firstLine ? null : local);
+                    state = markdown(value, state, !collectTokens || line < firstLine ? null : local);
                     context = MarkdownKeyboardContext.advance(context, value);
                 } else {
                     source.nextCodeLine(); origin = source.codeStart; length = source.codeEnd - origin;
-                    state = code(source.codeText, origin, source.codeEnd, cache.fileType, state.mode, line < firstLine ? null : local)
+                    state = code(source.codeText, origin, source.codeEnd, cache.fileType, state.mode, !collectTokens || line < firstLine ? null : local)
                         .withEmbedded(state.embedded, state.marker);
                 }
                 for (int i = 0; i < local.size(); i++) {
@@ -300,6 +317,11 @@ final class GrammarHighlightService {
                 lines++;
             }
         } catch (CancellationException ignored) {
+            if (!collectTokens) {
+                // A short warm slice may end before the next regular checkpoint.
+                points.put(line, new Checkpoint(offset, state, context));
+                compact(points, line);
+            }
             cache.publish(text, generation, plan);
             return null;
         }

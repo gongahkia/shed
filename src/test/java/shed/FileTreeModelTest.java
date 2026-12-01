@@ -38,6 +38,14 @@ class FileTreeModelTest {
         assertEquals("Main.java", sourceNode.getChildAt(0).toString());
     }
 
+    @Test
+    void preparedExplorerModelKeepsAStandaloneFileAsALeaf() throws Exception {
+        Path file = Files.writeString(tempDir.resolve("notes.txt"), "note");
+        var model = new FileTreeModel(file.toFile());
+        assertTrue(model.isLeaf(model.rootNode()));
+        assertEquals(0, model.rootNode().getChildCount());
+    }
+
     private File[] children(File directory) {
         File[] children = directory.listFiles();
         if (children == null) return new File[0];

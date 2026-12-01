@@ -1,16 +1,35 @@
 package shed;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
 
-/** Directory-backed model that loads a directory only when the user expands it. */
+/** Directory-backed model with stable nodes for surviving entries. */
 final class FileTreeModel extends DefaultTreeModel {
+    record Entry(File file, boolean directory) {
+        Entry {
+            file = file.getAbsoluteFile();
+        }
+
+        static Entry read(File file) {
+            return new Entry(file, file.isDirectory());
+        }
+    }
+
     private final Function<File, File[]> children;
 
+    FileTreeModel(File root) {
+        super(new Node(Entry.read(root)), true);
+        children = null;
+    }
+
     FileTreeModel(File root, Function<File, File[]> children) {
-        super(new Node(root), true);
+        super(new Node(Entry.read(root)), true);
         this.children = children == null ? file -> new File[0] : children;
         loadChildren(rootNode());
     }
@@ -20,48 +39,87 @@ final class FileTreeModel extends DefaultTreeModel {
     }
 
     void loadChildren(Node node) {
-        if (node == null || !node.file().isDirectory() || node.childrenLoaded) return;
-        node.removeAllChildren();
-        File[] listed = children.apply(node.file());
-        if (listed != null) {
-            for (File child : listed) {
-                if (child != null) node.add(new Node(child));
-            }
+        if (node == null || !node.directory() || node.childrenLoaded) return;
+        install(node, entries(children.apply(node.file())));
+    }
+
+    static List<Entry> entries(File[] files) {
+        if (files == null) return List.of();
+        var entries = new ArrayList<Entry>(files.length);
+        for (File file : files) if (file != null) entries.add(Entry.read(file));
+        return entries;
+    }
+
+    List<File> loadedDirectories() {
+        var result = new ArrayList<File>();
+        var nodes = rootNode().breadthFirstEnumeration();
+        while (nodes.hasMoreElements() && result.size() < 128) {
+            var node = (Node) nodes.nextElement();
+            if (node.childrenLoaded) result.add(node.file());
         }
+        return List.copyOf(result);
+    }
+
+    void refreshListings(Map<File, File[]> listings) {
+        var prepared = new LinkedHashMap<File, List<Entry>>();
+        listings.forEach((file, children) -> prepared.put(file, entries(children)));
+        installListings(prepared);
+    }
+
+    void installListings(Map<File, List<Entry>> listings) {
+        var remaining = new java.util.HashMap<>(listings);
+        installListings(rootNode(), remaining);
+    }
+
+    private void installListings(Node node, Map<File, List<Entry>> listings) {
+        if (listings.isEmpty() || !node.directory()) return;
+        var listed = listings.remove(node.file());
+        if (listed != null) install(node, listed);
+        for (int i = 0; i < node.getChildCount() && !listings.isEmpty(); i++) {
+            installListings((Node) node.getChildAt(i), listings);
+        }
+    }
+
+    private void install(Node node, List<Entry> entries) {
         node.childrenLoaded = true;
+        if (matches(node, entries)) return;
+        var previous = new LinkedHashMap<File, Node>();
+        for (int i = 0; i < node.getChildCount(); i++) {
+            var child = (Node) node.getChildAt(i);
+            previous.put(child.file(), child);
+        }
+        node.removeAllChildren();
+        for (Entry entry : entries) {
+            Node old = previous.get(entry.file());
+            node.add(old != null && old.directory() == entry.directory() ? old : new Node(entry));
+        }
         nodeStructureChanged(node);
     }
 
-    java.util.List<File> loadedDirectories(){
-        var result=new java.util.ArrayList<File>();var nodes=rootNode().breadthFirstEnumeration();
-        while(nodes.hasMoreElements()&&result.size()<128){var node=(Node)nodes.nextElement();if(node.childrenLoaded)result.add(node.file());}return java.util.List.copyOf(result);
-    }
-    void refreshListings(java.util.Map<File,File[]> listings){refreshListing(rootNode(),listings);}
-    private void refreshListing(Node node,java.util.Map<File,File[]> listings){
-        File[] listed=listings.get(node.file());if(listed==null)return;
-        var previous=new java.util.LinkedHashMap<File,Node>();for(int i=0;i<node.getChildCount();i++){var child=(Node)node.getChildAt(i);previous.put(child.file(),child);}
-        boolean changed=listed.length!=node.getChildCount();
-        if(!changed)for(int i=0;i<listed.length;i++)if(!listed[i].getAbsoluteFile().equals(((Node)node.getChildAt(i)).file())){changed=true;break;}
-        if(changed){node.removeAllChildren();for(File file:listed){Node old=previous.get(file.getAbsoluteFile());node.add(old!=null&&old.getAllowsChildren()==file.isDirectory()?old:new Node(file));}nodeStructureChanged(node);}
-        for(int i=0;i<node.getChildCount();i++)refreshListing((Node)node.getChildAt(i),listings);
+    private static boolean matches(Node node, List<Entry> entries) {
+        if (node.getChildCount() != entries.size()) return false;
+        for (int i = 0; i < entries.size(); i++) {
+            if (!entries.get(i).equals(((Node) node.getChildAt(i)).entry)) return false;
+        }
+        return true;
     }
 
     static final class Node extends DefaultMutableTreeNode {
-        private final File file;
+        private final Entry entry;
         private boolean childrenLoaded;
 
-        Node(File file) {
-            super(file == null ? new File("") : file, file != null && file.isDirectory());
-            this.file = file == null ? new File("") : file.getAbsoluteFile();
+        Node(Entry entry) {
+            super(entry.file(), entry.directory());
+            this.entry = entry;
         }
 
-        File file() {
-            return file;
-        }
+        File file() { return entry.file(); }
+        boolean directory() { return entry.directory(); }
+        boolean childrenLoaded() { return childrenLoaded; }
 
         @Override public String toString() {
-            String name = file.getName();
-            return name == null || name.isBlank() ? file.getAbsolutePath() : name;
+            String name = file().getName();
+            return name.isBlank() ? file().getAbsolutePath() : name;
         }
     }
 }

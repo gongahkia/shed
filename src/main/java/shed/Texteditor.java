@@ -624,7 +624,7 @@ public class Texteditor extends JFrame implements KeyListener {
         inputController.installShortcutDispatch();
         // Set initial mode before any status rendering hooks
         setMode(configManager.getKeymapProfile().usesVimModeHandling() ? EditorMode.NORMAL : EditorMode.INSERT);
-        applyThemeColors();
+        syntaxUiController.applyInitialThemeColors();
         startupProfile.mark("theme and mode");
 
         // Initialize managers that depend on UI
@@ -676,12 +676,7 @@ public class Texteditor extends JFrame implements KeyListener {
                 }
             });
         }
-        asyncJobService.submit("Startup Git branch", token -> resolveGitBranch(), (job, branch, error) -> {
-            if (!closingDown && error == null && branch != null && gitBranch.isEmpty()) {
-                gitBranch = branch;
-                requestStatusBarRefresh();
-            }
-        });
+        treeGitController.refreshGitContext();
         if (configManager.hasConfigLoadFailure() || configManager.hasConfigRepairs()) {
             showPlainScratchBuffer("[config recovery]", configManager.getConfigLoadReport());
         }
@@ -719,8 +714,6 @@ public class Texteditor extends JFrame implements KeyListener {
                     showMessage(result);
                 }
             }
-            String treeResult = showFileTree(activeFolder.getAbsolutePath());
-            if (!"Tree pane opened".equals(treeResult)) showMessage(treeResult);
             contentPane = resolveTreeContentPaneForOpen();
         }
 
@@ -1316,24 +1309,7 @@ public class Texteditor extends JFrame implements KeyListener {
         return syntaxUiController.getCurrentCaretLine();
     }
 
-    String resolveGitBranch() {
-        CommandResult branch = runCommand(new File("."), List.of("git", "rev-parse", "--abbrev-ref", "HEAD"));
-        if (branch.exitCode != 0) {
-            return "";
-        }
-        String branchName = branch.stdout.strip();
-        if (branchName.isEmpty()) {
-            return "";
-        }
-        if ("HEAD".equals(branchName)) {
-            CommandResult detached = runCommand(new File("."), List.of("git", "rev-parse", "--short", "HEAD"));
-            if (detached.exitCode != 0) {
-                return "";
-            }
-            return detached.stdout.strip();
-        }
-        return branchName;
-    }
+
 
     javax.swing.JPanel completionPopup;
     javax.swing.JList<LspClient.CompletionItem> completionList;
@@ -2709,10 +2685,6 @@ public class Texteditor extends JFrame implements KeyListener {
         lspController.notifyBufferSaved(buffer);
         if (buffer == getCurrentBuffer()) markdownController.refreshPreviewForBuffer(buffer);
         persistRecoverySnapshotsSafely();
-    }
-
-    void pollLspNotifications(FileBuffer buffer) {
-        lspController.pollLspNotifications(buffer);
     }
 
     LspClient existingLspClient(FileBuffer buffer) {

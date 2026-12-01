@@ -102,6 +102,19 @@ class SourceTextForegroundTest {
         });
     }
 
+    @Test void sourcePaintUsesTheSwingComponentsTextAntialiasingHint() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            String text = "import FutureTask;\tcafé";
+            JTextArea expected = area(text, false, false, false);
+            JTextArea actual = area(text, false, false, true);
+            SourceTextForeground.install(actual, () -> List.of(new SyntaxSpan(0, text.length(), BLUE)), List::of);
+            for (JTextArea area : List.of(expected, actual)) {
+                area.putClientProperty(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
+            }
+            for (int scale : new int[]{1, 2}) samePixels(paint(expected, scale), paint(actual, scale));
+        });
+    }
+
     private static BufferedImage scaledPaint(JTextArea area, double scale) {
         BufferedImage image = new BufferedImage((int)Math.ceil(area.getWidth()*scale),
             (int)Math.ceil(area.getHeight()*scale),BufferedImage.TYPE_INT_RGB);

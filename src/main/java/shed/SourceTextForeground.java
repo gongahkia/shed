@@ -5,6 +5,7 @@ import java.awt.Graphics2D;
 import java.awt.Font;
 import java.awt.Color;
 import java.awt.FontMetrics;
+import java.awt.RenderingHints;
 import java.awt.font.FontRenderContext;
 import java.awt.font.TextAttribute;
 import java.awt.font.TextLayout;
@@ -29,7 +30,7 @@ final class SourceTextForeground {
     private record ColorRun(int start, int end, Color color) { }
     private record LayoutKey(String text, Font font, Color foreground, FontRenderContext context,
                              FontMetrics metrics, List<ColorRun> colors) { }
-    private record LayoutRun(TextLayout layout, int advance) { }
+    private record LayoutRun(TextLayout layout, Color uniformColor, int advance) { }
 
     private SourceTextForeground(Supplier<List<SyntaxSpan>> syntax, Supplier<List<SyntaxSpan>> semantic) {
         this.syntax = syntax;
@@ -51,21 +52,48 @@ final class SourceTextForeground {
         Segment text = new Segment();
         area.getDocument().getText(start, end - start, text);
         var metrics = area.getFontMetrics(area.getFont());
-        int run = text.offset, limit = run + text.count;
-        for (int i = run; i <= limit; i++) {
-            char character = i < limit ? text.array[i] : '\n';
-            if (character != '\t' && character != '\n' && character != '\r') continue;
-            if (i > run) {
-                int offset = start + run - text.offset;
-                // shape each tab-delimited run once; color boundaries must not shift glyphs at HiDPI
-                LayoutRun shaped = layout(area, (Graphics2D) graphics, new String(text.array, run, i - run), metrics, lexical, meanings, offset, text.array, run);
-                shaped.layout().draw((Graphics2D) graphics, x, y);
-                x += shaped.advance();
+        Graphics2D target = withComponentTextHints(area, (Graphics2D) graphics);
+        Color originalColor = target.getColor();
+        try {
+            int run = text.offset, limit = run + text.count;
+            for (int i = run; i <= limit; i++) {
+                char character = i < limit ? text.array[i] : '\n';
+                if (character != '\t' && character != '\n' && character != '\r') continue;
+                if (i > run) {
+                    int offset = start + run - text.offset;
+                    String value = new String(text.array, run, i - run);
+                    LayoutRun shaped = layout(area, target, value, metrics, lexical, meanings, offset, text.array, run);
+                    if (shaped.uniformColor() != null) {
+                        target.setColor(shaped.uniformColor());
+                        target.drawString(value, (float) x, (float) y);
+                    } else {
+                        shaped.layout().draw(target, x, y);
+                    }
+                    x += shaped.advance();
+                }
+                if (character == '\t') x = (int) tabs.nextTabStop(x, start + i - text.offset);
+                run = i + 1;
             }
-            if (character == '\t') x = (int) tabs.nextTabStop(x, start + i - text.offset);
-            run = i + 1;
+            return x;
+        } finally {
+            if (target != graphics) target.dispose();
+            else if (!originalColor.equals(target.getColor())) target.setColor(originalColor);
         }
-        return x;
+    }
+
+    private static Graphics2D withComponentTextHints(JTextArea area, Graphics2D graphics) {
+        Object antialiasing = area.getClientProperty(RenderingHints.KEY_TEXT_ANTIALIASING);
+        if (antialiasing == null) return graphics;
+        Object contrast = area.getClientProperty(RenderingHints.KEY_TEXT_LCD_CONTRAST);
+        if (antialiasing.equals(graphics.getRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING))
+            && (contrast == null || contrast.equals(graphics.getRenderingHint(RenderingHints.KEY_TEXT_LCD_CONTRAST)))) {
+            return graphics;
+        }
+        // Swing's stock text paint gives the component hints priority over the incoming graphics.
+        Graphics2D copy = (Graphics2D) graphics.create();
+        copy.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, antialiasing);
+        if (contrast != null) copy.setRenderingHint(RenderingHints.KEY_TEXT_LCD_CONTRAST, contrast);
+        return copy;
     }
 
     private LayoutRun layout(JTextArea area, Graphics2D graphics, String value, FontMetrics metrics,
@@ -86,8 +114,13 @@ final class SourceTextForeground {
         styled.addAttribute(TextAttribute.FOREGROUND, area.getForeground());
         apply(styled, lexical, offset, offset + value.length());
         apply(styled, meanings, offset, offset + value.length());
-        LayoutRun result = new LayoutRun(new TextLayout(styled.getIterator(), graphics.getFontRenderContext()),
-            metrics.charsWidth(characters, from, value.length()));
+        var iterator = styled.getIterator();
+        // Keep single-color runs on Swing's drawString path. Shape mixed-color runs together so
+        // a syntax boundary does not move glyphs or break a cluster.
+        Color uniformColor = iterator.getRunLimit(TextAttribute.FOREGROUND) == value.length()
+            ? (Color) iterator.getAttribute(TextAttribute.FOREGROUND) : null;
+        TextLayout layout = uniformColor == null ? new TextLayout(iterator, graphics.getFontRenderContext()) : null;
+        LayoutRun result = new LayoutRun(layout, uniformColor, metrics.charsWidth(characters, from, value.length()));
         if (key != null) {
             layouts.put(key, result); cachedCharacters += value.length();
             var entries = layouts.entrySet().iterator();

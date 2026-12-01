@@ -49,6 +49,7 @@ public final class LanguageResponseQualification {
     public static void main(String[] arguments) throws Exception {
         Path document = Path.of(arguments[0]).toRealPath();
         Path sibling = Path.of(arguments[1]).toRealPath();
+        boolean multiplexed = arguments.length < 3 || "candidate".equals(arguments[2]);
         Texteditor editor = edt(() -> new Texteditor(new String[]{document.toString()}));
         try (var peer = new InProcessLspFixture(); var worker = Executors.newSingleThreadExecutor()) {
             var metrics = new HashMap<String, Object>();
@@ -85,6 +86,8 @@ public final class LanguageResponseQualification {
                 long started = System.nanoTime();
                 edt(() -> { editor.showInlineCompletion(); return null; });
                 metrics.put("completion_submit_ms", millis(started));
+                var completion = multiplexed ? peer.await("textDocument/completion") : null;
+                if (completion != null) metrics.put("completion_wire_ms", millis(started));
                 await(() -> editor.isCompletionPopupVisible() && "uniqueLocal".equals(editor.completionModel.getElementAt(0).getLabel())
                     && "open buffer".equals(editor.completionModel.getElementAt(0).getDetail()),
                     "local completion did not appear while definition was pending");
@@ -98,10 +101,12 @@ public final class LanguageResponseQualification {
                 edt(() -> { paintSource(editor); return null; });
                 metrics.put("diagnostic_publish_to_component_paint_ms", millis(received));
 
-                long release = System.nanoTime();
-                peer.respond(definition, InProcessLspFixture.location("file:///definition.java"));
-                var completion = peer.await("textDocument/completion");
-                metrics.put("completion_wire_after_release_ms", millis(release));
+                boolean released = !multiplexed;
+                if (released) {
+                    peer.respond(definition, InProcessLspFixture.location("file:///definition.java"));
+                    completion = peer.await("textDocument/completion");
+                    metrics.put("completion_wire_ms", millis(started));
+                }
                 long response = System.nanoTime();
                 peer.respond(completion, List.of(Map.of("label", "uniqueServer", "insertTextFormat", 2,
                     "insertText", "uniqueServer(${1:value})")));
@@ -109,6 +114,7 @@ public final class LanguageResponseQualification {
                     "server completion did not replace local suggestions");
                 edt(() -> { paintCompletion(editor); return null; });
                 metrics.put("server_response_to_component_paint_ms", millis(response));
+                if (multiplexed && held.isDone()) throw new AssertionError("completion did not overtake the pending definition");
                 edt(() -> {
                     editor.completionPopupAccept();
                     int first = editor.writingArea.getSelectionStart(), last = editor.writingArea.getSelectionEnd();

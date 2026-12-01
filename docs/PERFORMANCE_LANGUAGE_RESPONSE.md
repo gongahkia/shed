@@ -1,5 +1,7 @@
 # Completion, diagnostics and syntax response on the ThinkPad
 
+The [startup and transport follow-up](PERFORMANCE_STARTUP_FOLLOWUP.md) measures pipelined language-server replies, diagnostic viewport painting, and idle syntax checkpoint warming.
+
 ## Editor behavior
 
 - The completion worker ranks indexed words with the existing scores, locality weighting and snippet merge rules. The editor snapshots the active pane, buffer revision and caret before submitting the request. It checks those again before showing or accepting a result. Local suggestions can appear while the language server is busy. A successful server result replaces them, and an empty server result leaves the local fallback available. The completion metrics split worker queue time, transport queue time and request round trip.

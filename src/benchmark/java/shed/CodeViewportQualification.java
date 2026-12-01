@@ -59,7 +59,7 @@ public final class CodeViewportQualification {
         long began = System.nanoTime();
         edt(action);
         waitFor(() -> {
-            var actual = editor.syntaxForegroundSpans.stream().filter(span -> span.start >= start)
+            var actual = editor.syntaxUiController.currentSyntaxSpans(editor.writingArea).stream().filter(span -> span.start >= start)
                 .map(span -> new Span(span.start, span.end, span.color)).toList();
             if (!actual.equals(expected)) return false;
             editor.writingArea.paintImmediately(editor.writingArea.getVisibleRect());
@@ -80,6 +80,7 @@ public final class CodeViewportQualification {
             var editedSpans = oracle(buffer, editor.configManager, "/*\n" + original, target + 3);
             var burstSpans = oracle(buffer, editor.configManager, "  " + original, target + 2);
             var timings = new LinkedHashMap<String, Double>();
+            if (args.length > 1) Thread.sleep(1500);
             timings.put("deep_jump_ms", timeColors(editor, "deep jump", target, originalSpans,
                 () -> { reveal(editor, target); return null; }));
             timings.put("multiline_edit_ms", timeColors(editor, "multiline comment", target + 3, editedSpans, () -> {
@@ -103,13 +104,29 @@ public final class CodeViewportQualification {
                 if (!editor.getCurrentBuffer().getContent().equals(original)) throw new AssertionError("source not restored");
                 return null;
             });
+            if (args.length > 1) {
+                Path sibling = Path.of(args[1]).toRealPath();
+                edt(() -> { editor.openFileAsync(sibling.toFile()); return null; });
+                waitFor(() -> editor.getCurrentBuffer().hasFilePath()
+                    && sibling.equals(editor.getCurrentBuffer().getFile().toPath()), "second buffer install");
+                FileBuffer other = edt(editor::getCurrentBuffer);
+                var otherSpans = oracle(other, editor.configManager, other.getContent(), 0);
+                timeColors(editor, "second buffer", 0, otherSpans, () -> { reveal(editor, 0); return null; });
+                timings.put("switch_burst_ms", timeColors(editor, "rapid buffer switch", target, originalSpans, () -> {
+                    editor.loadBufferIntoEditor(buffer);
+                    editor.loadBufferIntoEditor(other);
+                    editor.loadBufferIntoEditor(buffer);
+                    reveal(editor, target);
+                    return null;
+                }));
+            }
             System.out.println("CODE_VIEWPORT_PASS " + MiniJson.stringify(timings) + "\n" + editor.perfService.report());
         } catch (Throwable failure) {
             failure.printStackTrace();
             System.exit(1);
         }
         edt(() -> {
-            editor.getCurrentBuffer().setModified(false);
+            editor.buffers.forEach(buffer -> buffer.setModified(false));
             editor.closeEditor();
             return null;
         });

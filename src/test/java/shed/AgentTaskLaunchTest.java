@@ -2,6 +2,7 @@ package shed;
 
 import static org.junit.jupiter.api.Assertions.*;
 import java.nio.file.*;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.io.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,15 @@ class AgentTaskLaunchTest {
         assertThrows(IllegalArgumentException.class,()->ManagedAgentTask.command("[1]"));
         assertThrows(IOException.class,()->ManagedAgentTask.command("[\"/missing/cli\"]"));
         if(Files.isExecutable(Path.of("/bin/sh")))assertThrows(IllegalArgumentException.class,()->ManagedAgentTask.command("[\"/bin/sh\",\"-c\",\"ignored\"]"));
+    }
+    @Test void rejectsShellNamesBeforeAndAfterResolvingSymlinks() throws Exception {
+        var fixtureMode=PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"));
+        Path shell=Files.createFile(temporary.resolve("dash"),fixtureMode);
+        Path shellAlias=Files.createSymbolicLink(temporary.resolve("fixture-alias"),shell);
+        Path namedShell=Files.createSymbolicLink(temporary.resolve("sh"),Path.of(AgentTaskInstructions.cli().getFirst()));
+        for(Path path:List.of(shell,shellAlias,namedShell)) {
+            assertThrows(IllegalArgumentException.class,()->ManagedAgentTask.command(MiniJson.stringify(List.of(path.toString()))));
+        }
     }
     @Test void neutralInstructionsSpecifyVisibleReadsFreshnessAndRevocationWithoutEmbeddingCredentials() {
         var prompt=AgentTaskInstructions.prompt("Update the application","Any CLI");

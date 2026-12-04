@@ -33,6 +33,7 @@ final class FileTreePanel extends JPanel {
     private final Texteditor editor;
     private final FileTreeModel model;
     private final JTree tree;
+    private final JLabel heading = new JLabel("Explorer");
     private final JScrollPane scrollPane;
     private final Consumer<java.io.File> openFile;
     private final Runnable onActivate;
@@ -45,6 +46,7 @@ final class FileTreePanel extends JPanel {
     private volatile java.util.Map<java.nio.file.Path,FileChangeMarks.Mark> changeMarks=java.util.Map.of();
     private ChangePulse changePulse;
     private java.util.Set<java.nio.file.Path> ignoredFiles=java.util.Set.of();
+    private float contentOpacity = 1f;
 
     FileTreePanel(Texteditor editor, java.io.File root, Function<java.io.File, java.io.File[]> children, Consumer<java.io.File> openFile,
                   Runnable onActivate) {
@@ -101,6 +103,7 @@ final class FileTreePanel extends JPanel {
         tree.addKeyListener(new java.awt.event.KeyAdapter(){public void keyPressed(KeyEvent event){FileTreePanel.this.onActivate.run();if(editor.toolWindowHost!=null)editor.toolWindowHost.pauseAgentFollowing();}});
         scrollPane.addMouseWheelListener(event->{if(editor.toolWindowHost!=null)editor.toolWindowHost.pauseAgentFollowing();});
         installOpenActions();
+        add(heading, BorderLayout.NORTH);
         configureAppearance();
         add(scrollPane, BorderLayout.CENTER);
         tree.expandPath(new TreePath(model.rootNode().getPath()));
@@ -225,6 +228,26 @@ final class FileTreePanel extends JPanel {
         repaint();
     }
 
+    void setContentOpacity(float opacity) {
+        if (contentOpacity == opacity) return;
+        contentOpacity = opacity;
+        repaint();
+    }
+
+    @Override protected void paintChildren(java.awt.Graphics graphics) {
+        if (contentOpacity == 1f) {
+            super.paintChildren(graphics);
+            return;
+        }
+        var layer = (java.awt.Graphics2D) graphics.create();
+        try {
+            layer.setComposite(java.awt.AlphaComposite.SrcOver.derive(contentOpacity));
+            super.paintChildren(layer);
+        } finally {
+            layer.dispose();
+        }
+    }
+
     void focusTree() {
         tree.requestFocusInWindow();
     }
@@ -307,9 +330,14 @@ final class FileTreePanel extends JPanel {
 
     private void configureAppearance() {
         if (editor == null) return;
-        Color surface = editor.configManager.getNormalColor();
+        Color surface = editor.configManager.getExplorerSurfaceColor();
         Color foreground = editor.configManager.getEditorForeground();
         Font textFont = editor.resolveUiFont();
+        double zoom = editor.configManager.getUiZoom();
+        heading.setFont(textFont.deriveFont(Font.BOLD));
+        heading.setForeground(editor.configManager.getMutedForegroundColor());
+        heading.setBorder(BorderFactory.createEmptyBorder(UiZoom.scale(11, zoom), UiZoom.scale(14, zoom),
+            UiZoom.scale(7, zoom), UiZoom.scale(12, zoom)));
         setBackground(surface);
         tree.setBackground(surface);
         tree.setForeground(foreground);
@@ -345,7 +373,7 @@ final class FileTreePanel extends JPanel {
                                                                  boolean leaf, int row, boolean hasFocus) {
             FileTreeModel.Node node = nodeValue instanceof FileTreeModel.Node entry ? entry : null;
             java.io.File file = node == null ? null : node.file();
-            Color surface = selected ? editor.configManager.getSelectionColor() : editor.configManager.getNormalColor();
+            Color surface = selected ? editor.configManager.getSelectionColor() : editor.configManager.getExplorerSurfaceColor();
             Color foreground = selected ? editor.configManager.getSelectionTextColor() : editor.configManager.getEditorForeground();
             var mark=file==null?null:changeMarks.get(file.toPath());Color accent=mark==null?null:ChangePulse.color(mark.code());
             if(mark!=null){surface=ChangePulse.tint(surface,accent,changePulse.strength(file.toPath().toString()));foreground=AccessibilitySupport.readableText(selected||accent==null?foreground:accent,surface);}

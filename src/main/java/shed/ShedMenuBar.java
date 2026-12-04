@@ -17,9 +17,7 @@ final class ShedMenuBar {
     private final boolean nativeMac;
 
     static JMenuBar create(Texteditor editor) {
-        JMenuBar bar = new ShedMenuBar(editor).bar;
-        if (editor.workbenchHeader != null) editor.workbenchHeader.attachTo(bar);
-        return bar;
+        return new ShedMenuBar(editor).bar;
     }
 
     private ShedMenuBar(Texteditor editor) {

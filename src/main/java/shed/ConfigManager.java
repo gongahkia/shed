@@ -159,7 +159,7 @@ public class ConfigManager {
 
     static {
         registerTheme("shed-dark", "Shed Dark",
-            "#24272E", "#24272E", "#24272E", "#24272E", "#24272E", "#D5D9E2", "#82AAFF", "#A6C98B");
+            "#17191D", "#17191D", "#17191D", "#17191D", "#17191D", "#DDE1EB", "#ADBEF2", "#A9C995");
         registerTheme("shed-light", "Shed Light",
             "#FAFAFC", "#FAFAFC", "#FAFAFC", "#FAFAFC", "#FAFAFC", "#303743", "#365FB5", "#407340");
         THEMES.get("shed-dark").setOverrides(shedOverrides(false));
@@ -832,6 +832,10 @@ public class ConfigManager {
     Color getFloatingSurfaceColor() {
         ThemePalette theme = activeTheme();
         return theme.overrides.getOrDefault("theme.surface.floating", getCommandBarBackground());
+    }
+
+    Color getExplorerSurfaceColor() {
+        return activeTheme().overrides.getOrDefault("theme.surface.explorer", getNormalColor());
     }
 
     Color getSubtleBorderColor() {
@@ -2463,18 +2467,18 @@ public class ConfigManager {
         String[] keys = {
             "ui.status.background", "ui.command.background", "ui.linenumber.background", "ui.linenumber.foreground",
             "ui.currentline", "ui.selection", "ui.search.background", "ui.search.current.background",
-            "theme.surface.elevated", "theme.surface.floating", "theme.border.subtle", "theme.foreground.muted",
+            "theme.surface.elevated", "theme.surface.floating", "theme.border.subtle", "theme.foreground.muted", "theme.surface.explorer",
             "ui.syntax.keyword", "ui.syntax.string", "ui.syntax.comment", "ui.syntax.type", "ui.syntax.function",
             "ui.syntax.constant", "ui.syntax.annotation", "ui.syntax.number"
         };
         String[] values = light ? new String[] {
             "#EFF0F4", "#F5F6F9", "#FAFAFC", "#626B7B", "#F0F2F7", "#DCE6FA", "#E7EACB", "#EBD799",
-            "#EFF0F4", "#FFFFFF", "#D5D9E2", "#626B7B",
+            "#EFF0F4", "#FFFFFF", "#D5D9E2", "#626B7B", "#F3F4F7",
             "#8054A3", "#407340", "#6F7888", "#91672B", "#365FB5", "#AB5447", "#8054A3", "#98622C"
         } : new String[] {
-            "#1C1F25", "#202329", "#24272E", "#8992A3", "#2B3039", "#374966", "#414B35", "#625431",
-            "#2C3039", "#202329", "#3D4451", "#A0A8B8",
-            "#C6A0E8", "#A6C98B", "#939DAF", "#E3C18B", "#82AAFF", "#E2A08D", "#C6A0E8", "#DAB386"
+            "#1C1E23", "#202329", "#17191D", "#9BA4B6", "#232730", "#394661", "#414B35", "#625431",
+            "#262932", "#1F2229", "#30343D", "#A2AABA", "#1C1E23",
+            "#C5A7ED", "#A9C995", "#A2AABA", "#E3C18B", "#ADBEF2", "#E2A08D", "#C5A7ED", "#E7B58C"
         };
         Map<String, Color> overrides = new HashMap<>();
         for (int index = 0; index < keys.length; index++) overrides.put(keys[index], Color.decode(values[index]));

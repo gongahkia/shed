@@ -18,8 +18,8 @@ class ThemePreviewTest {
         ThemePreview first = previews.getFirst();
         assertEquals("shed-dark", first.id());
         assertEquals("Shed Dark", first.displayName());
-        assertEquals("#24272E", hex(first.normal()));
-        assertEquals("#82AAFF", hex(first.accent()));
+        assertEquals("#17191D", hex(first.normal()));
+        assertEquals("#ADBEF2", hex(first.accent()));
         assertEquals("shed-light", previews.get(1).id());
         assertEquals("#FAFAFC", hex(previews.get(1).normal()));
         assertEquals(config.getThemeIds(), previews.stream().map(ThemePreview::id).toList());

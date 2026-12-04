@@ -140,6 +140,11 @@
   </build>
   <dependencies>
     <dependency>
+      <groupId>com.formdev</groupId>
+      <artifactId>flatlaf</artifactId>
+      <version>3.7.2</version>
+    </dependency>
+    <dependency>
       <groupId>org.swinglabs.swingx</groupId>
       <artifactId>swingx-painters</artifactId>
       <version>1.6.5-1</version>

@@ -537,6 +537,7 @@ final class SyntaxUiController {
 
         editor.statusBar.setBackground(editor.configManager.getStatusBarBackground());
         editor.statusBar.setForeground(editor.configManager.getStatusBarForeground());
+        editor.editorUiController.refreshFooterBorder();
         if (editor.positionCue != null) {
             editor.positionCue.setBackground(editor.configManager.getStatusBarBackground());
             editor.positionCue.setForeground(editor.configManager.getStatusBarForeground());
@@ -548,6 +549,7 @@ final class SyntaxUiController {
         editor.editorUiController.refreshComparisonAppearance();
         for (EditorPane pane : editor.editorPanes) {
             JTextArea area = pane.getTextArea();
+            editor.editorUiController.applySourceInsets(area);
             pane.getSearchManager().setHighlightColors(editor.configManager.getSearchHighlightColor(),
                 editor.configManager.getCurrentSearchHighlightColor());
             area.setForeground(editorForeground);

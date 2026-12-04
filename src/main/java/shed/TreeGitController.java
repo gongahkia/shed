@@ -406,7 +406,7 @@ final class TreeGitController {
         root = WorkspaceRootResolver.normalizedIdentity(root.toPath()).toFile();
         setWorkspaceTreeRoot(root, false);
         mountExplorer(root);
-        editor.explorerSidebar.open(true);
+        editor.explorerSidebar.open(true, true);
         editor.fileExplorer.focusTree();
         return "File sidebar opened";
     }
@@ -439,7 +439,7 @@ final class TreeGitController {
 
     String closeTreePane() {
         if (!editor.explorerSidebar.isOpen()) return "File sidebar already hidden";
-        editor.explorerSidebar.open(false);
+        editor.explorerSidebar.open(false, true);
         editor.requestActivePaneFocus();
         return "File sidebar hidden";
     }

@@ -167,6 +167,7 @@ final class EditorUiController {
 
         // Create footer
         editor.statusBar = new JLabel();
+        editor.statusBar.putClientProperty("html.disable", true);
         editor.statusBar.setBackground(editor.configManager.getStatusBarBackground());
         editor.statusBar.setOpaque(true);
         editor.statusBar.setForeground(editor.configManager.getStatusBarForeground());
@@ -218,7 +219,7 @@ final class EditorUiController {
         editor.outlinePanel = new OutlinePanel(editor);
         editor.explorerSidebar.outline(editor.outlinePanel, Boolean.parseBoolean(editor.configManager.get("ui.outline.visible", "false")));
         editor.add(editor.explorerSidebar, BorderLayout.CENTER);
-        if (editor.getJMenuBar() != null) editor.workbenchHeader.attachTo(editor.getJMenuBar());
+        editor.add(editor.workbenchHeader, BorderLayout.NORTH);
         if (!editor.stagedStartupPending) editor.add(editor.footerPanel, BorderLayout.SOUTH);
 
         // Window close handler
@@ -452,6 +453,7 @@ final class EditorUiController {
             }
         };
         textArea.putClientProperty(SourcePlainView.SOURCE_PROPERTY, Boolean.TRUE);
+        applySourceInsets(textArea);
         SourceTextForeground.install(textArea,
             () -> editor.syntaxUiController == null ? List.of() : editor.syntaxUiController.currentSyntaxSpans(textArea),
             () -> textArea == editor.writingArea ? editor.lspSemanticSpans : List.of());
@@ -1490,9 +1492,21 @@ final class EditorUiController {
         editor.statusBar.setPreferredSize(new Dimension(0, statusHeight));
         editor.commandBar.setPreferredSize(new Dimension(0, commandHeight));
         if (editor.footerPanel != null) {
+            refreshFooterBorder();
             editor.footerPanel.revalidate();
             editor.footerPanel.repaint();
         }
+    }
+
+    void refreshFooterBorder() {
+        editor.footerPanel.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0,
+            editor.configManager.getSubtleBorderColor()));
+    }
+
+    void applySourceInsets(JTextArea area) {
+        double zoom = editor.configManager.getUiZoom();
+        area.setBorder(BorderFactory.createEmptyBorder(UiZoom.scale(9, zoom), UiZoom.scale(10, zoom),
+            UiZoom.scale(9, zoom), UiZoom.scale(10, zoom)));
     }
 
     private void installDialogUiScaling() {
@@ -1651,7 +1665,7 @@ final class EditorUiController {
         long started = System.nanoTime();
         FileBuffer buffer = editor.getCurrentBuffer();
         StringBuilder status = new StringBuilder();
-        if (buffer != null) {
+        if (buffer != null && !editor.openEditorsBar.isVisible()) {
             status.append(buffer.getDisplayName());
             if (buffer.isModified()) {
                 status.append(" [+]");
@@ -1663,38 +1677,36 @@ final class EditorUiController {
             int pos = editor.writingArea.getCaretPosition();
             int line = editor.writingArea.getLineOfOffset(pos);
             int col = pos - editor.writingArea.getLineStartOffset(line);
-            status.append((line + 1)).append(":").append((col + 1)).append("  ");
+            status.append("Ln ").append(line + 1).append(", Col ").append(col + 1);
         } catch (BadLocationException e) {
-            status.append("1:1  ");
-        }
-
-        String breadcrumb = editor.findCurrentBreadcrumb();
-        if (breadcrumb != null && !breadcrumb.isBlank()) {
-            status.append(breadcrumb).append("  ");
+            status.append("Ln 1, Col 1");
         }
 
         EditorMode modeForStatus = editor.editorState.mode == null ? EditorMode.NORMAL : editor.editorState.mode;
-        status.append(modeForStatus.getDisplayName()).append("  ");
+        status.append("   ·   ").append(modeForStatus.getDisplayName());
+        if (editor.gitBranch != null && !editor.gitBranch.isEmpty()) {
+            status.append("   ·   ").append(editor.gitBranch);
+        }
         if (buffer != null) {
-            status.append(languageDisplayName(buffer)).append("  ");
-            status.append(buffer.getEncoding()).append("/").append(buffer.getLineEndingLabel()).append("  ");
+            status.append("   ");
             appendLspStatus(status, buffer);
         }
-
-        if (editor.gitBranch != null && !editor.gitBranch.isEmpty()) {
-            status.append("git:").append(editor.gitBranch).append("  ");
-        }
-
         int lineCount = editor.writingArea.getLineCount();
-        status.append(lineCount).append(" line").append(lineCount != 1 ? "s" : "");
         if (buffer != null && buffer.isLargeFile() && buffer.isShowingPreviewOnly()) {
-            status.append("  preview");
+            status.append("   ·   Read-only preview");
         }
 
-        String statusText = status.toString();
+        String statusText = status.toString().stripTrailing();
         if (!statusText.equals(editor.statusBar.getText())) {
             editor.statusBar.setText(statusText);
         }
+        String breadcrumb = editor.findCurrentBreadcrumb();
+        String details = buffer == null ? null : "File: " + buffer.getDisplayName()
+            + (buffer.isModified() ? " (unsaved)" : "") + " · " + languageDisplayName(buffer)
+            + " · " + buffer.getEncoding() + "/" + buffer.getLineEndingLabel()
+            + " · " + lineCount + (lineCount == 1 ? " line" : " lines")
+            + (breadcrumb == null || breadcrumb.isBlank() ? "" : " · " + breadcrumb);
+        if (!java.util.Objects.equals(details, editor.statusBar.getToolTipText())) editor.statusBar.setToolTipText(details);
         updatePositionCue();
 
         String inlinePeek = inlinePeekMessage(buffer);

@@ -11,6 +11,10 @@ Reduce Motion preference.
 Review one working screen at a time. Record what to keep, change, or drop here
 after each review, then carry those decisions into the next screen.
 
+After each Shed change, close the running instance and rebuild with JDK 21 and
+Maven. Run `make run .` from the repository root and verify that the new
+instance opens on workspace 2 on the ThinkPad's built-in display.
+
 ## Main workbench
 
 The first pass puts workspace actions in a compact toolbar, sizes document tabs
@@ -27,6 +31,7 @@ selected palette, zoom, and density, including the default **Shed Light**.
 
 - Remove the toolbar workspace name and Explorer heading. The tree still
   identifies the project by its root folder.
+- Keep the expand and collapse chevron visible while its folder row is selected.
 - Remove the toolbar Tools menu. Its actions are available from the command
   palette and the application menu.
 - Use quick entrance transitions for the file picker, command palette, split
@@ -35,6 +40,10 @@ selected palette, zoom, and density, including the default **Shed Light**.
 - Cmd+F opens a separate Find palette with live matches in the source editor.
 - Plain editing uses a thin caret with Shed's existing motion. Vim and Emacs
   keep their block caret.
+- Carry the caret animation across visible editor splits, with Reduce Motion
+  respected.
+- Keep Explorer and split controls in the toolbar. Find File, Command Palette,
+  and Settings use the existing menu and keyboard routes.
 
 The workbench direction was approved with two motion refinements. Folder
 expansion and collapse reveal or tuck away child rows while nearby rows slide
@@ -43,17 +52,59 @@ vertically. The command palette, Find, and file picker use 75 ms entrances.
 - New document tabs ease into place over 110 ms. Closing fades the old tab
   while the remaining tabs slide together. Reduce Motion makes the change
   immediate.
+- Drag open tabs to reorder them. Neighboring tabs use the same 110 ms slide
+  and move immediately with Reduce Motion enabled.
+- The selected tab follows split focus. When the same file is visible in
+  multiple panes, its selected tab shows the focused pane number.
 - The bottom command row appears for active command and search prompts.
   Notifications and diagnostic previews use the existing status line. Git
   blame no longer opens a row while navigating source.
 
 ## Settings and Theme Gallery
 
+Theme Gallery is approved.
+
 Settings has a category sidebar, a focused search field, and a modified-only
 filter. Setting names and controls share a row, with descriptions underneath.
-TOML, snippets, and language service actions are grouped under More.
+The Settings layout was approved. Keep Open TOML and Language Services in More.
+Shed automatically reloads saved TOML changes and the open Settings dialog
+reflects the reloaded values. Modified only shows saved values that differ
+from Shed’s defaults within the selected category and search.
+
+Size workbench dialogs to fit inside their parent window. When the parent
+shrinks, open dialogs shrink as needed and regain space when it grows. On
+narrow Settings windows, controls stack below their labels.
 
 Theme Gallery puts the editor sample first and shows the palette as a compact
-set of labeled swatches. Installed and Discover stay in the left column.
-Preview, apply, and package operations use FlatLaf controls and the active
-Shed palette. These screens are ready for review.
+set of labeled swatches. **Show VSX themes** adds Open VSX color packages to
+the installed-theme list. Selecting a package loads its preview and a palette
+strip that follows the selected variant. The gallery checks package manifests
+before listing results and hides confirmed incompatible packages.
+Preview, apply, and package operations use FlatLaf controls and the active Shed palette.
+Preview loading skips unused artwork while counting it against the archive
+expansion limit.
+
+## Keyboard Shortcuts
+
+Keyboard Shortcuts is approved. Use a FlatLaf search field
+above the bindings table and group shortcut recording, editing, and saving
+below it. Give Mapping more room in the table and keep reset available for
+user overlays. The dialog uses the active palette and respects Reduce Motion.
+Expand Vim mode dispatcher to browse the built-in editor bindings by mode.
+Search includes those bindings even when the dispatcher is collapsed. List
+the active menu shortcuts, user overlays, and individual Emacs chords in the
+same table. Keep the recording and editing controls for overrides.
+Use the Explorer's row slide for the dispatcher and honor Reduce Motion.
+Group Normal, Insert, and the other modes under Vim in the scope picker.
+Vim applies across modes and each mode can override it.
+
+## Shed Help
+
+Shed Help is the next review. Put the FlatLaf search field above the topic
+list. Keep topic groups visible and highlight only the selected topic.
+Give the article the main reading area and keep its internal links and
+keyboard navigation. Show a topic count during search and keep Close in a
+compact footer.
+Give topic group headings more room above their first topic. Every Help topic
+uses the active palette, starts with a practical workflow or worked example,
+and links to related guides. Use command tables for reference material.

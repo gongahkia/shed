@@ -60,6 +60,7 @@ final class EditorUiController {
     private long pendingDocumentNanos;
     private JTextArea pendingPaintArea;
     private ReadOnlyComparisonPanel comparison;
+    private PaneCaretMotion paneCaretMotion;
 
     EditorUiController(Texteditor editor) {
         this.editor = editor;
@@ -848,6 +849,7 @@ final class EditorUiController {
         if (index < 0 || pane.isHiddenByFocusMode() || index == editor.activePaneIndex) {
             return;
         }
+        EditorPane previous = getActivePane();
         editor.detachActiveDocumentListener();
         editor.clearLspDecorations();
         editor.activePaneIndex = index;
@@ -862,6 +864,9 @@ final class EditorUiController {
         updateStatusBar();
         editor.refreshLimelight();
         refreshPaneFocus();
+        if (paneCaretMotion == null && previous != null && pane.getTextArea().isShowing() && UiMotion.enabled(pane.getTextArea()))
+            paneCaretMotion = new PaneCaretMotion(editor);
+        if (paneCaretMotion != null) paneCaretMotion.transfer(previous, pane);
     }
 
     void releasePanePresentation(EditorPane pane) {

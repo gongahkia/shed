@@ -29,6 +29,7 @@ class BlockCaret extends DefaultCaret {
     private Rectangle paintedViewport;
     private Document observedDocument;
     private int automaticScrollHolds;
+    private boolean movingBetweenPanes;
 
     Runnable holdAutomaticScrolling() {
         if (!javax.swing.SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("Caret scroll preservation belongs to the EDT");
@@ -124,10 +125,30 @@ class BlockCaret extends DefaultCaret {
             && !(component.getUI() instanceof InlineCompletionDisplay preview && preview.showing());
     }
 
+    Rectangle visibleMotionBounds() {
+        JTextComponent component = getComponent();
+        if (component == null || !animate(component)) return null;
+        try {
+            Rectangle2D view = component.modelToView2D(getDot());
+            if (view == null) return null;
+            Rectangle bounds = view.getBounds();
+            bounds.width = usesLineCaret(component) ? 2 : blockWidth(component, getDot());
+            return component.getVisibleRect().contains(bounds) ? bounds : null;
+        } catch (BadLocationException ignored) {
+            return null;
+        }
+    }
+
+    void setMovingBetweenPanes(boolean moving) {
+        movingBetweenPanes = moving;
+        resetMotion();
+        repaint();
+    }
+
     @Override
     public void paint(Graphics g) {
         JTextComponent component = getComponent();
-        if (component == null || !isVisible()) {
+        if (component == null || !isVisible() || movingBetweenPanes) {
             return;
         }
         try {

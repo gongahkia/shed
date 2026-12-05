@@ -16,6 +16,7 @@ final class FileExplorerSidebar extends JSplitPane {
     private int width, divider;
     private Timer reveal;
     private boolean closingExplorer;
+    private boolean slidingExplorer;
     private float opacity = 1f;
 
     FileExplorerSidebar(JComponent content, int width, int divider) {
@@ -28,7 +29,10 @@ final class FileExplorerSidebar extends JSplitPane {
         setBorder(BorderFactory.createEmptyBorder());
         setDividerSize(0);
         addPropertyChangeListener(DIVIDER_LOCATION_PROPERTY, event -> {
-            if (!updating && showingExplorer() && getDividerLocation() > 0) this.width = getDividerLocation();
+            if (!updating && showingExplorer() && getDividerLocation() > 0) {
+                this.width = getDividerLocation();
+                if (slidingExplorer) stopReveal();
+            }
         });
     }
 
@@ -46,6 +50,7 @@ final class FileExplorerSidebar extends JSplitPane {
     void open(boolean value, boolean animate) {
         if (open == value) return;
         boolean fade = animate && isShowing() && explorer instanceof FileTreePanel && !focusMode && UiMotion.enabled(this);
+        int initialWidth = getLeftComponent() == null ? 0 : Math.max(0, getDividerLocation());
         open = value;
         if (!fade) {
             stopReveal();
@@ -55,9 +60,12 @@ final class FileExplorerSidebar extends JSplitPane {
         float from = reveal != null && reveal.isRunning() ? opacity : value ? 0.35f : 1f;
         float to = value ? 1f : 0f;
         if (reveal != null) reveal.stop();
+        slidingExplorer = canSlide();
         closingExplorer = !value;
         setOpacity(from);
         sync();
+        int targetWidth = value ? width : 0;
+        if (slidingExplorer) moveDivider(initialWidth);
         long started = System.nanoTime();
         reveal = new Timer(16, event -> {
             float elapsed = Math.min(1f, (System.nanoTime() - started) / (float) REVEAL_NS);
@@ -68,8 +76,22 @@ final class FileExplorerSidebar extends JSplitPane {
             }
             float remaining = 1f - elapsed;
             setOpacity(to + (from - to) * remaining * remaining);
+            if (slidingExplorer) moveDivider(Math.round(targetWidth + (initialWidth - targetWidth) * remaining * remaining));
         });
         reveal.start();
+    }
+
+    private boolean canSlide() {
+        Texteditor owner = UiDensity.owner(this);
+        // Wrapped editors keep their viewport stable while the sidebar fades.
+        return !showingOutline() && owner != null
+            && owner.editorPanes.stream().noneMatch(pane -> pane.getTextArea().getLineWrap());
+    }
+
+    private void moveDivider(int location) {
+        updating = true;
+        try { setDividerLocation(location); }
+        finally { updating = false; }
     }
 
     private void setOpacity(float value) {
@@ -83,6 +105,8 @@ final class FileExplorerSidebar extends JSplitPane {
             reveal = null;
         }
         closingExplorer = false;
+        if (slidingExplorer && open) moveDivider(width);
+        slidingExplorer = false;
         setOpacity(1f);
     }
 

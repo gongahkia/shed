@@ -136,7 +136,8 @@ class BlockCaret extends DefaultCaret {
                 return;
             }
             Rectangle bounds = modelBounds.getBounds();
-            int caretWidth = Math.max(1, blockWidth(component, getDot()));
+            boolean line = usesLineCaret(component);
+            int caretWidth = line ? 2 : blockWidth(component, getDot());
             Rectangle target = new Rectangle(bounds.x, bounds.y, caretWidth, bounds.height);
             long now = System.nanoTime();
             Rectangle viewport = component.getVisibleRect();
@@ -171,11 +172,26 @@ class BlockCaret extends DefaultCaret {
                     smear.fill(motion.shape());
                 } finally { smear.dispose(); }
                 if (!animation.isRunning()) animation.start();
+            } else if (line) {
+                paintLineCaret(g, component, target);
             } else {
                 paintBlockCaret(g, component, bounds, caretWidth, getDot());
             }
         } catch (BadLocationException ignored) {
         }
+    }
+
+    private static boolean usesLineCaret(JTextComponent component) {
+        Texteditor owner = UiDensity.owner(component);
+        return owner != null && owner.configManager.getKeymapProfile() == KeymapProfile.PLAIN;
+    }
+
+    private static void paintLineCaret(Graphics graphics, JTextComponent component, Rectangle bounds) {
+        Color original = graphics.getColor();
+        Color caret = component.getCaretColor();
+        graphics.setColor(caret == null ? component.getForeground() : caret);
+        graphics.fillRect(bounds.x, bounds.y, bounds.width, bounds.height);
+        graphics.setColor(original);
     }
 
     static void paintBlockCaret(Graphics graphics, JTextComponent component, Rectangle bounds, int caretWidth, int dot)
@@ -219,7 +235,7 @@ class BlockCaret extends DefaultCaret {
         }
         JTextComponent component = getComponent();
         Rectangle dirty = new Rectangle(r.x, r.y,
-            component == null ? Math.max(1, r.width) : Math.max(1, blockWidth(component, getDot())), r.height);
+            component == null ? Math.max(1, r.width) : usesLineCaret(component) ? 2 : blockWidth(component, getDot()), r.height);
         if (paintedTarget != null) dirty = dirty.union(paintedTarget).union(motion.bounds());
         dirty.grow(2, 2);
         x = dirty.x;

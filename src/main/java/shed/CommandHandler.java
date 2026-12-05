@@ -168,6 +168,11 @@ public class CommandHandler {
         registerCommand((args, range, force) -> handleZoom(args), "zoom", "uizoom");
         registerCommand((args, range, force) -> editor.showGrepFinder(args), "grep", "rg");
         registerCommand((args, range, force) -> editor.paletteController.promptWorkspaceSearch(), "findinfiles");
+        registerCommand((args, range, force) -> {
+            editor.inputController.performMenuAction(PlainKeymap.Action.FIND);
+            return "";
+        }, "find");
+        registerCommand((args, range, force) -> handleTools(args), "tools");
         registerCommand((args, range, force) -> handleProject(args), "project");
         registerCommand((args, range, force) -> editor.handleProjectReplace(args), "projectreplace", "preplace");
         registerCommand((args, range, force) -> handleQuickfix(args), "quickfix", "qf");
@@ -322,6 +327,24 @@ public class CommandHandler {
             case "reset", "default", "0" -> editor.resetUiZoom();
             default -> "Usage: :zoom in [percent]|out [percent]|reset";
         };
+    }
+
+    private String handleTools(String argument) {
+        switch (argument.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "hide" -> {
+                editor.hideToolWindow();
+                editor.requestActivePaneFocus();
+            }
+            case "reattach" -> {
+                if (editor.toolWindowHost != null) editor.toolWindowHost.reattachAll();
+            }
+            case "results" -> {
+                editor.showToolWindow(ToolWindowHost.Tab.QUICKFIX);
+                if (editor.toolWindowHost != null) editor.toolWindowHost.focus(ToolWindowHost.Tab.QUICKFIX);
+            }
+            default -> { return "Usage: :tools hide|reattach|results"; }
+        }
+        return "";
     }
 
     private String handleQuickfix(String argument) {

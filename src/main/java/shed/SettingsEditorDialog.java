@@ -75,7 +75,7 @@ final class SettingsEditorDialog extends JDialog {
         });
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         KeyboardFocusSupport.installEscape(getRootPane(), this::dispose);
-        setLayout(new BorderLayout(8, 8));
+        setContentPane(PopupMotion.panel(editor.getRootPane(), new BorderLayout(8, 8)));
         add(header(), BorderLayout.NORTH);
         add(content(), BorderLayout.CENTER);
         add(actions(), BorderLayout.SOUTH);

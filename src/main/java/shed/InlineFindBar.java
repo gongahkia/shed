@@ -4,13 +4,17 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComponent;
+import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
@@ -30,6 +34,10 @@ final class InlineFindBar extends JPanel {
     private record Scan(FileBuffer buffer, VersionedTextSnapshot text, SearchPattern pattern, List<SearchPattern.Range> ranges, boolean truncated) { }
 
     private final Texteditor editor;
+    private JPanel inlineHost;
+    private JDialog findWindow;
+    private JLabel findHeading;
+    private boolean findFocusPending;
     private JLabel title;
     private JTextField query;
     private JTextField replacement;
@@ -65,6 +73,13 @@ final class InlineFindBar extends JPanel {
         scanTimer.setRepeats(false);
         setVisible(false);
     }
+
+    void attachInlineHost(JPanel host) {
+        inlineHost = host;
+        host.add(this, BorderLayout.SOUTH);
+    }
+
+    boolean ownsFindWindow(JDialog dialog) { return dialog == findWindow; }
 
     void ensureControls() {
         if (query != null) return;
@@ -209,7 +224,7 @@ final class InlineFindBar extends JPanel {
         int position = scan.ranges().get(selected).start();
         editor.recordJumpPosition();
         editor.writingArea.setCaretPosition(position);
-        editor.writingArea.requestFocusInWindow();
+        if (findWindow == null || !findWindow.isFocused()) editor.writingArea.requestFocusInWindow();
         highlight();
         updateFeedback();
     }
@@ -228,6 +243,12 @@ final class InlineFindBar extends JPanel {
 
     void refreshAppearance() {
         if (query == null) return;
+        if (findWindow != null) findWindow.getRootPane().setBorder(
+            BorderFactory.createLineBorder(editor.configManager.getCaretColor()));
+        if (findHeading != null) {
+            findHeading.setFont(editor.resolveUiFont().deriveFont(java.awt.Font.BOLD));
+            findHeading.setForeground(editor.configManager.getCaretColor());
+        }
         setBackground(editor.configManager.getCommandBarBackground());
         title.setForeground(editor.configManager.getCommandBarForeground());
         feedback.setForeground(editor.configManager.getCommandBarForeground());
@@ -261,8 +282,10 @@ final class InlineFindBar extends JPanel {
 
     private void showMode(Mode nextMode, String initial) {
         ensureControls();
+        if (nextMode != Mode.FIND) detachFindWindow();
         mode = nextMode;
         title.setText(nextMode == Mode.GO_TO_LINE ? "Go to line" : "Find");
+        title.setVisible(nextMode != Mode.FIND);
         optionsRow.setVisible(nextMode != Mode.GO_TO_LINE);
         replaceRow.setVisible(nextMode == Mode.REPLACE);
         previous.setVisible(nextMode != Mode.GO_TO_LINE);
@@ -272,10 +295,76 @@ final class InlineFindBar extends JPanel {
         String value = initial == null ? "" : initial;
         if (!value.equals(query.getText())) query.setText(value);
         query.selectAll();
-        SwingUtilities.invokeLater(query::requestFocusInWindow);
+        if (nextMode == Mode.FIND) {
+            findFocusPending = true;
+            showFindWindow();
+            SwingUtilities.invokeLater(this::focusFindQuery);
+        } else {
+            SwingUtilities.invokeLater(query::requestFocusInWindow);
+        }
         if (nextMode == Mode.GO_TO_LINE) feedback.setText("Line 1–" + editor.writingArea.getLineCount());
         else queryChanged();
         revalidate();
+    }
+
+    private void showFindWindow() {
+        if (findWindow != null) {
+            findWindow.toFront();
+            return;
+        }
+        JDialog dialog = new JDialog(editor, "Find", false);
+        findWindow = dialog;
+        dialog.setName("picker.find");
+        dialog.setUndecorated(true);
+        dialog.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
+        dialog.setContentPane(PopupMotion.panel(editor.getRootPane(), new BorderLayout()));
+        findHeading = new JLabel("Find");
+        findHeading.setBorder(BorderFactory.createEmptyBorder(8, 9, 2, 9));
+        dialog.add(findHeading, BorderLayout.NORTH);
+        dialog.add(this, BorderLayout.CENTER);
+        WindowAdapter windowEvents = new WindowAdapter() {
+            @Override public void windowClosing(WindowEvent event) { close(); }
+            @Override public void windowGainedFocus(WindowEvent event) { SwingUtilities.invokeLater(InlineFindBar.this::focusFindQuery); }
+        };
+        dialog.addWindowListener(windowEvents);
+        dialog.addWindowFocusListener(windowEvents);
+        KeyboardFocusSupport.installEscape(dialog.getRootPane(), this::close);
+        int shortcut = java.awt.Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
+        dialog.getRootPane().registerKeyboardAction(event -> {
+            query.requestFocusInWindow();
+            query.selectAll();
+        }, KeyStroke.getKeyStroke(KeyEvent.VK_F, shortcut), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        bindNavigation(dialog, KeyEvent.VK_F3, 0);
+        if (shortcut == InputEvent.META_DOWN_MASK) bindNavigation(dialog, KeyEvent.VK_G, shortcut);
+        editor.editorUiController.prepareDialog(dialog, 620, 142);
+        refreshAppearance();
+        dialog.pack();
+        dialog.setLocationRelativeTo(editor);
+        dialog.setVisible(true);
+    }
+
+    private void focusFindQuery() {
+        if (findFocusPending && findWindow != null && findWindow.isFocused() && query.requestFocusInWindow()) {
+            findFocusPending = false;
+        }
+    }
+
+    private void bindNavigation(JDialog dialog, int key, int modifiers) {
+        dialog.getRootPane().registerKeyboardAction(event -> next(), KeyStroke.getKeyStroke(key, modifiers),
+            JComponent.WHEN_IN_FOCUSED_WINDOW);
+        dialog.getRootPane().registerKeyboardAction(event -> previous(),
+            KeyStroke.getKeyStroke(key, modifiers | InputEvent.SHIFT_DOWN_MASK), JComponent.WHEN_IN_FOCUSED_WINDOW);
+    }
+
+    private void detachFindWindow() {
+        if (findWindow == null) return;
+        JDialog previous = findWindow;
+        findWindow = null;
+        findHeading = null;
+        findFocusPending = false;
+        previous.remove(this);
+        previous.dispose();
+        if (inlineHost != null) inlineHost.add(this, BorderLayout.SOUTH);
     }
 
     private void queryChanged() {
@@ -362,7 +451,8 @@ final class InlineFindBar extends JPanel {
         if (scan == null) return;
         int count = scan.ranges().size();
         String summary = scan.truncated() ? "200,000+ matches; refine search" : count == 1 ? "1 match" : count + " matches";
-        if (selected >= 0) summary += " · " + (selected + 1) + " selected";
+        if (selected >= 0 && mode == Mode.FIND) summary = (selected + 1) + " of " + summary;
+        else if (selected >= 0) summary += " · " + (selected + 1) + " selected";
         if (mode == Mode.REPLACE && count > 0) {
             String before = scan.pattern().query();
             String after = replacement.getText();
@@ -453,13 +543,19 @@ final class InlineFindBar extends JPanel {
     }
 
     private void close() {
+        dispose();
+        editor.requestActivePaneFocus();
+    }
+
+    void dispose() {
         uiRevision++;
+        scanGeneration++;
         scanTimer.stop();
         if (scanJobId >= 0) editor.asyncJobService.cancel(scanJobId);
         scanJobId = -1;
         clearHighlights();
         setVisible(false);
-        editor.requestActivePaneFocus();
+        detachFindWindow();
     }
 
     private void installKey(JTextField field) {

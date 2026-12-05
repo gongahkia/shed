@@ -17,7 +17,7 @@ The default `keymap.profile = "plain"` provides non-modal editing. Plain bypasse
 | `Ctrl`/`Cmd` + `P` | Quick open file |
 | `Ctrl`/`Cmd` + `S` | Save; prompt for a path on an untitled document |
 | `Ctrl`/`Cmd` + `Shift` + `S` | Save As |
-| `Ctrl`/`Cmd` + `F` | Open inline Find bar; shows live match count |
+| `Ctrl`/`Cmd` + `F` | Open the Find palette with a live match count |
 | `Ctrl`/`Cmd` + `Shift` + `F` | Find text across workspace files |
 | `F3` / `Shift` + `F3` | Next / previous match; on macOS also `Cmd` + `G` / `Cmd` + `Shift` + `G` |
 | `Ctrl` + `H` (Linux/Windows), `Cmd` + `Alt` + `F` (macOS) | Open inline Replace bar with preview and match count |
@@ -39,7 +39,7 @@ The default `keymap.profile = "plain"` provides non-modal editing. Plain bypasse
 | `Ctrl`/`Cmd` + `Q` | Quit; prompt for unsaved changes |
 | `F1` | Plain-keymap help |
 
-The inline Find and Replace bars accept Enter for the next match, Shift+Enter for the previous match, and Escape to close. Replace All shows the number of matches before applying the edit. The editor shows file position as a percentage in the status bar and opens at its previously saved window size and position.
+The Find palette and inline Replace bar accept Enter for the next match, Shift+Enter for the previous match, and Escape to close. Replace All shows the number of matches before applying the edit. The editor shows file position as a percentage in the status bar and opens at its previously saved window size and position.
 
 Switching ordinary text buffers preserves the caret, selection direction, and scroll position separately in each split. Explicit line/symbol jumps override the restored position. Large-file projections retain their existing bounded-view behavior.
 

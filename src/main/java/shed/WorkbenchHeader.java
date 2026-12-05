@@ -4,21 +4,17 @@ import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.ui.FlatButtonBorder;
 import com.formdev.flatlaf.ui.FlatButtonUI;
 import java.awt.*;
-import java.nio.file.Path;
 import java.util.Map;
-import java.util.Objects;
 import javax.swing.*;
 
-/** Workspace context and frequent actions above the editor and Explorer. */
+/** Frequent actions above the editor and Explorer. */
 final class WorkbenchHeader extends JPanel {
     private final Texteditor editor;
     private final DocumentWorkspace documents;
     private final JPanel workspace = new JPanel();
     private final JPanel actions = new JPanel();
-    private final JLabel workspaceName = new JLabel();
     private final JButton find;
     private final JButton explorer;
-    private Path displayedRoot;
 
     WorkbenchHeader(Texteditor editor) {
         super(new BorderLayout(8, 0));
@@ -30,17 +26,11 @@ final class WorkbenchHeader extends JPanel {
         workspace.setOpaque(false);
         actions.setOpaque(false);
         explorer = action(workspace, "Toggle Explorer", null, WorkbenchIcons.FOLDER, this::toggleExplorer);
-        workspaceName.putClientProperty("html.disable", true);
-        workspaceName.setText("Shed");
-        workspaceName.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 0));
-        workspace.add(workspaceName);
         add(workspace, BorderLayout.CENTER);
         find = action(actions, "Find file", "Go to file", WorkbenchIcons.SEARCH, () -> show(editor.showFileFinder()));
         action(actions, "Commands", null, WorkbenchIcons.COMMANDS, () -> show(editor.showCommandPalette()));
         JButton split = action(actions, "Split and focus", null, WorkbenchIcons.SPLIT, null);
         split.addActionListener(event -> splitMenu().show(split, 0, split.getHeight()));
-        JButton tools = action(actions, "Tools", null, WorkbenchIcons.TOOLS, null);
-        tools.addActionListener(event -> toolMenu().show(tools, 0, tools.getHeight()));
         action(actions, "Settings", null, WorkbenchIcons.SETTINGS, () -> show(editor.showSettingsInspector()));
         add(actions, BorderLayout.EAST);
         refreshAppearance();
@@ -87,27 +77,13 @@ final class WorkbenchHeader extends JPanel {
     }
 
     private JPopupMenu splitMenu() {
-        JPopupMenu menu = new JPopupMenu();
+        JPopupMenu menu = new PopupMotion.Menu(editor.getRootPane());
         item(menu, "Split side by side", () -> show(documents.split(true)));
         item(menu, "Split above and below", () -> show(documents.split(false)));
         menu.addSeparator();
         item(menu, "Focus next pane", () -> show(editor.cycleWindowFocus()));
         item(menu, "Balance splits", () -> show(editor.equalizeWindows()));
         item(menu, "Close current pane", () -> show(documents.closeWindow(false)));
-        prepare(menu); return menu;
-    }
-
-    private JPopupMenu toolMenu() {
-        JPopupMenu menu = new JPopupMenu();
-        for (ToolWindowHost.Tab tab : ToolWindowHost.Tab.values()) {
-            item(menu, ToolWindowHost.title(tab), () -> {
-                editor.showToolWindow(tab);
-                if (editor.toolWindowHost != null) editor.toolWindowHost.focus(tab);
-            });
-        }
-        menu.addSeparator();
-        item(menu, "Hide docked tools", () -> { editor.hideToolWindow(); editor.requestActivePaneFocus(); });
-        item(menu, "Return detached tools to dock", () -> { if (editor.toolWindowHost != null) editor.toolWindowHost.reattachAll(); });
         prepare(menu); return menu;
     }
 
@@ -132,8 +108,6 @@ final class WorkbenchHeader extends JPanel {
         var config = editor.configManager;
         Font font = editor.stagedStartupPending ? editor.stagedStartupFont : editor.resolveUiFont();
         setFont(font);
-        workspaceName.setFont(font.deriveFont(Font.BOLD));
-        workspaceName.setForeground(config.getEditorForeground());
         setBackground(config.getStatusBarBackground());
         Color hover = config.getRaisedSurfaceColor();
         Color pressed = config.getSelectionColor();
@@ -179,13 +153,6 @@ final class WorkbenchHeader extends JPanel {
     }
 
     void refresh() {
-        Path root = documents.activeRoot();
-        if (!Objects.equals(root, displayedRoot)) {
-            displayedRoot = root;
-            Path leaf = root == null ? null : root.getFileName();
-            workspaceName.setText(root == null ? "Shed" : leaf == null ? root.toString() : leaf.toString());
-            workspaceName.setToolTipText(root == null ? null : "Workspace: " + root);
-        }
         if (editor.explorerSidebar != null) {
             boolean open = editor.explorerSidebar.showingExplorer();
             if (explorer.getModel().isSelected() != open) explorer.getModel().setSelected(open);

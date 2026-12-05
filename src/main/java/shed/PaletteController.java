@@ -140,6 +140,11 @@ final class PaletteController {
         action("Workspace Index Status", "workspace index status", "Show the workspace search index status."),
         action("Project Replace", "project replace", "Open the reviewed project-wide replacement panel."),
         action("Find in Files", "findinfiles", "Search text across workspace files and open matching locations."),
+        action("Find in Current File", "find", "Open the Find palette for the active document."),
+        action("Open Results Panel", "tools results", "Show the docked navigation and quickfix results."),
+        action("Hide Docked Tools", "tools hide", "Hide the tool docks and return to the editor."),
+        action("Return Detached Tools to Dock", "tools reattach", "Return detached panels to the workbench."),
+        action("Agent Chat", "agent chat", "Open the docked coding-agent chat."),
         action("Tasks", "task open", "Open the workspace Tasks panel."),
         action("Tests", "test open", "Open the Test Explorer."),
         action("Import Coverage Report", "coverage open", "Open Tests, then use Import Coverage to choose a local coverage report."),
@@ -911,8 +916,8 @@ final class PaletteController {
         JDialog dialog = new JDialog(editor, title, true);
         dialog.setName("picker."+AgentUiTargets.slug(title));
         dialog.setUndecorated(true);
+        dialog.setContentPane(PopupMotion.panel(editor.getRootPane(), new BorderLayout(6, 6)));
         dialog.getRootPane().setBorder(javax.swing.BorderFactory.createLineBorder(editor.configManager.getCaretColor(), 1));
-        dialog.setLayout(new BorderLayout(6, 6));
         dialog.getContentPane().setBackground(editor.configManager.getCommandBarBackground());
         java.awt.Font uiFont = editor.resolveUiFont();
         JTextField filterField = new JTextField();

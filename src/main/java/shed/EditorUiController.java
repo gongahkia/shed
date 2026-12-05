@@ -211,7 +211,7 @@ final class EditorUiController {
 
         navigation.add(editor.openEditorsBar, BorderLayout.CENTER);
         documentHeader.add(navigation, BorderLayout.NORTH);
-        documentHeader.add(editor.inlineFindBar, BorderLayout.SOUTH);
+        editor.inlineFindBar.attachInlineHost(documentHeader);
         JPanel documentArea = new JPanel(new BorderLayout());
         documentArea.add(documentHeader, BorderLayout.NORTH);
         documentArea.add(editor.workbenchDocks, BorderLayout.CENTER);
@@ -231,6 +231,7 @@ final class EditorUiController {
             @Override
             public void windowClosed(java.awt.event.WindowEvent windowEvent) {
                 editor.closingDown = true;
+                editor.inlineFindBar.dispose();
                 editor.detachActiveDocumentListener();
                 for (EditorPane pane : editor.editorPanes) editor.paneBufferController.disposePaneView(pane);
             }

@@ -23,4 +23,15 @@ immediately.
 The graphite palette is **Shed Dark**. The toolbar and layout also use the
 selected palette, zoom, and density, including the default **Shed Light**.
 
-Review feedback is pending.
+## Workbench review feedback
+
+- Remove the toolbar workspace name and Explorer heading. The tree still
+  identifies the project by its root folder.
+- Remove the toolbar Tools menu. Its actions are available from the command
+  palette and the application menu.
+- Use quick entrance transitions for the file picker, command palette, split
+  menu, settings, and Find. Apply easing to sidebar and folder expansion and
+  collapse, with Reduce Motion respected.
+- Cmd+F opens a separate Find palette with live matches in the source editor.
+- Plain editing uses a thin caret with Shed's existing motion. Vim and Emacs
+  keep their block caret.

@@ -74,22 +74,9 @@ final class FileTreePanel extends JPanel {
             }
 
             @Override protected void processMouseEvent(MouseEvent event) {
-                if (event.getID() < MouseEvent.MOUSE_CLICKED || event.getID() > MouseEvent.MOUSE_RELEASED) {
-                    super.processMouseEvent(event);
-                    return;
-                }
-                int y = folderMotion.treeY(event.getY());
-                if (y == event.getY()) {
-                    super.processMouseEvent(event);
-                } else if (y < 0) {
-                    event.consume();
-                } else {
-                    MouseEvent adjusted = new MouseEvent(this, event.getID(), event.getWhen(), event.getModifiersEx(),
-                        event.getX(), y, event.getXOnScreen(), event.getYOnScreen(), event.getClickCount(),
-                        event.isPopupTrigger(), event.getButton());
-                    super.processMouseEvent(adjusted);
-                    if (adjusted.isConsumed()) event.consume();
-                }
+                MouseEvent adjusted = folderMotion.mouseEvent(event);
+                if (adjusted != null) super.processMouseEvent(adjusted);
+                if (adjusted == null || adjusted.isConsumed()) event.consume();
             }
 
             @Override public String getToolTipText(MouseEvent event) {

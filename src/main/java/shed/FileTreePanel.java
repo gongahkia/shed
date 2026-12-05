@@ -46,11 +46,9 @@ final class FileTreePanel extends JPanel {
     private ChangePulse changePulse;
     private java.util.Set<java.nio.file.Path> ignoredFiles=java.util.Set.of();
     private float contentOpacity = 1f;
-    private final UiTransition folderTransition;
-    private final java.util.Set<java.io.File> openingFolders = new java.util.HashSet<>();
-    private java.awt.image.BufferedImage oldRows;
-    private java.awt.Rectangle oldRowsBounds;
-    private float oldRowsOpacity;
+    private final ExplorerFolderMotion folderMotion;
+    private final java.util.Map<java.io.File, TreePath> openingFolders = new java.util.HashMap<>();
+    private ExplorerFolderMotion.Change pendingFolderChange;
     private boolean installingListings;
 
     FileTreePanel(Texteditor editor, java.io.File root, Function<java.io.File, java.io.File[]> children, Consumer<java.io.File> openFile,
@@ -62,8 +60,36 @@ final class FileTreePanel extends JPanel {
         this.onActivate = onActivate == null ? () -> { } : onActivate;
         this.tree = new JTree(model) {
             @Override protected void paintComponent(java.awt.Graphics graphics) {
-                super.paintComponent(graphics);
-                paintOldRows(graphics);
+                if (!folderMotion.paint(graphics, super::paintComponent)) super.paintComponent(graphics);
+            }
+
+            @Override public void fireTreeExpanded(TreePath path) {
+                super.fireTreeExpanded(path);
+                finishFolderChange(path);
+            }
+
+            @Override public void fireTreeCollapsed(TreePath path) {
+                super.fireTreeCollapsed(path);
+                finishFolderChange(path);
+            }
+
+            @Override protected void processMouseEvent(MouseEvent event) {
+                if (event.getID() < MouseEvent.MOUSE_CLICKED || event.getID() > MouseEvent.MOUSE_RELEASED) {
+                    super.processMouseEvent(event);
+                    return;
+                }
+                int y = folderMotion.treeY(event.getY());
+                if (y == event.getY()) {
+                    super.processMouseEvent(event);
+                } else if (y < 0) {
+                    event.consume();
+                } else {
+                    MouseEvent adjusted = new MouseEvent(this, event.getID(), event.getWhen(), event.getModifiersEx(),
+                        event.getX(), y, event.getXOnScreen(), event.getYOnScreen(), event.getClickCount(),
+                        event.isPopupTrigger(), event.getButton());
+                    super.processMouseEvent(adjusted);
+                    if (adjusted.isConsumed()) event.consume();
+                }
             }
 
             @Override public String getToolTipText(MouseEvent event) {
@@ -73,7 +99,7 @@ final class FileTreePanel extends JPanel {
             }
         };
         this.scrollPane = new JScrollPane(tree);
-        folderTransition = new UiTransition(tree, editor.getRootPane());
+        folderMotion = new ExplorerFolderMotion(tree, editor.getRootPane());
         this.changePulse=new ChangePulse(tree);
 
         tree.setName("agent.explorer");
@@ -87,10 +113,11 @@ final class FileTreePanel extends JPanel {
         tree.setToolTipText("");
         tree.addTreeWillExpandListener(new javax.swing.event.TreeWillExpandListener() {
             @Override public void treeWillExpand(javax.swing.event.TreeExpansionEvent event) {
-                Object node = event.getPath().getLastPathComponent();
-                animateFolderRows();
+                TreePath path = event.getPath();
+                Object node = path.getLastPathComponent();
+                if (!installingListings) pendingFolderChange = folderMotion.beforeChange(path, false);
                 if (node instanceof FileTreeModel.Node entry && !entry.childrenLoaded()) {
-                    if (!installingListings && tree.isShowing() && UiMotion.enabled(tree)) openingFolders.add(entry.file());
+                    if (!installingListings && tree.isShowing() && UiMotion.enabled(tree)) openingFolders.put(entry.file(), path);
                     pendingDirectories.add(entry.file());
                     loadListings();
                 }
@@ -98,7 +125,7 @@ final class FileTreePanel extends JPanel {
 
             @Override public void treeWillCollapse(javax.swing.event.TreeExpansionEvent event) {
                 if (event.getPath().getLastPathComponent() instanceof FileTreeModel.Node node) openingFolders.remove(node.file());
-                animateFolderRows();
+                if (!installingListings) pendingFolderChange = folderMotion.beforeChange(event.getPath(), true);
             }
         });
         tree.addMouseListener(new MouseAdapter() {
@@ -162,8 +189,12 @@ final class FileTreePanel extends JPanel {
                 var paths = tree.getExpandedDescendants(new TreePath(model.rootNode().getPath()));
                 if (paths != null) while (paths.hasMoreElements()) expanded.add(paths.nextElement());
                 TreePath selected = tree.getSelectionPath();
-                if (!java.util.Collections.disjoint(openingFolders, listings.keySet())) animateFolderRows();
-                openingFolders.removeAll(listings.keySet());
+                TreePath opening = null;
+                for (var directory : listings.keySet()) {
+                    TreePath path = openingFolders.remove(directory);
+                    if (opening == null && path != null && tree.isExpanded(path)) opening = path;
+                }
+                var change = opening == null ? null : folderMotion.beforeChange(opening, false);
                 installingListings = true;
                 try {
                     model.installListings(listings);
@@ -172,6 +203,7 @@ final class FileTreePanel extends JPanel {
                 } finally {
                     installingListings = false;
                 }
+                folderMotion.afterChange(change);
                 pendingDirectories.removeAll(listings.keySet());
                 refreshIgnoredFiles(listings);
             }
@@ -229,8 +261,8 @@ final class FileTreePanel extends JPanel {
     }
 
     @Override public void removeNotify() {
-        folderTransition.stop();
-        oldRows = null;
+        folderMotion.stop();
+        pendingFolderChange = null;
         openingFolders.clear();
         if (changePulse != null) changePulse.clear();
         if (listingJob >= 0) editor.asyncJobService.cancel(listingJob);
@@ -247,44 +279,17 @@ final class FileTreePanel extends JPanel {
     }
 
     void refreshAppearance() {
-        folderTransition.stop();
-        oldRows = null;
+        folderMotion.stop();
         configureAppearance();
         revalidate();
         repaint();
     }
 
-    private void animateFolderRows() {
-        if (installingListings || !tree.isShowing() || !UiMotion.enabled(tree)) return;
-        var bounds = tree.getVisibleRect();
-        if (bounds.isEmpty() || (long) bounds.width * bounds.height > 1_000_000) return;
-        var image = new java.awt.image.BufferedImage(bounds.width, bounds.height, java.awt.image.BufferedImage.TYPE_INT_RGB);
-        var graphics = image.createGraphics();
-        try {
-            graphics.translate(-bounds.x, -bounds.y);
-            graphics.setClip(bounds);
-            tree.paint(graphics);
-        } finally {
-            graphics.dispose();
-        }
-        oldRows = image;
-        oldRowsBounds = bounds;
-        folderTransition.start(120, progress -> {
-            oldRowsOpacity = (float) (0.55 * (1 - progress));
-            if (progress == 1) oldRows = null;
-            tree.repaint(bounds);
-        });
-    }
-
-    private void paintOldRows(java.awt.Graphics graphics) {
-        if (oldRows == null || !oldRowsBounds.equals(tree.getVisibleRect()) || !UiMotion.enabled(tree)) return;
-        var frame = (java.awt.Graphics2D) graphics.create();
-        try {
-            frame.setComposite(java.awt.AlphaComposite.SrcOver.derive(oldRowsOpacity));
-            frame.drawImage(oldRows, oldRowsBounds.x, oldRowsBounds.y, null);
-        } finally {
-            frame.dispose();
-        }
+    private void finishFolderChange(TreePath path) {
+        if (pendingFolderChange == null || !pendingFolderChange.path().equals(path)) return;
+        var change = pendingFolderChange;
+        pendingFolderChange = null;
+        folderMotion.afterChange(change);
     }
 
     void setContentOpacity(float opacity) {

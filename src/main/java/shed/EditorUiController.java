@@ -184,6 +184,7 @@ final class EditorUiController {
         editor.commandBar.setCaretColor(editor.configManager.getCaretColor());
         editor.commandBar.setEditable(false);
         editor.commandBar.setFocusable(false);
+        editor.commandBar.setVisible(false);
         initializeCommandPrompt();
         profile.mark("UI footer input");
 
@@ -1697,7 +1698,10 @@ final class EditorUiController {
             status.append("   ·   Read-only preview");
         }
 
-        String statusText = status.toString().stripTrailing();
+        String message = editor.lastMessage;
+        if (message == null || message.isBlank()) message = inlinePeekMessage(buffer);
+        String statusText = message == null || message.isBlank() ? status.toString().stripTrailing()
+            : message.lines().findFirst().orElse("");
         if (!statusText.equals(editor.statusBar.getText())) {
             editor.statusBar.setText(statusText);
         }
@@ -1707,20 +1711,12 @@ final class EditorUiController {
             + " · " + buffer.getEncoding() + "/" + buffer.getLineEndingLabel()
             + " · " + lineCount + (lineCount == 1 ? " line" : " lines")
             + (breadcrumb == null || breadcrumb.isBlank() ? "" : " · " + breadcrumb);
+        if (message != null && !message.isBlank()) details = message;
         if (!java.util.Objects.equals(details, editor.statusBar.getToolTipText())) editor.statusBar.setToolTipText(details);
         updatePositionCue();
 
-        String inlinePeek = inlinePeekMessage(buffer);
-        if ((editor.editorState.mode == EditorMode.COMMAND || editor.editorState.mode == EditorMode.SEARCH) && !editor.editorState.commandBuffer.isEmpty()) {
-            setCommandBarDisplay(editor.editorState.commandBuffer);
-        } else if (editor.lastMessage != null && !editor.lastMessage.isEmpty()) {
-            setCommandBarDisplay(editor.lastMessage);
-        } else if (inlinePeek != null) {
-            setCommandBarDisplay(inlinePeek);
-        } else {
-            String blame = editor.getGitBlameForCurrentLine(buffer);
-            setCommandBarDisplay(blame != null ? blame : "");
-        }
+        boolean prompt = editor.editorState.mode == EditorMode.COMMAND || editor.editorState.mode == EditorMode.SEARCH;
+        setCommandBarDisplay(prompt ? editor.editorState.commandBuffer : "", prompt);
         if (editor.perfService != null) {
             editor.perfService.recordDuration("status.render", started, "lines=" + editor.writingArea.getLineCount());
         }
@@ -1756,7 +1752,7 @@ final class EditorUiController {
         return buffer.getFileType().getDisplayName();
     }
 
-    private void setCommandBarDisplay(String text) {
+    private void setCommandBarDisplay(String text, boolean visible) {
         if (editor.commandBar == null) {
             return;
         }
@@ -1769,7 +1765,6 @@ final class EditorUiController {
                 updatingCommandBar = false;
             }
         }
-        boolean visible = !value.isBlank() || editor.editorState.mode == EditorMode.COMMAND || editor.editorState.mode == EditorMode.SEARCH;
         if (editor.commandBar.isVisible() != visible) {
             editor.commandBar.setVisible(visible);
             editor.footerPanel.revalidate();

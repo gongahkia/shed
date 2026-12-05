@@ -14,6 +14,10 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /** Explicit, bounded registry reads. No extension activation, dependencies or install scripts. */
 final class OpenVsxThemeService {
@@ -22,6 +26,10 @@ final class OpenVsxThemeService {
         @Override public String toString() { return displayName + " · " + id(); }
     }
     record Download(List<ImportedTheme> themes, String sha256) { }
+    static final class UnsupportedThemeException extends IOException {
+        UnsupportedThemeException(String message) { super(message); }
+        UnsupportedThemeException(IOException cause) { super(cause.getMessage(), cause); }
+    }
     interface Fetcher { byte[] get(URI uri, int limit, AsyncJobService.JobToken token) throws IOException; }
     private static final URI API = URI.create("https://open-vsx.org/api/");
     private final Fetcher fetcher;
@@ -29,7 +37,7 @@ final class OpenVsxThemeService {
     OpenVsxThemeService() { this(OpenVsxThemeService::fetch); }
     OpenVsxThemeService(Fetcher fetcher) { this.fetcher = fetcher; }
 
-    List<Extension> search(String query, AsyncJobService.JobToken token) throws IOException {
+    List<Extension> search(String query, AsyncJobService.JobToken token) throws IOException, InterruptedException {
         if (query.length() > 120) throw new IOException("Search is limited to 120 characters");
         URI uri = URI.create(API + "-/search?category=Themes&size=30&query=" + URLEncoder.encode(query.strip(), StandardCharsets.UTF_8));
         Map<String, Object> root = object(fetcher.get(uri, 1024 * 1024, token));
@@ -44,16 +52,56 @@ final class OpenVsxThemeService {
             String version = identifier(text(data, "version", 128));
             result.add(new Extension(publisher, name, version, text(data, "displayName", 180), text(data, "description", 500)));
         }
-        return List.copyOf(result);
+        return colorThemePackages(result, token);
+    }
+
+    private List<Extension> colorThemePackages(List<Extension> candidates, AsyncJobService.JobToken token)
+        throws IOException, InterruptedException {
+        if (candidates.isEmpty()) return List.of();
+        List<Callable<Boolean>> checks = new ArrayList<>();
+        for (Extension candidate : candidates) checks.add(() -> supportsColorThemes(candidate, token));
+        try (var executor = Executors.newFixedThreadPool(6, Thread.ofVirtual().factory())) {
+            var results = executor.invokeAll(checks, 12, TimeUnit.SECONDS);
+            checkCancelled(token);
+            List<Extension> supported = new ArrayList<>();
+            int inspected = 0;
+            for (int i = 0; i < results.size(); i++) {
+                var result = results.get(i);
+                if (result.isCancelled()) continue;
+                try {
+                    if (result.get()) supported.add(candidates.get(i));
+                    inspected++;
+                } catch (ExecutionException error) {
+                    if (!(error.getCause() instanceof IOException)) throw new IOException("Could not check Open VSX themes", error.getCause());
+                }
+            }
+            if (inspected == 0) throw new IOException("Could not verify the theme manifests from Open VSX");
+            return List.copyOf(supported);
+        }
+    }
+
+    private boolean supportsColorThemes(Extension extension, AsyncJobService.JobToken token) throws IOException {
+        checkCancelled(token);
+        var manifest = object(fetcher.get(API.resolve(packagePrefix(extension) + "/file/package.json"), 1024 * 1024, token));
+        if (!extension.publisher().equals(manifest.get("publisher")) || !extension.name().equals(manifest.get("name"))
+            || !extension.version().equals(manifest.get("version"))) return false;
+        try {
+            VsCodeThemeImporter.colorThemeDeclarations(manifest);
+            return true;
+        } catch (UnsupportedThemeException unsupported) {
+            return false;
+        }
     }
 
     Download download(Extension extension, AsyncJobService.JobToken token) throws IOException {
-        String prefix = identifier(extension.publisher()) + "/" + identifier(extension.name()) + "/" + identifier(extension.version());
+        String prefix = packagePrefix(extension);
         Map<String, Object> data = object(fetcher.get(API.resolve(prefix), 1024 * 1024, token));
         if (!extension.publisher().equals(data.get("namespace")) || !extension.name().equals(data.get("name"))
             || !extension.version().equals(data.get("version"))) throw new IOException("Registry package identity changed; search again");
         List<Object> categories = MiniJson.asArray(data.get("categories"));
-        if (categories == null || !categories.contains("Themes")) throw new IOException("This package is not a theme package");
+        if (categories == null || !categories.contains("Themes")) throw new UnsupportedThemeException("The package is outside the Themes category");
+        String license = text(data, "license", 180);
+        if (license.isBlank()) throw new UnsupportedThemeException("The package has no declared license");
         Map<String, Object> files = MiniJson.asObject(data.get("files"));
         if (files == null) throw new IOException("Theme package download is unavailable");
         URI download = packageFile(files.get("download"), prefix);
@@ -62,9 +110,16 @@ final class OpenVsxThemeService {
         String actual = sha256(bytes);
         String expected = new String(fetcher.get(checksum, 1024, token), StandardCharsets.US_ASCII).strip().split("\\s+")[0];
         if (!expected.matches("[a-fA-F0-9]{64}") || !actual.equalsIgnoreCase(expected)) throw new IOException("Theme package checksum did not match");
-        String license = text(data, "license", 180);
-        if (license.isBlank()) throw new IOException("This package does not declare a license; import is unavailable");
-        return new Download(VsCodeThemeImporter.translate(bytes, extension, license, text(data, "repository", 500)), actual);
+        try {
+            return new Download(VsCodeThemeImporter.translate(bytes, extension, license, text(data, "repository", 500)), actual);
+        } catch (IOException incompatible) {
+            checkCancelled(token);
+            throw new UnsupportedThemeException(incompatible);
+        }
+    }
+
+    private static String packagePrefix(Extension extension) throws IOException {
+        return identifier(extension.publisher()) + "/" + identifier(extension.name()) + "/" + identifier(extension.version());
     }
 
     private static URI packageFile(Object value, String prefix) throws IOException {

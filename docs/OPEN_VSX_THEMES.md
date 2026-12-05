@@ -6,11 +6,11 @@ Shed's existing Theme Gallery can discover Open VSX color-theme packages, inspec
 
 Start the updated build with `make run`, then run `:theme gallery` inside Shed.
 
-1. Open **Discover**, enter a theme or publisher name and press **Search**. Searches return up to 30 theme packages; narrow the query to find another package.
-2. Select a package and choose **Load Theme Previews**. This downloads and checks the package, then shows its variants, palette, declared license, repository and compatibility notes. It does not install or apply anything.
-3. Choose a variant to inspect. **License** shows packaged text supplied under conventional LICENSE filenames. Registry listing is not a claim that every package has an approved open-source license; review the declaration and terms.
-4. Choose **Install Package**. All supported variants in the package appear under **Installed**, alongside the unchanged built-in palettes. Theme assets are now available offline.
-5. Use **Preview in App** and **Cancel Preview**, or **Apply and Save**. Closing the gallery cancels an unaccepted workbench preview. A save error leaves the preview cancellable and preserves the previous preference through the existing preview lease.
+1. Enable **Show VSX themes** to add Open VSX packages to the theme list. Enter a theme or publisher name and press **Search** to narrow the list.
+2. Select an Open VSX package to load its preview. Shed downloads and checks the package, then shows its variants, palette, declared license, repository and compatibility notes.
+3. Choose a variant to update the editor sample and the palette strip beside the package. **License** shows packaged text supplied under conventional LICENSE filenames.
+4. Choose **Install Package** to make its variants available offline in the theme list.
+5. Use **Preview in App** and **Cancel Preview**, or choose **Apply Theme** to save an installed theme. Closing the gallery cancels an unaccepted workbench preview. A save error leaves the preview cancellable and preserves the previous preference through the existing preview lease.
 
 To update, search again, load the desired package version and choose **Update Package**. Updates are explicit; there is no background update service. A downloaded version is pinned to the registry identity and checksum inspected for that request.
 
@@ -42,11 +42,11 @@ Normalized palettes and provenance are stored in `~/.shed/themes/open-vsx.json`,
 
 The catalog loads locally at configuration initialization and refreshes in the background when opening the gallery. Missing storage does not create files. Corrupt, oversized, unsupported-version or symlinked storage is preserved and reported; built-in themes remain usable. Writes reuse Shed's checked atomic writer with catalog-change preconditions. This is not a security boundary against a same-user process concurrently replacing filesystem objects, nor a multi-process transaction lock.
 
-Network access starts only with Search or Load Theme Previews. Requests contain the search query/package identity, not editor source or project data. The client uses HTTPS, fixed registry/CDN hosts, bounded redirects and responses, timeouts, registry-published SHA-256 verification and the existing background job service. The checksum checks consistency with registry metadata; it is not publisher-signature verification or an audit of a theme author.
+The gallery contacts Open VSX when **Show VSX themes** is enabled. It checks package manifests for JSON color themes before listing results. Packages found incompatible during preview are hidden for the rest of the gallery session. Requests contain only the search query or package identity. The client uses HTTPS, fixed registry/CDN hosts, bounded redirects and responses, timeouts, registry-published SHA-256 verification and the existing background job service. The checksum checks consistency with registry metadata.
 
-Only one gallery operation is admitted at a time. Loading/installing/removing disables competing controls. Closing cancels the owned job and rejects late completions. A catalog write already committed when the gallery closes can remain installed, but it does not apply a theme; reopening the gallery refreshes that catalog. No new permanent worker, polling loop or startup network request is added.
+Registry searches and previews run in the background. Changing selection cancels a pending preview. Turning off **Show VSX themes** cancels the registry search and preview. Installing and removing packages disable competing controls. Closing cancels pending jobs and clears the in-memory previews. A catalog write that committed before closing remains available on the next opening.
 
-Current bounds: 120-character queries, 30 search results, 1 MiB metadata/individual expanded entry, 20 MiB compressed VSIX, 16 MiB expanded total, 4,096 entries, eight include levels, 8,192 syntax rules, 64 variants per package and 128 installed variants in a 1 MiB catalog. Unsupported hosts, missing checksums/licenses, identity mismatches and exceeded limits fail with a gallery error. No archive entries are extracted to disk.
+Current bounds include 120-character queries, 30 search results, 1 MiB for metadata or each retained JSON or license entry, 20 MiB for the compressed VSIX, 16 MiB of total expanded data, 4,096 entries, eight include levels, 8,192 syntax rules, 64 variants per package and 128 installed variants in a 1 MiB catalog. Unused assets such as artwork count toward the expanded total and are discarded as they are read. Unsupported hosts, missing checksums/licenses, identity mismatches and exceeded limits fail with a gallery error. No archive entries are extracted to disk.
 
 ## Qualification
 

@@ -129,13 +129,26 @@ class OpenVsxThemeTest {
         assertThrows(IOException.class, () -> VsCodeThemeImporter.translate(zip(Map.of("extension/package.json", MANIFEST,
             "extension/themes/dark.json", "{\"colors\":{\"editor.background\":\"url(file:///private)\"}}")), EXTENSION, "MIT", ""));
         assertThrows(IOException.class, () -> VsCodeThemeImporter.translate(zip(Map.of("extension/package.json", MANIFEST,
-            "extension/bomb.bin", "x".repeat(1024 * 1024 + 1))), EXTENSION, "MIT", ""));
+            "extension/themes/dark.json", THEME + " ".repeat(1024 * 1024))), EXTENSION, "MIT", ""));
         assertThrows(IOException.class, () -> VsCodeThemeImporter.translate(zip(Map.of("../sentinel", "unchanged")), EXTENSION, "MIT", ""));
+    }
+
+    @Test void discardsArtworkWithinTheTotalExpansionBudget() throws Exception {
+        Map<String, String> files = Map.of("extension/package.json", MANIFEST, "extension/themes/dark.json", THEME,
+            "extension/image/icon.png", "x".repeat(1504482));
+        assertEquals("#112233", VsCodeThemeImporter.translate(zip(files), EXTENSION, "MIT", "").getFirst().colors().get("normal"));
+
+        var oversized = new LinkedHashMap<>(files);
+        oversized.put("extension/image/preview.png", "x".repeat(16 * 1024 * 1024));
+        IOException limit = assertThrows(IOException.class,
+            () -> VsCodeThemeImporter.translate(zip(oversized), EXTENSION, "MIT", ""));
+        assertEquals("Theme archive exceeds expanded size limits", limit.getMessage());
     }
 
     @Test void sanitizesRegistryLabelsAndBoundsSearchWithoutNetwork() throws Exception {
         AtomicReference<URI> requested = new AtomicReference<>();
         OpenVsxThemeService service = new OpenVsxThemeService((uri, limit, token) -> {
+            if (uri.getPath().endsWith("/file/package.json")) return MANIFEST.getBytes(StandardCharsets.UTF_8);
             requested.set(uri);
             return "{\"extensions\":[{\"namespace\":\"Example\",\"name\":\"palette\",\"version\":\"1.0.0\",\"displayName\":\"<html>test\",\"description\":\"hello\\nworld\"}]}".getBytes(StandardCharsets.UTF_8);
         });
@@ -145,6 +158,37 @@ class OpenVsxThemeTest {
         assertFalse(entries.getFirst().displayName().contains("<"));
         assertEquals("hello world", entries.getFirst().description());
         assertThrows(IOException.class, () -> service.search("x".repeat(121), null));
+    }
+
+    @Test void searchChecksManifestsWithoutDownloadingPackages() throws Exception {
+        String results = """
+            {"extensions":[
+              {"namespace":"Example","name":"icons","version":"1.0.0"},
+              {"namespace":"Example","name":"palette","version":"1.0.0"},
+              {"namespace":"Example","name":"legacy","version":"1.0.0"},
+              {"namespace":"Example","name":"missing","version":"1.0.0"}
+            ]}
+            """;
+        OpenVsxThemeService service = new OpenVsxThemeService((uri, limit, token) -> {
+            String body = switch (uri.getPath()) {
+                case "/api/-/search" -> results;
+                case "/api/Example/icons/1.0.0/file/package.json" ->
+                    MANIFEST.replace("\"themes\"", "\"iconThemes\"").replace("\"palette\"", "\"icons\"");
+                case "/api/Example/palette/1.0.0/file/package.json" -> MANIFEST;
+                case "/api/Example/legacy/1.0.0/file/package.json" ->
+                    MANIFEST.replace("\"palette\"", "\"legacy\"").replace("dark.json", "dark.tmTheme");
+                case "/api/Example/missing/1.0.0/file/package.json" -> throw new IOException("Manifest unavailable");
+                default -> throw new AssertionError("Unexpected registry request " + uri);
+            };
+            return body.getBytes(StandardCharsets.UTF_8);
+        });
+        assertEquals(List.of("Example.palette"), service.search("", null).stream().map(OpenVsxThemeService.Extension::id).toList());
+    }
+
+    @Test void reportsAConfirmedIncompatiblePackageSeparatelyFromDownloadErrors() throws Exception {
+        byte[] archive = zip(Map.of("extension/package.json", MANIFEST.replace("\"themes\"", "\"iconThemes\"")));
+        var service = fakeService(archive, OpenVsxThemeService.sha256(archive), ROOT + "/file/theme.vsix", "MIT");
+        assertThrows(OpenVsxThemeService.UnsupportedThemeException.class, () -> service.download(EXTENSION, null));
     }
 
     private static String queryValue(URI uri, String name) {

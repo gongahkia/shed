@@ -13,11 +13,19 @@ import java.awt.RenderingHints;
 import java.awt.Window;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import javax.swing.BorderFactory;
+import javax.swing.DefaultComboBoxModel;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -26,7 +34,6 @@ import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.ListSelectionModel;
 import javax.swing.JComboBox;
-import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.JTextArea;
 import javax.swing.JOptionPane;
@@ -46,31 +53,47 @@ final class ThemeGalleryDialog extends JDialog {
     );
 
     private final Texteditor editor;
-    private final DefaultListModel<ThemePreview> themeModel = new DefaultListModel<>();
-    private final JList<ThemePreview> themes = new JList<>(themeModel);
+    private final DefaultListModel<Object> themeModel = new DefaultListModel<>();
+    private final JList<Object> themes = new JList<>(themeModel);
     private final ThemeCodePreview codePreview = new ThemeCodePreview();
     private final ThemeSwatchGrid swatchGrid = new ThemeSwatchGrid();
     private final JLabel title = new JLabel();
-    private final JLabel status = new JLabel();
+    private final JLabel status = new JLabel() {
+        @Override public Dimension getPreferredSize() {
+            Dimension size = super.getPreferredSize();
+            if (getParent() != null && getParent().getWidth() > 0)
+                size.width = Math.min(size.width, getParent().getWidth() / 2);
+            return size;
+        }
+    };
     private final JButton applyAndSave = FlatWorkbenchControls.button("Apply Theme");
     private final JButton previewInApp = FlatWorkbenchControls.button("Preview in App");
     private final OpenVsxThemeService registry;
-    private final JTabbedPane sources = new JTabbedPane();
-    private final JTextField query = FlatWorkbenchControls.search("Search Open VSX");
+    private final JCheckBox showVsx = new JCheckBox("Show VSX themes");
+    private final JTextField query = FlatWorkbenchControls.search("Search themes");
     private final JButton search = FlatWorkbenchControls.button("Search");
-    private final DefaultListModel<OpenVsxThemeService.Extension> results = new DefaultListModel<>();
-    private final JList<OpenVsxThemeService.Extension> discoveries = new JList<>(results);
-    private final JButton download = FlatWorkbenchControls.button("Load Previews");
     private final JButton install = FlatWorkbenchControls.button("Install Package");
     private final JButton remove = FlatWorkbenchControls.button("Remove Package");
     private final JButton license = FlatWorkbenchControls.button("License");
     private final JComboBox<ImportedTheme> variants = new JComboBox<>();
     private final JTextArea details = new JTextArea(2, 32);
-    private OpenVsxThemeService.Download loaded;
+    private final Map<OpenVsxThemeService.Extension, PackagePreview> downloaded = new HashMap<>();
+    private final Set<OpenVsxThemeService.Extension> unsupported = new HashSet<>();
+    private List<OpenVsxThemeService.Extension> results = List.of();
+    private String resultQuery;
+    private String filter = "";
     private int jobId = -1;
+    private int searchJobId = -1;
+    private int previewJobId = -1;
+    private OpenVsxThemeService.Extension pendingPreview;
     private int request;
     private boolean closed;
+    private boolean rebuildingThemes;
     private ConfigManager.ThemePreviewLease previewLease;
+
+    private record PackagePreview(OpenVsxThemeService.Download download, int variant) {
+        ImportedTheme selected() { return download.themes().get(variant); }
+    }
 
     static void showFor(Texteditor editor) {
         if (editor == null) return;
@@ -114,36 +137,6 @@ final class ThemeGalleryDialog extends JDialog {
     }
 
     private JSplitPane content() {
-        themes.setName("themes.installed");
-        themes.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        themes.setCellRenderer(new ThemeCellRenderer());
-        themes.addListSelectionListener(event -> {
-            if (!event.getValueIsAdjusting()) updateSelection();
-        });
-        themes.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override public void mouseClicked(java.awt.event.MouseEvent event) {
-                if (event.getClickCount() == 2) applyAndSaveSelection();
-            }
-        });
-        themes.getInputMap().put(javax.swing.KeyStroke.getKeyStroke("ENTER"), "apply-theme");
-        themes.getActionMap().put("apply-theme", new javax.swing.AbstractAction() {
-            @Override public void actionPerformed(java.awt.event.ActionEvent event) { applyAndSaveSelection(); }
-        });
-        AccessibilitySupport.describe(themes, "Installed themes", "Built-in and imported themes. Select to preview, apply or remove an imported package.");
-        JScrollPane list = new JScrollPane(themes);
-        list.setPreferredSize(editor.editorUiController.scaleUiDimension(270, 500));
-        sources.setName("themes.sources");
-        sources.addTab("Installed", list);
-        sources.addTab("Discover", discovery());
-        sources.addChangeListener(event -> {
-            cancelPreview();
-            if (sources.getSelectedIndex() == 0) updateSelection();
-            else {
-                status.setText(" ");
-                showDiscovery();
-            }
-        });
-
         int padding = WorkbenchStyle.px(12);
         JPanel preview = new JPanel(new BorderLayout(0, padding));
         preview.setBorder(BorderFactory.createEmptyBorder(padding, padding, padding, padding));
@@ -156,7 +149,7 @@ final class ThemeGalleryDialog extends JDialog {
                 return super.getListCellRendererComponent(list, value instanceof ImportedTheme theme ? theme.name() : value, index, selected, focus);
             }
         });
-        variants.addActionListener(event -> showDownloadedTheme());
+        variants.addActionListener(event -> selectDownloadedVariant());
         AccessibilitySupport.describe(variants, "Package theme variant", "Choose a downloaded palette to inspect before installing.");
         JPanel previewHeader = new JPanel(new BorderLayout(0, WorkbenchStyle.px(6)));
         title.setFont(editor.resolveUiFont().deriveFont(Font.BOLD, (float) WorkbenchStyle.px(18)));
@@ -174,7 +167,7 @@ final class ThemeGalleryDialog extends JDialog {
         themeDetails.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, editor.configManager.getSubtleBorderColor()));
         lower.add(themeDetails, BorderLayout.CENTER);
         preview.add(lower, BorderLayout.SOUTH);
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, sources, preview);
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, sources(), preview);
         split.setResizeWeight(0.28);
         split.setDividerLocation(WorkbenchStyle.px(270));
         return split;
@@ -186,7 +179,7 @@ final class ThemeGalleryDialog extends JDialog {
             else cancelPreview();
         });
         previewInApp.setToolTipText("Temporarily preview in this workbench without saving. Close or cancel to restore.");
-        applyAndSave.addActionListener(event -> applyAndSaveSelection());
+        applyAndSave.addActionListener(event -> applySelectedTheme());
         applyAndSave.setToolTipText("Use this theme now and save it to ~/.shed/config.toml.");
         JButton close = FlatWorkbenchControls.button("Close");
         close.addActionListener(event -> dispose());
@@ -208,32 +201,76 @@ final class ThemeGalleryDialog extends JDialog {
                 WorkbenchStyle.px(4), WorkbenchStyle.px(8))));
         status.putClientProperty("shed.muted", true);
         status.addPropertyChangeListener("text", event -> status.setToolTipText(status.getText().strip()));
-        footer.add(status, BorderLayout.CENTER);
-        footer.add(panel, BorderLayout.EAST);
+        footer.add(status, BorderLayout.WEST);
+        footer.add(panel, BorderLayout.CENTER);
         return footer;
     }
 
     private void loadThemes() {
-        themeModel.clear();
-        for (ThemePreview preview : editor.configManager.getThemePreviews()) themeModel.addElement(preview);
-        int active = indexOf(editor.configManager.getThemeId());
-        themes.setSelectedIndex(active < 0 ? 0 : active);
+        selectInstalledTheme(editor.configManager.getThemeId());
         themes.ensureIndexIsVisible(themes.getSelectedIndex());
         themes.requestFocusInWindow();
         if (!editor.configManager.importedThemeFailure().isEmpty()) status.setText(editor.configManager.importedThemeFailure());
     }
 
-    private int indexOf(String id) {
-        for (int index = 0; index < themeModel.size(); index++) {
-            if (themeModel.get(index).id().equals(id)) return index;
+    private void selectInstalledTheme(String id) {
+        ThemePreview target = editor.configManager.getThemePreviews().stream().filter(theme -> theme.id().equals(id)).findFirst().orElse(null);
+        rebuildThemes(target);
+    }
+
+    private ThemePreview selectedTheme() {
+        return themes.getSelectedValue() instanceof ThemePreview theme ? theme : null;
+    }
+
+    private OpenVsxThemeService.Extension selectedPackage() {
+        return themes.getSelectedValue() instanceof OpenVsxThemeService.Extension extension ? extension : null;
+    }
+
+    private void rebuildThemes(Object preferred) {
+        Object previous = themes.getSelectedValue();
+        var installed = editor.configManager.getThemePreviews().stream()
+            .filter(theme -> (theme.displayName() + " " + theme.id()).toLowerCase(Locale.ROOT).contains(filter)).toList();
+        rebuildingThemes = true;
+        try {
+            themeModel.clear();
+            if (showVsx.isSelected()) themeModel.addAll(results.stream().filter(theme -> !unsupported.contains(theme)).toList());
+            themeModel.addAll(installed);
+            if (preferred != null && themeModel.contains(preferred)) themes.setSelectedValue(preferred, false);
+            else if (!installed.isEmpty()) {
+                String active = editor.configManager.getThemeId();
+                themes.setSelectedValue(installed.stream().filter(theme -> theme.id().equals(active)).findFirst().orElse(installed.getFirst()), false);
+            }
+        } finally {
+            rebuildingThemes = false;
         }
-        return -1;
+        if (!Objects.equals(previous, themes.getSelectedValue()) || previous == null) updateSelection();
     }
 
     private void updateSelection() {
-        if (sources.getSelectedIndex() != 0) return;
-        ThemePreview preview = themes.getSelectedValue();
-        if (preview == null) return;
+        var selected = selectedPackage();
+        if (!Objects.equals(pendingPreview, selected)) cancelPreviewDownload();
+        if (selected != null) {
+            cancelPreview();
+            showDiscovery(selected);
+            loadSelectedPreview();
+            return;
+        }
+        ThemePreview preview = selectedTheme();
+        if (preview == null) {
+            cancelPreview();
+            title.setText("Select a theme");
+            status.setText(" ");
+            codePreview.setTheme(null);
+            swatchGrid.setTheme(null);
+            details.setText("");
+            variants.setVisible(false);
+            previewInApp.setVisible(false);
+            applyAndSave.setVisible(false);
+            install.setVisible(false);
+            license.setVisible(false);
+            remove.setVisible(false);
+            return;
+        }
         boolean active = preview.id().equals(editor.configManager.getThemeId());
         title.setText(preview.displayName());
         status.setText(active ? "Current theme" : " ");
@@ -244,6 +281,7 @@ final class ThemeGalleryDialog extends JDialog {
         codePreview.setTheme(preview, imported);
         swatchGrid.setTheme(preview);
         variants.setVisible(false);
+        variants.setModel(new DefaultComboBoxModel<>());
         install.setVisible(false);
         remove.setVisible(imported != null);
         remove.setEnabled(jobId < 0 && imported != null && !packageInUse(imported.packageId()));
@@ -256,8 +294,7 @@ final class ThemeGalleryDialog extends JDialog {
     }
 
     void previewSelectedTheme() {
-        if (sources.getSelectedIndex() != 0) return;
-        ThemePreview selected = themes.getSelectedValue();
+        ThemePreview selected = selectedTheme();
         if (selected == null) return;
         // Swing UI defaults are process-wide; independent multi-window previews need separate qualification.
         for (Window window : Window.getWindows()) {
@@ -286,106 +323,197 @@ final class ThemeGalleryDialog extends JDialog {
         if (livePreview.get() == this) livePreview.clear();
         previewInApp.setText("Preview in App");
         if (editor.isDisplayable() && !before.equals(editor.configManager.getThemeId())) editor.applyThemeColors();
-        updateSelection();
+        if (selectedTheme() != null) updateSelection();
     }
 
     @Override public void dispose() {
         closed = true;
         request++;
         if (jobId >= 0) editor.asyncJobService.cancel(jobId);
+        cancelRegistrySearch();
+        cancelPreviewDownload();
         jobId = -1;
-        loaded = null;
+        downloaded.clear();
         variants.removeAllItems();
         cancelPreview();
         super.dispose();
     }
 
-    private JPanel discovery() {
-        JPanel panel = new JPanel(new BorderLayout(0, WorkbenchStyle.px(8)));
+    private JPanel sources() {
+        themes.setName("themes.list");
+        themes.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        themes.setCellRenderer(new ThemeCellRenderer());
+        themes.setToolTipText("");
+        themes.addListSelectionListener(event -> {
+            if (!event.getValueIsAdjusting() && !rebuildingThemes) updateSelection();
+        });
+        themes.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override public void mouseClicked(java.awt.event.MouseEvent event) {
+                int index = themes.locationToIndex(event.getPoint());
+                if (!javax.swing.SwingUtilities.isLeftMouseButton(event) || index < 0
+                    || index != themes.getSelectedIndex() || !themes.getCellBounds(index, index).contains(event.getPoint())) return;
+                if (selectedPackage() != null) loadSelectedPreview();
+                else if (event.getClickCount() == 2) applySelectedTheme();
+            }
+        });
+        themes.getInputMap().put(javax.swing.KeyStroke.getKeyStroke("ENTER"), "open-theme");
+        themes.getActionMap().put("open-theme", new javax.swing.AbstractAction() {
+            @Override public void actionPerformed(java.awt.event.ActionEvent event) {
+                if (selectedPackage() != null) loadSelectedPreview(); else applySelectedTheme();
+            }
+        });
+        AccessibilitySupport.describe(themes, "Themes", "Choose an installed theme or load a preview of an Open VSX package.");
+        showVsx.setName("themes.showVsx");
+        showVsx.addActionListener(event -> applyFilter(false));
+        query.addActionListener(event -> applyFilter(true));
+        search.addActionListener(event -> applyFilter(true));
+
         int padding = WorkbenchStyle.px(8);
-        panel.setBorder(BorderFactory.createEmptyBorder(padding, padding, padding, padding));
+        JPanel header = new JPanel(new BorderLayout(0, WorkbenchStyle.px(6)));
+        header.setBorder(BorderFactory.createEmptyBorder(padding, padding, padding, padding));
+        header.add(showVsx, BorderLayout.NORTH);
         JPanel searchBar = new JPanel(new BorderLayout(WorkbenchStyle.px(6), 0));
         searchBar.add(query, BorderLayout.CENTER);
         searchBar.add(search, BorderLayout.EAST);
-        query.setToolTipText("Search color themes on Open VSX");
-        AccessibilitySupport.describe(query, "Search Open VSX themes", "Enter a theme or publisher name, then press Enter.");
-        query.addActionListener(event -> searchRegistry());
-        search.addActionListener(event -> searchRegistry());
-        panel.add(searchBar, BorderLayout.NORTH);
-        discoveries.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        WorkbenchStyle.emptyText(discoveries, "Search by theme or publisher");
-        discoveries.setCellRenderer(new DefaultListCellRenderer() {
-            @Override public Component getListCellRendererComponent(JList<?> list, Object value, int index,
-                    boolean selected, boolean focused) {
-                Object label = value instanceof OpenVsxThemeService.Extension entry ? entry.displayName() : value;
-                return super.getListCellRendererComponent(list, label, index, selected, focused);
+        header.add(searchBar, BorderLayout.CENTER);
+        JScrollPane scroll = new JScrollPane(themes, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+            JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        JPanel catalog = new JPanel(new BorderLayout());
+        catalog.add(header, BorderLayout.NORTH);
+        catalog.add(scroll, BorderLayout.CENTER);
+        catalog.setMinimumSize(new Dimension());
+        catalog.setPreferredSize(editor.editorUiController.scaleUiDimension(270, 500));
+        return catalog;
+    }
+
+    private void applyFilter(boolean searchRequested) {
+        Object selected = themes.getSelectedValue();
+        String text = query.getText().strip();
+        filter = text.toLowerCase(Locale.ROOT);
+        cancelRegistrySearch();
+        boolean fetch = showVsx.isSelected() && (searchRequested || !text.equals(resultQuery));
+        if (fetch && !text.equals(resultQuery)) {
+            results = List.of();
+            resultQuery = null;
+        }
+        rebuildThemes(selected);
+        if (fetch) searchRegistry(text);
+        else if (showVsx.isSelected() && !results.isEmpty()) themes.ensureIndexIsVisible(0);
+        else {
+            themes.ensureIndexIsVisible(themes.getSelectedIndex());
+            if (!showVsx.isSelected()) updateSelection();
+        }
+        refreshSearchControls();
+    }
+
+    private void searchRegistry(String text) {
+        status.setText("Checking Open VSX themes…");
+        searchJobId = editor.asyncJobService.submit("Search Open VSX themes", token -> registry.search(text, token), (job, entries, error) -> {
+            if (closed || searchJobId != job.getId()) return;
+            searchJobId = -1;
+            refreshSearchControls();
+            if (job.getStatus() != AsyncJobService.Status.SUCCEEDED || entries == null) {
+                status.setText(error instanceof IOException ? error.getMessage() : "Open VSX search unavailable.");
+                return;
+            }
+            Object selected = themes.getSelectedValue();
+            boolean reused = text.equals(resultQuery);
+            resultQuery = text;
+            results = entries;
+            downloaded.keySet().retainAll(entries);
+            rebuildThemes(selected);
+            if (!reused && selectedPackage() == null && !entries.isEmpty()) themes.ensureIndexIsVisible(0);
+            var packageSelection = selectedPackage();
+            if (packageSelection == null) {
+                long count = entries.stream().filter(theme -> !unsupported.contains(theme)).count();
+                status.setText(count == 0 ? "No compatible Open VSX themes found." : count + " Open VSX packages available");
+            } else if (downloaded.containsKey(packageSelection)) showDiscovery(packageSelection);
+            if (pendingPreview != null) status.setText("Loading theme previews…");
+        });
+    }
+
+    private void cancelRegistrySearch() {
+        if (searchJobId >= 0) editor.asyncJobService.cancel(searchJobId);
+        searchJobId = -1;
+    }
+
+    private void refreshSearchControls() {
+        search.setEnabled(jobId < 0 && searchJobId < 0);
+        query.setEnabled(jobId < 0);
+        install.setEnabled(jobId < 0 && searchJobId < 0 && downloaded.containsKey(selectedPackage()));
+    }
+
+    private void loadSelectedPreview() {
+        var selected = selectedPackage();
+        if (selected == null || closed || jobId >= 0 || selected.equals(pendingPreview) || downloaded.containsKey(selected)) return;
+        cancelPreviewDownload();
+        pendingPreview = selected;
+        status.setText("Loading theme previews…");
+        previewJobId = editor.asyncJobService.submit("Preview Open VSX theme", token -> registry.download(selected, token), (job, value, error) -> {
+            if (closed || previewJobId != job.getId()) return;
+            previewJobId = -1;
+            pendingPreview = null;
+            if (!selected.equals(selectedPackage())) return;
+            if (job.getStatus() == AsyncJobService.Status.SUCCEEDED && value != null) {
+                downloaded.put(selected, new PackagePreview(value, 0));
+                showDiscovery(selected);
+                themes.repaint();
+            } else if (error instanceof OpenVsxThemeService.UnsupportedThemeException) {
+                unsupported.add(selected);
+                rebuildThemes(null);
+                status.setText(selected.displayName() + " hidden. " + error.getMessage());
+            } else {
+                status.setText("Preview unavailable. " + (error instanceof IOException ? error.getMessage() : "Select the package to retry."));
             }
         });
-        AccessibilitySupport.describe(discoveries, "Open VSX theme packages", "Choose a package and load its theme previews.");
-        discoveries.addListSelectionListener(event -> {
-            if (event.getValueIsAdjusting()) return;
-            loaded = null;
-            variants.removeAllItems();
-            showDiscovery();
-        });
-        panel.add(new JScrollPane(discoveries), BorderLayout.CENTER);
-        download.addActionListener(event -> downloadPackage());
-        panel.add(download, BorderLayout.SOUTH);
-        return panel;
     }
 
-    private void searchRegistry() {
-        String text = query.getText();
-        loaded = null;
-        results.clear();
-        variants.removeAllItems();
-        runJob("Searching Open VSX…", token -> registry.search(text, token), entries -> {
-            for (var entry : entries) results.addElement(entry);
-            status.setText(entries.isEmpty() ? "No themes found. Try another name." : entries.size() + " packages · select one to load previews");
-            showDiscovery();
-        });
+    private void cancelPreviewDownload() {
+        if (previewJobId >= 0) editor.asyncJobService.cancel(previewJobId);
+        previewJobId = -1;
+        pendingPreview = null;
     }
 
-    private void downloadPackage() {
-        OpenVsxThemeService.Extension selected = discoveries.getSelectedValue();
-        if (selected == null) return;
-        runJob("Loading theme previews…", token -> registry.download(selected, token), value -> {
-            if (!selected.equals(discoveries.getSelectedValue())) return;
-            loaded = value;
-            variants.removeAllItems();
-            for (ImportedTheme theme : value.themes()) variants.addItem(theme);
-            showDiscovery();
-            status.setText(value.themes().size() + " theme variants · downloaded for inspection, not installed");
-        });
-    }
-
-    private void showDiscovery() {
-        if (sources.getSelectedIndex() != 1) return;
-        previewInApp.setEnabled(false);
-        applyAndSave.setEnabled(false);
+    private void showDiscovery(OpenVsxThemeService.Extension selected) {
+        PackagePreview preview = downloaded.get(selected);
+        boolean loaded = preview != null;
         previewInApp.setVisible(false);
         applyAndSave.setVisible(false);
-        install.setVisible(true);
-        install.setEnabled(jobId < 0 && loaded != null);
-        install.setText(loaded != null && editor.configManager.importedTheme(loaded.themes().getFirst().id()) != null ? "Update Package" : "Install Package");
+        install.setVisible(loaded);
+        refreshSearchControls();
+        install.setText(loaded && editor.configManager.importedTheme(preview.selected().id()) != null ? "Update Package" : "Install Package");
         remove.setVisible(false);
-        license.setVisible(loaded != null);
-        download.setEnabled(jobId < 0 && discoveries.getSelectedValue() != null);
-        variants.setVisible(loaded != null);
-        OpenVsxThemeService.Extension selected = discoveries.getSelectedValue();
-        title.setText(selected == null ? "Discover themes" : selected.displayName());
-        details.setText(selected == null ? ""
-            : selected.id() + " · " + selected.version() + "\n" + selected.description());
-        details.setCaretPosition(0);
-        if (loaded == null) {
+        license.setVisible(loaded);
+        variants.setVisible(loaded);
+        title.setText(selected.displayName());
+        if (loaded) {
+            var model = new DefaultComboBoxModel<>(preview.download().themes().toArray(ImportedTheme[]::new));
+            model.setSelectedItem(preview.selected());
+            variants.setModel(model);
+            showDownloadedTheme(preview.selected());
+            status.setText(preview.download().themes().size() + " theme variants available to install");
+        } else {
+            variants.setModel(new DefaultComboBoxModel<>());
             codePreview.setTheme(null);
             swatchGrid.setTheme(null);
-        } else showDownloadedTheme();
+            details.setText(selected.id() + " · " + selected.version() + "\n" + selected.description());
+            details.setCaretPosition(0);
+        }
     }
 
-    private void showDownloadedTheme() {
-        ImportedTheme theme = (ImportedTheme) variants.getSelectedItem();
-        if (sources.getSelectedIndex() != 1 || theme == null || loaded == null) return;
+    private void selectDownloadedVariant() {
+        var selected = selectedPackage();
+        PackagePreview preview = downloaded.get(selected);
+        int variant = variants.getSelectedIndex();
+        if (preview == null || variant < 0 || variant == preview.variant()) return;
+        var next = new PackagePreview(preview.download(), variant);
+        downloaded.put(selected, next);
+        showDownloadedTheme(next.selected());
+        themes.repaint();
+    }
+
+    private void showDownloadedTheme(ImportedTheme theme) {
         codePreview.setTheme(theme.preview(), theme);
         swatchGrid.setTheme(theme.preview());
         details.setText(description(theme));
@@ -418,28 +546,34 @@ final class ThemeGalleryDialog extends JDialog {
     }
 
     private void installPackage() {
-        if (loaded == null) return;
-        List<ImportedTheme> batch = loaded.themes();
+        PackagePreview preview = downloaded.get(selectedPackage());
+        if (preview == null || searchJobId >= 0) return;
+        List<ImportedTheme> batch = preview.download().themes();
         String id = batch.getFirst().packageId();
         if (!canManage(id)) return;
-        ImportedTheme selected = (ImportedTheme) variants.getSelectedItem();
+        ImportedTheme selected = preview.selected();
         runJob("Installing theme palettes…", token -> {
             OpenVsxThemeService.checkCancelled(token);
             return editor.configManager.importedThemeStore().install(batch);
         }, values -> {
             editor.configManager.replaceImportedThemes(values);
-            sources.setSelectedIndex(0);
-            loadThemes();
-            if (selected != null) {
-                themes.setSelectedIndex(indexOf(selected.id()));
-                themes.ensureIndexIsVisible(themes.getSelectedIndex());
+            selectInstalledTheme(selected.id());
+            ThemePreview current = selectedTheme();
+            if (current == null || !current.id().equals(selected.id())) {
+                filter = "";
+                query.setText("");
+                resultQuery = null;
+                results = List.of();
+                selectInstalledTheme(selected.id());
+                if (showVsx.isSelected()) searchRegistry("");
             }
+            themes.ensureIndexIsVisible(themes.getSelectedIndex());
             status.setText("Installed " + id + " · preview or apply a theme · available offline");
         });
     }
 
     private void removePackage() {
-        ThemePreview selected = themes.getSelectedValue();
+        ThemePreview selected = selectedTheme();
         ImportedTheme imported = selected == null ? null : editor.configManager.importedTheme(selected.id());
         if (imported == null || !canManage(imported.packageId())) return;
         if (JOptionPane.showConfirmDialog(this, "Remove all installed palettes from " + imported.packageId() + "?",
@@ -455,8 +589,10 @@ final class ThemeGalleryDialog extends JDialog {
     }
 
     private void showLicense() {
-        ImportedTheme theme = sources.getSelectedIndex() == 1 ? (ImportedTheme) variants.getSelectedItem()
-            : themes.getSelectedValue() == null ? null : editor.configManager.importedTheme(themes.getSelectedValue().id());
+        PackagePreview preview = downloaded.get(selectedPackage());
+        ThemePreview installed = selectedTheme();
+        ImportedTheme theme = preview != null ? preview.selected()
+            : installed == null ? null : editor.configManager.importedTheme(installed.id());
         if (theme == null) return;
         JTextArea text = new JTextArea(theme.license() + "\n\n" + (theme.licenseText().isEmpty()
             ? "No conventional LICENSE file supplied. Review the package repository: " + theme.repository() : theme.licenseText()), 20, 65);
@@ -472,37 +608,29 @@ final class ThemeGalleryDialog extends JDialog {
         int expected = ++request;
         status.setText(message);
         search.setEnabled(false);
-        download.setEnabled(false);
         install.setEnabled(false);
         remove.setEnabled(false);
         query.setEnabled(false);
-        discoveries.setEnabled(false);
+        showVsx.setEnabled(false);
         themes.setEnabled(false);
-        sources.setEnabled(false);
         previewInApp.setEnabled(false);
         applyAndSave.setEnabled(false);
         jobId = editor.asyncJobService.submit("Theme Gallery", task, (job, value, error) -> {
             if (closed || expected != request) return;
             jobId = -1;
-            search.setEnabled(true);
-            query.setEnabled(true);
-            discoveries.setEnabled(true);
+            showVsx.setEnabled(true);
             themes.setEnabled(true);
-            sources.setEnabled(true);
-            if (sources.getSelectedIndex() == 0) updateSelection(); else showDiscovery();
+            refreshSearchControls();
+            updateSelection();
             if (job.getStatus() != AsyncJobService.Status.SUCCEEDED || value == null) {
                 status.setText("Theme operation failed. " + (error instanceof IOException ? error.getMessage() : "Try again or use an installed theme."));
             } else accept.accept(value);
         });
     }
 
-    private void applyAndSaveSelection() {
-        applySelectedTheme();
-    }
-
     private void applySelectedTheme() {
-        if (sources.getSelectedIndex() != 0 || jobId >= 0) return;
-        ThemePreview preview = themes.getSelectedValue();
+        if (jobId >= 0) return;
+        ThemePreview preview = selectedTheme();
         if (preview == null) return;
         ConfigManager.ThemePreviewLease lease = previewLease;
         if (lease == null) lease = editor.configManager.previewTheme(preview.id());
@@ -545,11 +673,19 @@ final class ThemeGalleryDialog extends JDialog {
         @Override
         public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focused) {
             JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, selected, focused);
-            if (!(value instanceof ThemePreview preview)) return label;
-            String active = preview.id().equals(editor.configManager.getThemeId()) ? "  · Current" : "";
-            label.setText(preview.displayName() + active);
-            label.setToolTipText(preview.id());
-            label.setIcon(new PaletteIcon(preview));
+            ThemePreview palette = null;
+            if (value instanceof ThemePreview preview) {
+                String active = preview.id().equals(editor.configManager.getThemeId()) ? "  · Current" : "";
+                label.setText(preview.displayName() + active);
+                label.setToolTipText(preview.id());
+                palette = preview;
+            } else if (value instanceof OpenVsxThemeService.Extension extension) {
+                label.setText(extension.displayName() + "  · VSX");
+                PackagePreview preview = downloaded.get(extension);
+                label.setToolTipText(preview == null ? extension.id() : preview.selected().displayName());
+                if (preview != null) palette = preview.selected().preview();
+            }
+            label.setIcon(palette == null ? null : new PaletteIcon(palette));
             label.setIconTextGap(9);
             label.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
             return label;
@@ -563,10 +699,11 @@ final class ThemeGalleryDialog extends JDialog {
         @Override public int getIconWidth() { return 56; }
         @Override public int getIconHeight() { return 17; }
         @Override public void paintIcon(Component component, Graphics graphics, int x, int y) {
-            int width = getIconWidth() / SWATCHES.size();
             for (int index = 0; index < SWATCHES.size(); index++) {
+                int left = index * getIconWidth() / SWATCHES.size();
+                int right = (index + 1) * getIconWidth() / SWATCHES.size();
                 graphics.setColor(SWATCHES.get(index).color().apply(theme));
-                graphics.fillRect(x + index * width, y, width + 1, getIconHeight());
+                graphics.fillRect(x + left, y, right - left, getIconHeight());
             }
             graphics.setColor(component.getForeground());
             graphics.drawRect(x, y, getIconWidth() - 1, getIconHeight() - 1);

@@ -19,6 +19,8 @@ import java.util.zip.ZipInputStream;
 
 /** Reads data from a VSIX in memory. Nothing in the archive is extracted or executed. */
 final class VsCodeThemeImporter {
+    private static final int MAX_DATA_ENTRY = 1024 * 1024;
+    private static final int MAX_EXPANDED = 16 * 1024 * 1024;
     private static final Map<String, String> UI = Map.ofEntries(
         Map.entry("editor.background", "normal"), Map.entry("editor.foreground", "foreground"),
         Map.entry("focusBorder", "accent"), Map.entry("editorCursor.foreground", "ui.caret"),
@@ -40,10 +42,7 @@ final class VsCodeThemeImporter {
         Map<String, Object> manifest = json(files, "extension/package.json");
         if (!extension.publisher().equals(manifest.get("publisher")) || !extension.name().equals(manifest.get("name"))
             || !extension.version().equals(manifest.get("version"))) throw new IOException("VSIX manifest does not match registry identity");
-        Map<String, Object> contributes = MiniJson.asObject(manifest.get("contributes"));
-        List<Object> declarations = contributes == null ? null : MiniJson.asArray(contributes.get("themes"));
-        if (declarations == null || declarations.isEmpty() || declarations.size() > 64)
-            throw new IOException("Package must contribute 1–64 color themes");
+        List<Object> declarations = colorThemeDeclarations(manifest);
         String licenseText = "";
         for (String path : List.of("extension/LICENSE", "extension/LICENSE.txt", "extension/LICENSE.md", "extension/license.txt")) {
             if (files.containsKey(path)) {
@@ -76,10 +75,25 @@ final class VsCodeThemeImporter {
         return List.copyOf(themes);
     }
 
+    static List<Object> colorThemeDeclarations(Map<String, Object> manifest) throws OpenVsxThemeService.UnsupportedThemeException {
+        Map<String, Object> contributes = MiniJson.asObject(manifest.get("contributes"));
+        List<Object> declarations = contributes == null ? null : MiniJson.asArray(contributes.get("themes"));
+        if (declarations == null || declarations.isEmpty() || declarations.size() > 64)
+            throw new OpenVsxThemeService.UnsupportedThemeException("Package must contribute 1–64 color themes");
+        for (Object raw : declarations) {
+            Map<String, Object> declaration = MiniJson.asObject(raw);
+            if (declaration == null || !(declaration.get("path") instanceof String path)
+                || !(path.toLowerCase(Locale.ROOT).endsWith(".json") || path.toLowerCase(Locale.ROOT).endsWith(".jsonc")))
+                throw new OpenVsxThemeService.UnsupportedThemeException("Package must declare JSON color themes");
+        }
+        return declarations;
+    }
+
     private static Map<String, byte[]> archive(byte[] bytes) throws IOException {
         Map<String, byte[]> files = new LinkedHashMap<>();
         Set<String> seen = new HashSet<>();
         int count = 0, total = 0;
+        byte[] discard = new byte[8192];
         try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
             java.util.zip.ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
@@ -90,15 +104,23 @@ final class VsCodeThemeImporter {
                     || List.of(name.split("/")).contains("..") || name.length() > 500)
                     throw new IOException("Unsafe theme archive path");
                 if (!seen.add(name)) throw new IOException("Duplicate theme archive entry");
-                if (entry.isDirectory()) continue;
-                byte[] value = zip.readNBytes(1024 * 1024 + 1);
-                total += value.length;
-                if (value.length > 1024 * 1024 || total > 16 * 1024 * 1024)
-                    throw new IOException("Theme archive exceeds expanded size limits");
-                // Other files, including JavaScript, binaries and extension dependencies, are discarded.
                 String lower = name.toLowerCase(Locale.ROOT);
-                if (name.startsWith("extension/") && (lower.endsWith(".json") || lower.endsWith(".jsonc")
-                    || lower.contains("/license"))) files.put(name, value);
+                if (!entry.isDirectory() && name.startsWith("extension/")
+                    && (lower.endsWith(".json") || lower.endsWith(".jsonc") || lower.contains("/license"))) {
+                    byte[] value = zip.readNBytes(Math.min(MAX_DATA_ENTRY, MAX_EXPANDED - total) + 1);
+                    total += value.length;
+                    if (value.length > MAX_DATA_ENTRY || total > MAX_EXPANDED)
+                        throw new IOException("Theme archive exceeds expanded size limits");
+                    files.put(name, value);
+                } else {
+                    // Count unused assets against the same archive budget without retaining them.
+                    int size;
+                    while ((size = zip.read(discard, 0, Math.min(discard.length, MAX_EXPANDED - total + 1))) != -1) {
+                        total += size;
+                        if (total > MAX_EXPANDED) throw new IOException("Theme archive exceeds expanded size limits");
+                        OpenVsxThemeService.checkCancelled(null);
+                    }
+                }
                 zip.closeEntry();
             }
         }

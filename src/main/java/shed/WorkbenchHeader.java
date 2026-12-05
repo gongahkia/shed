@@ -9,40 +9,30 @@ import javax.swing.*;
 final class WorkbenchHeader extends JPanel {
     private final Texteditor editor;
     private final DocumentWorkspace documents;
-    private final JPanel workspace = new JPanel();
-    private final JPanel actions = new JPanel();
-    private final JButton find;
     private final JButton explorer;
+    private final JButton split;
 
     WorkbenchHeader(Texteditor editor) {
         super(new BorderLayout(8, 0));
         this.editor = editor;
         documents = editor.documents;
         setName("workbench.navigation");
-        workspace.setLayout(new BoxLayout(workspace, BoxLayout.LINE_AXIS));
-        actions.setLayout(new BoxLayout(actions, BoxLayout.LINE_AXIS));
-        workspace.setOpaque(false);
-        actions.setOpaque(false);
-        explorer = action(workspace, "Toggle Explorer", null, WorkbenchIcons.FOLDER, this::toggleExplorer);
-        add(workspace, BorderLayout.CENTER);
-        find = action(actions, "Find file", "Go to file", WorkbenchIcons.SEARCH, () -> show(editor.showFileFinder()));
-        action(actions, "Commands", null, WorkbenchIcons.COMMANDS, () -> show(editor.showCommandPalette()));
-        JButton split = action(actions, "Split and focus", null, WorkbenchIcons.SPLIT, null);
+        explorer = button("Toggle Explorer", WorkbenchIcons.FOLDER);
+        explorer.addActionListener(event -> toggleExplorer());
+        add(explorer, BorderLayout.WEST);
+        split = button("Split and focus", WorkbenchIcons.SPLIT);
         split.addActionListener(event -> splitMenu().show(split, 0, split.getHeight()));
-        action(actions, "Settings", null, WorkbenchIcons.SETTINGS, () -> show(editor.showSettingsInspector()));
-        add(actions, BorderLayout.EAST);
+        add(split, BorderLayout.EAST);
         refreshAppearance();
     }
 
-    private JButton action(JPanel group, String name, String label, Icon icon, Runnable action) {
-        JButton button = FlatWorkbenchControls.button(label, icon);
+    private JButton button(String name, Icon icon) {
+        JButton button = FlatWorkbenchControls.button(null, icon);
         button.setName("workbench." + name.toLowerCase(java.util.Locale.ROOT).replace(' ', '.'));
-        if (label == null) button.putClientProperty(FlatClientProperties.BUTTON_TYPE,
+        button.putClientProperty(FlatClientProperties.BUTTON_TYPE,
             FlatClientProperties.BUTTON_TYPE_TOOLBAR_BUTTON);
         button.setToolTipText(name);
         AccessibilitySupport.describe(button, name, name + " in the current workbench. Existing keyboard shortcuts remain available.");
-        if (action != null) button.addActionListener(event -> action.run());
-        group.add(button);
         return button;
     }
 
@@ -84,7 +74,7 @@ final class WorkbenchHeader extends JPanel {
         var style = Map.of("hoverBackground", hover, "toolbar.selectedBackground", pressed,
             "toolbar.hoverBackground", hover, "toolbar.pressedBackground", pressed);
         styleButton(explorer, font, style);
-        for (Component component : actions.getComponents()) styleButton((JButton) component, font, style);
+        styleButton(split, font, style);
         refreshDensity(); refresh();
     }
 
@@ -92,7 +82,7 @@ final class WorkbenchHeader extends JPanel {
         var config = editor.configManager;
         button.setFont(font);
         button.setForeground(config.getEditorForeground());
-        button.setBackground(button == find ? config.getFloatingSurfaceColor() : config.getStatusBarBackground());
+        button.setBackground(config.getStatusBarBackground());
         button.putClientProperty(FlatClientProperties.STYLE, style);
     }
 
@@ -105,18 +95,13 @@ final class WorkbenchHeader extends JPanel {
         setBorder(BorderFactory.createCompoundBorder(
             BorderFactory.createMatteBorder(0, 0, 1, 0, editor.configManager.getSubtleBorderColor()),
             BorderFactory.createEmptyBorder(vertical, padding, vertical, padding)));
-        sizeButton(explorer, height, height);
-        for (Component component : actions.getComponents()) {
-            JButton button = (JButton) component;
-            int width = button == find ? button.getFontMetrics(button.getFont()).stringWidth(button.getText())
-                + button.getIcon().getIconWidth() + UiZoom.scale(28, zoom) : height;
-            sizeButton(button, width, height);
-        }
+        sizeButton(explorer, height);
+        sizeButton(split, height);
         revalidate(); repaint();
     }
 
-    private static void sizeButton(JButton button, int width, int height) {
-        Dimension size = new Dimension(width, height);
+    private static void sizeButton(JButton button, int height) {
+        Dimension size = new Dimension(height, height);
         button.setPreferredSize(size);
         button.setMinimumSize(size);
         button.setMaximumSize(size);

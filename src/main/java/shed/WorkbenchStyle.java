@@ -6,6 +6,7 @@ import javax.swing.*;
 import javax.swing.border.AbstractBorder;
 import javax.swing.plaf.*;
 import javax.swing.plaf.basic.*;
+import javax.swing.tree.TreePath;
 
 /** Shared Swing delegates and metrics. Uses the active ConfigManager palette, not a second theme system. */
 public final class WorkbenchStyle {
@@ -181,12 +182,18 @@ public final class WorkbenchStyle {
         public static ComponentUI createUI(JComponent component){return new ExplorerTreeUI();}
         @Override protected void paintHorizontalLine(Graphics g,JComponent c,int y,int left,int right){ }
         @Override protected void paintVerticalLine(Graphics g,JComponent c,int x,int top,int bottom){ }
-        @Override protected void paintRow(Graphics g,Rectangle clip,Insets insets,Rectangle bounds,javax.swing.tree.TreePath path,int row,boolean expanded,boolean hasExpanded,boolean leaf){
-            if(tree.isRowSelected(row)){
-                Color selection=UIManager.getColor("Tree.selectionBackground");g.setColor(selection==null?tree.getBackground():selection);
-                g.fillRect(0,bounds.y,tree.getWidth(),bounds.height);
+        @Override protected void paintRow(Graphics g, Rectangle clip, Insets insets, Rectangle bounds, TreePath path,
+                                          int row, boolean expanded, boolean hasExpanded, boolean leaf) {
+            if (tree.isRowSelected(row)) {
+                Color selection = UIManager.getColor("Tree.selectionBackground");
+                g.setColor(selection == null ? tree.getBackground() : selection);
+                g.fillRect(0, bounds.y, tree.getWidth(), bounds.height);
+                // Swing paints the disclosure control before the full-width selection background.
+                if (shouldPaintExpandControl(path, row, expanded, hasExpanded, leaf)) {
+                    paintExpandControl(g, clip, insets, bounds, path, row, expanded, hasExpanded, leaf);
+                }
             }
-            super.paintRow(g,clip,insets,bounds,path,row,expanded,hasExpanded,leaf);
+            super.paintRow(g, clip, insets, bounds, path, row, expanded, hasExpanded, leaf);
         }
     }
 

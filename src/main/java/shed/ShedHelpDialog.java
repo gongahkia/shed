@@ -2,8 +2,10 @@ package shed;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.Graphics;
 import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
@@ -25,6 +27,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextField;
 import javax.swing.KeyStroke;
+import javax.swing.ListCellRenderer;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
@@ -66,13 +69,19 @@ final class ShedHelpDialog extends JDialog {
 
     private final Texteditor editor;
     private final DefaultListModel<Topic> topicModel = new DefaultListModel<>();
-    private final JList<Topic> topicList = new JList<>(topicModel);
-    private final JTextField search = new JTextField();
+    private final JList<Topic> topicList = new JList<>(topicModel) {
+        @Override public void setFixedCellHeight(int height) {
+            // Reserve extra space only for rows that start a topic group.
+            super.setFixedCellHeight(-1);
+        }
+    };
+    private final JTextField search = FlatWorkbenchControls.search("Search help");
     private final JEditorPane article = new JEditorPane();
     private final JScrollPane articleScroll = new JScrollPane(article);
     private final JLabel resultCount = new JLabel();
     private Topic selected;
     private String renderedAppearance;
+    private boolean updatingTopics;
 
     static void showFor(Texteditor editor, String topic) {
         if (!SwingUtilities.isEventDispatchThread()) {
@@ -97,12 +106,13 @@ final class ShedHelpDialog extends JDialog {
         this.editor = editor;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         KeyboardFocusSupport.installEscape(getRootPane(), this::dispose);
-        setLayout(new BorderLayout(0, 0));
-        add(header(), BorderLayout.NORTH);
-        add(body(), BorderLayout.CENTER);
+        setContentPane(PopupMotion.panel(editor.getRootPane(), new BorderLayout()));
+        JSplitPane body = body();
+        add(body, BorderLayout.CENTER);
         add(footer(), BorderLayout.SOUTH);
-        editor.editorUiController.prepareDialog(this, 1040, 720);
+        editor.editorUiController.prepareDialog(this, 1000, 680);
         pack();
+        body.setDividerLocation(Math.min(px(236), Math.max(px(138), getContentPane().getWidth() / 4)));
         setLocationRelativeTo(editor);
         addWindowFocusListener(new java.awt.event.WindowAdapter() {
             @Override public void windowGainedFocus(java.awt.event.WindowEvent event) {
@@ -112,43 +122,40 @@ final class ShedHelpDialog extends JDialog {
         installSearchShortcut();
     }
 
-    private JPanel header() {
-        JPanel panel = new JPanel(new BorderLayout(14, 0));
-        panel.setBorder(BorderFactory.createEmptyBorder(18, 22, 16, 22));
-        JPanel identity = new JPanel(new BorderLayout(0, 3));
-        JLabel title = new JLabel("Shed Help");
-        title.setFont(title.getFont().deriveFont(Font.BOLD, title.getFont().getSize2D() + 6f));
-        identity.add(title, BorderLayout.NORTH);
-        identity.add(new JLabel("Guides, shortcuts, and command reference"), BorderLayout.SOUTH);
-        panel.add(identity, BorderLayout.CENTER);
-        JPanel searchPanel = new JPanel(new BorderLayout(0, 4));
-        JLabel searchLabel = new JLabel("Search help");
-        searchLabel.setLabelFor(search);
-        searchPanel.add(searchLabel, BorderLayout.NORTH);
+    private JPanel sidebar() {
+        var sidebar = new JPanel(new BorderLayout(0, px(8)));
+        sidebar.setBorder(BorderFactory.createEmptyBorder(px(12), px(12), px(8), px(8)));
+        sidebar.setMinimumSize(new Dimension(px(138), 0));
+        search.setName("help.search");
         search.setToolTipText("Search topics and their contents (Ctrl/Cmd+F)");
         AccessibilitySupport.describe(search, "Search help", "Filter help topics by title, summary, or content.");
-        search.setColumns(24);
         search.getDocument().addDocumentListener(new DocumentListener() {
-            @Override public void insertUpdate(DocumentEvent event) { filterTopics(); }
-            @Override public void removeUpdate(DocumentEvent event) { filterTopics(); }
-            @Override public void changedUpdate(DocumentEvent event) { filterTopics(); }
+            @Override public void insertUpdate(DocumentEvent event) { searchChanged(); }
+            @Override public void removeUpdate(DocumentEvent event) { searchChanged(); }
+            @Override public void changedUpdate(DocumentEvent event) { searchChanged(); }
         });
-        searchPanel.add(search, BorderLayout.CENTER);
-        panel.add(searchPanel, BorderLayout.EAST);
-        return panel;
+        sidebar.add(search, BorderLayout.NORTH);
+
+        topicList.setName("help.topics");
+        topicList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        topicList.setCellRenderer(new TopicRenderer());
+        topicList.setToolTipText("");
+        topicList.addListSelectionListener(event -> {
+            if (!updatingTopics && !event.getValueIsAdjusting() && topicList.getSelectedValue() != null)
+                select(topicList.getSelectedValue());
+        });
+        AccessibilitySupport.describe(topicList, "Help topics", "Choose a topic to read its guide and commands.");
+        var navigation = new JScrollPane(topicList, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        navigation.setBorder(BorderFactory.createEmptyBorder());
+        sidebar.add(navigation, BorderLayout.CENTER);
+        resultCount.putClientProperty("shed.muted", true);
+        resultCount.setVisible(false);
+        sidebar.add(resultCount, BorderLayout.SOUTH);
+        return sidebar;
     }
 
     private JSplitPane body() {
-        topicList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        topicList.setCellRenderer(new TopicRenderer());
-        topicList.addListSelectionListener(event -> {
-            if (!event.getValueIsAdjusting() && topicList.getSelectedValue() != null) select(topicList.getSelectedValue());
-        });
-        AccessibilitySupport.describe(topicList, "Help topics", "Choose a topic to read its guide and commands.");
-        JScrollPane navigation = new JScrollPane(topicList);
-        navigation.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 0));
-        navigation.setPreferredSize(new Dimension(250, 600));
-
+        article.setName("help.article");
         article.setContentType("text/html");
         article.setEditable(false);
         article.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, Boolean.TRUE);
@@ -160,23 +167,33 @@ final class ShedHelpDialog extends JDialog {
             }
         });
         AccessibilitySupport.describe(article, "Help article", "The selected Shed help topic. Links open other help topics.");
-        articleScroll.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 12));
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, navigation, articleScroll);
+        articleScroll.setBorder(BorderFactory.createEmptyBorder());
+        articleScroll.setMinimumSize(new Dimension(0, 0));
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, sidebar(), articleScroll);
         split.setResizeWeight(0.24);
-        split.setDividerLocation(250);
         return split;
     }
 
     private JPanel footer() {
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.setBorder(BorderFactory.createEmptyBorder(10, 22, 12, 22));
-        panel.add(resultCount, BorderLayout.WEST);
-        JButton close = new JButton("Close");
+        JPanel panel = new JPanel(new BorderLayout()) {
+            @Override protected void paintComponent(Graphics graphics) {
+                super.paintComponent(graphics);
+                graphics.setColor(editor.configManager.getSubtleBorderColor());
+                graphics.drawLine(0, 0, getWidth() - 1, 0);
+            }
+        };
+        panel.setBorder(BorderFactory.createEmptyBorder(1, 0, 0, 0));
+        JButton close = FlatWorkbenchControls.button("Close");
         close.addActionListener(event -> dispose());
         JPanel actions = new JPanel(new BorderLayout());
+        actions.setBorder(BorderFactory.createEmptyBorder(px(6), px(12), px(6), px(12)));
         actions.add(close, BorderLayout.EAST);
-        panel.add(actions, BorderLayout.EAST);
+        panel.add(actions, BorderLayout.CENTER);
         return panel;
+    }
+
+    private int px(int pixels) {
+        return UiZoom.scale(pixels, editor.configManager.getUiZoom());
     }
 
     private void installSearchShortcut() {
@@ -199,27 +216,40 @@ final class ShedHelpDialog extends JDialog {
             search.requestFocusInWindow();
             return;
         }
-        if (!search.getText().isEmpty()) search.setText("");
-        filterTopics();
-        topicList.setSelectedValue(topic, true);
-        select(topic);
+        updatingTopics = true;
+        try {
+            if (!search.getText().isEmpty()) search.setText("");
+        } finally {
+            updatingTopics = false;
+        }
+        filterTopics(topic);
     }
 
-    private void filterTopics() {
+    private void searchChanged() {
+        if (!updatingTopics) filterTopics(selected);
+    }
+
+    private void filterTopics(Topic preferred) {
         String query = search.getText().trim().toLowerCase(Locale.ROOT);
-        Topic previous = selected;
-        topicModel.clear();
-        for (Topic topic : TOPICS) {
-            if (matches(topic, query)) topicModel.addElement(topic);
+        updatingTopics = true;
+        try {
+            topicModel.clear();
+            for (Topic topic : TOPICS) {
+                if (matches(topic, query)) topicModel.addElement(topic);
+            }
+            if (preferred != null && topicModel.contains(preferred)) topicList.setSelectedValue(preferred, true);
+            else if (!topicModel.isEmpty()) topicList.setSelectedIndex(0);
+        } finally {
+            updatingTopics = false;
         }
-        resultCount.setText(query.isEmpty() ? "Browse topics" : topicModel.size() + " matching topic" + (topicModel.size() == 1 ? "" : "s"));
-        if (previous != null && topicModel.contains(previous)) topicList.setSelectedValue(previous, true);
-        else if (!topicModel.isEmpty()) topicList.setSelectedIndex(0);
+        resultCount.setVisible(!query.isEmpty());
+        resultCount.setText(topicModel.size() + " matching topic" + (topicModel.size() == 1 ? "" : "s"));
+        Topic next = topicList.getSelectedValue();
+        if (next != null) select(next);
         else {
             selected = null;
-            article.setText(page("No results", "Try another word or a command name, such as <code>:lsp</code>.", ""));
+            render();
         }
-        if (selected != null && topicModel.contains(selected)) render();
     }
 
     private boolean matches(Topic topic, String query) {
@@ -242,14 +272,18 @@ final class ShedHelpDialog extends JDialog {
     }
 
     private void render() {
-        if (selected == null) return;
-        String content = switch (selected.id()) {
-            case "start" -> intro();
-            case "settings" -> settings();
-            case "settings-reference" -> settingsReference();
-            default -> referenceContent(selected);
-        };
-        article.setText(page(selected.title(), selected.summary(), content));
+        article.setBackground(editor.configManager.getNormalColor());
+        if (selected == null) {
+            article.setText(page("No results", "Try another word or a command name, such as :lsp.", ""));
+        } else {
+            String content = switch (selected.id()) {
+                case "start" -> intro();
+                case "settings" -> settings();
+                case "settings-reference" -> settingsReference();
+                default -> referenceContent(selected);
+            };
+            article.setText(page(selected.title(), selected.summary(), content + relatedTopics(selected.id())));
+        }
         article.setCaretPosition(0);
         renderedAppearance = appearanceKey();
     }
@@ -264,25 +298,74 @@ final class ShedHelpDialog extends JDialog {
         String raw = editor.helpService.getHelpText(topic.id().equals("reference") ? "" : topic.id(), editor.VERSION);
         List<String> rows = new ArrayList<>();
         StringBuilder html = new StringBuilder();
+        boolean inExample = false;
         for (String source : raw.split("\\R")) {
             String line = source.trim();
+            if (line.equals("```")) {
+                flushRows(rows, html);
+                html.append(inExample ? "</pre>" : "<pre>");
+                inExample = !inExample;
+                continue;
+            }
+            if (inExample) {
+                html.append(mark(source)).append('\n');
+                continue;
+            }
             if (line.isEmpty() || line.startsWith("Help:") || line.startsWith("Shed v")
                 || line.equals("note: this is a help buffer. use :q to return.")) continue;
-            if (line.matches("[A-Z][A-Z /&-]+") && line.length() < 42) {
+            if (line.startsWith("## ") || line.matches("[A-Z][A-Z /&-]+") && line.length() < 42) {
                 flushRows(rows, html);
-                html.append("<h2>").append(mark(line)).append("</h2>");
+                html.append("<h2>").append(mark(line.startsWith("## ") ? line.substring(3) : line)).append("</h2>");
                 continue;
             }
             String[] columns = line.split("\\s{2,}", 2);
             if (columns.length == 2 && !columns[0].isBlank() && columns[0].length() < 50) {
-                rows.add("<tr><td valign='top'><code>" + mark(columns[0]) + "</code></td><td>" + mark(columns[1]) + "</td></tr>");
+                rows.add("<tr><td class='command' valign='top'><code>" + mark(columns[0])
+                    + "</code></td><td>" + mark(columns[1]) + "</td></tr>");
             } else {
                 flushRows(rows, html);
                 html.append("<p>").append(mark(line)).append("</p>");
             }
         }
+        if (inExample) html.append("</pre>");
         flushRows(rows, html);
         return html.toString();
+    }
+
+    private static String relatedTopics(String topic) {
+        List<String> ids = switch (topic) {
+            case "plain", "emacs" -> List.of("keymap", "keybind");
+            case "keymap" -> List.of("plain", "emacs", "keybind");
+            case "textobjects" -> List.of("surround", "reference");
+            case "surround" -> List.of("textobjects");
+            case "registers" -> List.of("macros");
+            case "macros" -> List.of("registers");
+            case "tree" -> List.of("symbols", "windows");
+            case "symbols" -> List.of("lsp", "tree");
+            case "windows" -> List.of("session");
+            case "lsp" -> List.of("symbols", "settings-reference");
+            case "tasks" -> List.of("container", "remote");
+            case "git" -> List.of("tree", "remote");
+            case "session" -> List.of("windows", "perf");
+            case "settings-reference" -> List.of("settings");
+            case "perf" -> List.of("session", "lsp");
+            case "remote" -> List.of("docker", "tasks");
+            case "docker" -> List.of("compose", "container");
+            case "compose", "container" -> List.of("docker", "tasks");
+            case "database" -> List.of("tasks");
+            case "update" -> List.of("settings-reference");
+            case "keybind" -> List.of("keymap", "commands");
+            case "commands" -> List.of("settings", "reference");
+            case "reference" -> List.of("keymap", "commands");
+            default -> List.of();
+        };
+        if (ids.isEmpty()) return "";
+        List<String> links = ids.stream()
+            .flatMap(id -> TOPICS.stream().filter(target -> target.id().equals(id)))
+            .map(target -> "<a href='shed:" + target.id() + "'>" + escape(target.title()) + "</a>")
+            .toList();
+        return "<h2>Related " + (links.size() == 1 ? "topic" : "topics") + "</h2><p>"
+            + String.join(" · ", links) + "</p>";
     }
 
     private static void flushRows(List<String> rows, StringBuilder html) {
@@ -295,25 +378,27 @@ final class ShedHelpDialog extends JDialog {
 
     private String intro() {
         return "<h2>Make your first edit</h2>"
-            + "<ol><li>Open a file with <code>Ctrl/Cmd+O</code>, or choose <b>File → Open</b>.</li>"
-            + "<li>Type directly. Shed starts in the Plain keymap profile.</li>"
-            + "<li>Save with <code>Ctrl/Cmd+S</code>. Use <code>Ctrl/Cmd+F</code> to find text.</li></ol>"
+            + "<p>Choose <b>File → Open File</b> or use the shortcut below. You can type directly with the default Plain profile. "
+            + "Save the edit, then use Find to look up text in the current file.</p>"
+            + exampleBlock("Ctrl/Cmd+O    Open a file\nCtrl/Cmd+S    Save your edit\nCtrl/Cmd+F    Find text")
             + "<h2>Where to go next</h2>"
-            + "<p><a href='shed:plain'>Plain editing</a> shows everyday shortcuts. "
-            + "<a href='shed:keymap'>Keymap profiles</a> covers Vim and Emacs. "
-            + "<a href='shed:tree'>File explorer</a> helps you browse a workspace.</p>"
+            + "<p><a href='shed:plain'>Plain editing</a>&nbsp;shows everyday shortcuts. "
+            + "<a href='shed:keymap'>Keymap profiles</a>&nbsp;covers Vim and Emacs. "
+            + "<a href='shed:tree'>File explorer</a>&nbsp;helps you browse a workspace.</p>"
             + "<p>Use <code>Ctrl/Cmd+Shift+P</code> for the command palette. "
             + "In Vim mode, <code>:help topic</code> opens the matching page. F1 opens Help from any profile.</p>"
             + "<h2>Local by default</h2>"
             + "<p>Shed is a desktop editor. Language services, Git, tasks, containers, and remote connections "
-            + "use installed tools or explicit actions. <a href='shed:lsp'>Language services</a> and "
-            + "<a href='shed:perf'>performance diagnostics</a> have their own guides.</p>";
+            + "use installed tools or explicit actions. <a href='shed:lsp'>Language services</a>&nbsp;and "
+            + "<a href='shed:perf'>performance diagnostics</a>&nbsp;have their own guides.</p>";
     }
 
     private String settings() {
         return "<h2>Configure Shed</h2>"
-            + "<p>Open <code>~/.shed/config.toml</code> with <code>:settings</code>. "
-            + "Use <code>:reload</code> after external changes, or <code>:set key=value</code> for this session.</p>"
+            + "<p>Open <b>File → Settings</b> and search for a setting. For example, search <b>line numbers</b> "
+            + "and choose Relative. In the command prompt, you can try the same change for this session or save it to your user config.</p>"
+            + exampleBlock(":set line.numbers=relative\n:set! line.numbers=relative")
+            + "<p>In Settings, choose <b>More → Open TOML</b> to edit the user config directly. Shed reloads valid saved TOML changes.</p>"
             + "<p>Project overrides can live in <code>.shed.toml</code>. Shed asks before trusting them on first open.</p>"
             + "<h2>Find a setting</h2>"
             + "<p><code>:config inspector</code> opens the typed settings inspector. "
@@ -326,7 +411,10 @@ final class ShedHelpDialog extends JDialog {
         String query = search.getText().trim();
         List<TypedSettings.Descriptor> descriptors = query.isEmpty()
             ? editor.configManager.typedSettingDescriptors() : editor.configManager.searchTypedSettings(query);
-        StringBuilder html = new StringBuilder("<p>Use <code>:config inspector</code> to inspect or change a setting.</p>");
+        StringBuilder html = new StringBuilder("<h2>Read a setting</h2>"
+            + "<p>Each entry shows its key, default, allowed values, and when a change takes effect. "
+            + "For example, search <b>ui.zoom</b> to find the interface scale. Use <code>:config inspector</code> to change it.</p>"
+            + exampleBlock("ui.zoom    Interface scale\nDefault    1.0\nAllowed    0.5–4.0"));
         html.append("<p>").append(descriptors.size()).append(" setting")
             .append(descriptors.size() == 1 ? "" : "s").append(" shown</p>");
         for (TypedSettings.Descriptor descriptor : descriptors) {
@@ -342,10 +430,17 @@ final class ShedHelpDialog extends JDialog {
         return html.toString();
     }
 
+    private String exampleBlock(String source) {
+        return "<pre>" + mark(source) + "</pre>";
+    }
+
     private String page(String title, String summary, String content) {
         Color foreground = editor.configManager.getEditorForeground();
         Color background = editor.configManager.getNormalColor();
         Color accent = AccessibilitySupport.readableText(editor.configManager.getCaretColor(), background);
+        Color muted = AccessibilitySupport.readableText(editor.configManager.getMutedForegroundColor(), background);
+        Color divider = editor.configManager.getSubtleBorderColor();
+        Color example = blend(background, accent, 0.08);
         String configuredFont = editor.configManager.getUiFontFamily();
         String font = configuredFont == null || configuredFont.isBlank() ? Font.SANS_SERIF : configuredFont.replace("'", "");
         int size = UiZoom.scale(Math.max(12, editor.configManager.getUiFontSize()), editor.configManager.getUiZoom());
@@ -353,11 +448,15 @@ final class ShedHelpDialog extends JDialog {
         int headingSize = UiZoom.scale(15, editor.configManager.getUiZoom());
         return "<html><head><style type='text/css'>"
             + "body { font-family:'" + escape(font) + "'; font-size:" + size + "pt; color:" + hex(foreground)
-            + "; background:" + hex(background) + "; margin:22px 30px 36px 30px; }"
-            + "h1 { font-size:" + titleSize + "pt; margin-bottom:6px; } h2 { font-size:" + headingSize + "pt; margin-top:24px; }"
-            + "p, li, td { line-height:1.3; } td { border-bottom:1px solid " + hex(blend(background, foreground, 0.18)) + "; }"
-            + "a { color:" + hex(accent) + "; } code { font-family:monospace; font-size:" + size + "pt; }"
-            + "</style></head><body><h1>" + escape(title) + "</h1><p>" + escape(summary) + "</p>"
+            + "; background:" + hex(background) + "; margin:" + px(16) + "px " + px(22) + "px; }"
+            + "h1 { font-size:" + titleSize + "pt; margin:0 0 " + px(6) + "px 0; }"
+            + "h2 { font-size:" + headingSize + "pt; margin:" + px(20) + "px 0 " + px(6) + "px 0; }"
+            + "p, li, td { line-height:1.3; } p { margin:" + px(6) + "px 0 " + px(10) + "px 0; }"
+            + "td { border-bottom:1px solid " + hex(divider) + "; } .command { background-color:" + hex(example) + "; }"
+            + "a { color:" + hex(accent) + "; } code, pre { font-family:monospace; font-size:" + size + "pt; }"
+            + "pre { background-color:" + hex(example) + "; border-left:2px solid " + hex(accent) + "; padding:" + px(10) + "px; }"
+            + "</style></head><body><h1>" + escape(title) + "</h1><p style='color:" + hex(muted) + "'>" + escape(summary) + "</p>"
+            + "<div style='border-top:1px solid " + hex(divider) + "; margin-top:" + px(12) + "px;'></div>"
             + content + "</body></html>";
     }
 
@@ -421,22 +520,37 @@ final class ShedHelpDialog extends JDialog {
             (int) Math.round(first.getBlue() * (1 - ratio) + second.getBlue() * ratio));
     }
 
-    private final class TopicRenderer extends DefaultListCellRenderer {
+    private final class TopicRenderer extends JPanel implements ListCellRenderer<Topic> {
+        private final JLabel group = new JLabel();
+        private final DefaultListCellRenderer title = new DefaultListCellRenderer();
+
+        TopicRenderer() {
+            super(new BorderLayout());
+            add(group, BorderLayout.NORTH);
+            add(title, BorderLayout.CENTER);
+        }
+
         @Override
-        public java.awt.Component getListCellRendererComponent(JList<?> list, Object value, int index,
-                                                                 boolean selected, boolean focused) {
-            JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, selected, focused);
-            if (value instanceof Topic topic) {
-                boolean showGroup = index == 0 || !topic.group().equals(topicModel.get(index - 1).group());
-                label.setText(showGroup ? "<html><small>" + escape(topic.group()) + "</small><br>" + escape(topic.title()) + "</html>"
-                    : topic.title());
-                label.setBorder(BorderFactory.createEmptyBorder(showGroup ? 9 : 5, 12, 5, 8));
-                label.setToolTipText(topic.summary());
-            }
-            return label;
+        public Component getListCellRendererComponent(JList<? extends Topic> list, Topic topic, int index,
+                                                       boolean selected, boolean focused) {
+            title.getListCellRendererComponent(list, topic.title(), index, selected, focused);
+            int line = list.getFontMetrics(list.getFont()).getHeight();
+            int vertical = Math.max(px(4), (px(38) - line) / 2);
+            title.setBorder(BorderFactory.createCompoundBorder(title.getBorder(),
+                BorderFactory.createEmptyBorder(vertical, px(8), vertical, px(4))));
+            boolean showGroup = index == 0 || index > 0 && !topic.group().equals(topicModel.get(index - 1).group());
+            group.setVisible(showGroup);
+            group.setText(topic.group());
+            group.setFont(list.getFont().deriveFont(Math.max(8f, list.getFont().getSize2D() * 0.76f)));
+            group.setForeground(editor.configManager.getMutedForegroundColor());
+            group.setBorder(BorderFactory.createEmptyBorder(px(index == 0 ? 4 : 12), px(8), px(5), px(4)));
+            setBackground(list.getBackground());
+            setToolTipText(topic.summary());
+            getAccessibleContext().setAccessibleName(topic.title());
+            return this;
         }
     }
 
-    private static final String INTRO_SEARCH = "open file edit save find command palette Vim Emacs local desktop";
-    private static final String SETTINGS_SEARCH = "config.toml .shed.toml reload set inspector reference keymap";
+    private static final String INTRO_SEARCH = "open file edit save find Ctrl/Cmd+O Ctrl/Cmd+S Ctrl/Cmd+F command palette Vim Emacs local desktop";
+    private static final String SETTINGS_SEARCH = "config.toml .shed.toml reload set inspector reference keymap Open TOML line.numbers relative";
 }

@@ -5,6 +5,9 @@ public class HelpService {
         String normalizedTopic = topic == null ? "" : topic.trim().toLowerCase();
         if (normalizedTopic.isEmpty()) {
             return "Shed v" + version + "\n\n" +
+                   "## Jump to a line and search\n" +
+                   "Use this page as a quick reference for Vim motions and Shed commands. In Vim's Normal mode, type 45gg to go to line 45. Open a forward search with /, type TODO, and press Enter. Use n for the next match and N for the previous one.\n" +
+                   "```\n45gg\n/TODO  then Enter\nn / N\n```\n\n" +
                    "NORMAL MODE\n" +
                    "  h/j/k/l        Move left/down/up/right\n" +
                    "  w/b/e          Move by word\n" +
@@ -174,35 +177,51 @@ public class HelpService {
                     + "The workspace API includes file/text search; ACP sessions use the separate Assistant connection.\n";
             case "keymap":
             case "keymaps":
-                return "Help: keymaps\n\n"
-                    + "keymap.profile=plain is the default non-modal profile.\n"
-                    + "keymap.profile=vim provides modal Vim editing.\n"
-                    + "keymap.profile=emacs provides Emacs navigation and Ctrl-X chords.\n"
-                    + "Use :help plain or :help emacs for profile bindings.\n"
-                    + ":keymap opens a searchable GUI with effective bindings and conflicts.\n"
-                    + ":keymap list [query] shows the same surface in a buffer.\n"
-                    + ":keymap set <scope> <lhs>=<rhs> saves a validated Vim overlay.\n"
-                    + ":keymap reset <scope> <lhs> removes that persisted overlay.\n"
-                    + "Vim precedence is scope-specific overlay, global overlay, then built-in dispatch.\n"
-                    + "Plain and Emacs fixed bindings bypass Vim overlays.\n";
+                return """
+                    Help: keymaps
+
+                    The keyboard profile changes how keys work in the editor. Choose Keyboard profile in Settings. The Keyboard Shortcuts dialog shows bindings for the active profile and your saved overrides.
+
+                    ## Find a shortcut
+                    Open File → Keyboard Shortcuts and search for find. In Vim, expand Vim mode dispatcher to browse built-in keys by mode. The same search works in the command prompt.
+                    ```
+                    :keymap
+                    :keymap list find
+                    ```
+
+                    ## Profiles
+                    plain  Use familiar desktop shortcuts and type directly
+                    vim  Use Normal, Insert, Visual, and other Vim modes
+                    emacs  Use Emacs navigation and Ctrl+X chords
+
+                    ## Manage overrides
+                    :keymap set <scope> <lhs>=<rhs>  Save a validated override
+                    :keymap reset <scope> <lhs>  Remove a saved override
+
+                    A Vim mode-specific shortcut takes priority over a Vim-wide shortcut in that mode. Profile shortcuts take priority over global fallbacks.
+                    """;
             case "plain":
                 return "Help: Plain keymap\n\n"
                     + "Plain is the default profile; set keymap.profile=plain to restore it.\n"
                     + "Text input, arrows, selection, clipboard, and Select All use native text bindings.\n"
+                    + "## Open a file at a line\n"
+                    + "Use Ctrl/Cmd+P to open Find File. Enter a file path and line number, then press Enter. Replace the filename below with a file in your workspace.\n"
+                    + "```\nCtrl/Cmd+P\nsrc/Main.java:42\nEnter\n```\n\n"
+                    + "## Everyday shortcuts\n"
                     + "Ctrl/Cmd-N       New document\n"
                     + "Ctrl/Cmd-O       Open file dialog\n"
                     + "Ctrl/Cmd-P       Quick open file (supports file:line:column)\n"
                     + "Ctrl/Cmd-S       Save (asks for a path on a new document)\n"
-                    + "Ctrl/Cmd-Shift-S Save As\n"
+                    + "Ctrl/Cmd-Shift-S  Save As\n"
                     + "Ctrl/Cmd-F       Find; F3 / Shift-F3 repeat forward/backward\n"
-                    + "Ctrl/Cmd-Shift-F Find text across workspace files\n"
-                    + "Ctrl-minus / Ctrl-Shift-minus Go Back / Forward (also Alt-Left/Right on Windows/Linux)\n"
-                    + "Ctrl/Cmd-H       Replace all literal matches\n"
-                    + "Ctrl/Cmd-G       Go to line\n"
+                    + "Ctrl/Cmd-Shift-F  Find text across workspace files\n"
+                    + "Ctrl-minus / Ctrl-Shift-minus  Go Back / Forward (also Alt-Left/Right on Windows/Linux)\n"
+                    + "Ctrl+H / Cmd+Alt+F  Open Replace on Linux/Windows / macOS\n"
+                    + "Ctrl+G           Go to line on Linux/Windows\n"
                     + "Ctrl/Cmd-R       Document symbols; Shift-R searches workspace symbols\n"
                     + "Ctrl/Cmd-Z       Undo; Ctrl/Cmd-Shift-Z or Ctrl/Cmd-Y redo\n"
-                    + "Ctrl/Cmd-PageDown/Up Next/previous buffer\n"
-                    + "Ctrl/Cmd-Shift-P Command palette\n"
+                    + "Ctrl/Cmd-PageDown/Up  Next or previous buffer\n"
+                    + "Ctrl/Cmd-Shift-P  Command palette\n"
                     + "Ctrl/Cmd-D       Add next matching selection\n"
                     + "Alt-Up/Down     Add cursor above/below; arrows move all cursors\n"
                     + "Esc             Clear extra selections\n"
@@ -214,6 +233,10 @@ public class HelpService {
             case "emacs":
                 return "Help: Emacs keymap\n\n"
                     + "Set keymap.profile=emacs in config.toml or with :set keymap.profile=emacs.\n"
+                    + "## Open, edit, and save\n"
+                    + "Press the keys in each chord in sequence. Ctrl+X starts the chord. Ctrl+F then opens the file finder. After editing, Ctrl+X followed by Ctrl+S saves the buffer. C means Ctrl and M means Alt in the reference below.\n"
+                    + "```\nC-x C-f    Find file\nC-x C-s    Save file\n```\n\n"
+                    + "## Navigation and editing\n"
                     + "C-f/C-b/C-n/C-p     Character and line navigation\n"
                     + "C-a/C-e, M-f/M-b    Line and word navigation\n"
                     + "C-v/M-v, M-</M->    Page and file navigation\n"
@@ -227,44 +250,131 @@ public class HelpService {
             case "windows":
             case "split":
             case "vsplit":
-                return "Help: windows\n\n"
-                    + ":s / :split / :sp creates a horizontal split.\n"
-                    + ":vs / :vsplit / :vsp creates a vertical split.\n"
-                    + ":close closes the active split when more than one window exists.\n"
-                    + ":window next / previous cycles split focus; grow / shrink [percent] resizes the active split.\n"
-                    + "Ctrl-w s/v/c mirrors the split commands.\n"
-                    + "Ctrl-w h/j/k/l changes window focus.\n"
-                    + "Ctrl-w w cycles focus and Ctrl-w = equalizes split ratios.\n";
+                return """
+                    Help: windows
+
+                    Use a split to keep a second file or a different place in the same file visible. Each pane keeps its own caret and scroll position.
+
+                    ## Put two files side by side
+                    Open a file, choose View → Editor Panes → Split side by side, then use Find File in the new pane. Click either pane to focus it. In Vim, Ctrl+w followed by h or l moves focus left or right.
+                    ```
+                    :vsplit     Open the pane on the right
+                    :files      Choose a file for that pane
+                    Ctrl+w h    Focus the left pane
+                    ```
+
+                    ## Split shortcuts
+                    :s / :split / :sp  Split above and below
+                    :vs / :vsplit / :vsp  Split side by side
+                    :close  Close the active split when multiple panes are open
+                    :window next / previous  Cycle through panes
+                    :window grow / shrink [percent]  Resize the active pane
+                    Ctrl+w s / v / c  Split below, split right, or close the pane
+                    Ctrl+w h / j / k / l  Focus a pane by direction
+                    Ctrl+w w / Ctrl+w =  Cycle focus or balance pane sizes
+                    """;
             case "registers":
             case "reg":
-                return "Help: registers\n\n"
-                    + "Use \"{register} before yank/delete/change/paste.\n"
-                    + "Supported special registers: \", 0, %, :, ., +, *, _.\n"
-                    + "Named registers a-z and A-Z are also supported.\n"
-                    + ":registers opens a scratch buffer with current register contents.\n";
+                return """
+                    Help: registers
+
+                    Registers are named slots for text. Prefix a yank, delete, change, or paste with a double quote and a register name.
+
+                    ## Keep a line for later
+                    In Normal mode, yank the current line into register a. Move the cursor to the destination, then paste from a.
+                    ```
+                    "ayy
+                    "ap
+                    ```
+
+                    ## Register reference
+                    a–z  Store text in a named register
+                    A–Z  Append to the corresponding named register
+                    "  Use the unnamed register
+                    0  Read the most recent yank
+                    + / *  Use the clipboard
+                    _  Discard deleted text
+                    % / : / .  Read the current file, last command, or last inserted text
+                    :registers  Show current register contents in a separate buffer
+                    """;
             case "macros":
             case "macro":
-                return "Help: macros\n\n"
-                    + "q{a-z} records into a named register; q{A-Z} appends to that register.\n"
-                    + "q stops recording. Recorded Insert-mode keys are replayed as text.\n"
-                    + "[count]@{register} replays a macro count times; @@ replays the last executed macro.\n"
-                    + "Macro playback is recursion-limited to avoid runaway loops.\n";
+                return """
+                    Help: macros
+
+                    Record one edit and replay it where the same sequence makes sense. A macro includes cursor movement and any text typed in Insert mode.
+
+                    ## Try it on two lines
+                    In Normal mode, start on the first of two lines that need a semicolon. Press qa, then A to append a semicolon at the end of the line. Press Escape, move down with j, and press q to finish recording. Use @a to repeat the edit on the next line.
+                    ```
+                    qa  A;  Esc  j  q
+                    @a
+                    ```
+
+                    ## Macro shortcuts
+                    q{a-z}  Record into a named register
+                    q{A-Z}  Append to a recorded macro
+                    q  Stop recording
+                    [count]@{register}  Replay a macro, with an optional count
+                    @@  Replay the last executed macro
+
+                    Macro playback has a recursion limit.
+                    """;
             case "textobjects":
             case "text-objects":
             case "objects":
-                return "Help: text objects\n\n"
-                    + "Supported forms include iw/aw, iW/aW, ip/ap, is/as,\n"
-                    + "quoted objects for \", ', ` and bracket objects for () [] {} <>.\n"
-                    + "Use them with d/c/y, for example diw, ci\", ya(, or dap.\n";
+                return """
+                    Help: text objects
+
+                    In Vim's Normal mode, combine an action with a text object. The action says what to do. The object says which text it applies to, even when the cursor is in the middle of that text.
+
+                    ## Change a quoted value
+                    Put the cursor anywhere inside "old title". Press ci" to clear the text between the quotes and enter Insert mode. Type the new title, then press Escape.
+                    ```
+                    Before  name = "old title"
+                    After   name = "new title"
+                    ```
+
+                    ## Inside and around
+                    Use i for the inside of an object and a for the object plus its delimiters or surrounding whitespace. For example, yi( copies the contents of parentheses, while ya( copies the parentheses too.
+
+                    ## Common combinations
+                    diw  Delete the word under the cursor
+                    ci"  Change the text inside double quotes
+                    ya(  Copy the contents and surrounding parentheses
+                    dap  Delete the surrounding paragraph
+
+                    ## Supported objects
+                    w / W  Word or whitespace-delimited WORD
+                    p / s  Paragraph or sentence
+                    " / ' / `  Quoted text
+                    () / [] / {} / <>  Bracketed text
+                    """;
             case "surround":
-                return "Help: surround\n\n"
-                    + "cs{old}{new} changes an existing surround pair.\n"
-                    + "ds{char} removes a surround pair.\n"
-                    + "ys{object}{char} adds a surround around a supported text object.\n"
-                    + "Examples: cs\"', ds), ysw].\n";
+                return """
+                    Help: surround
+
+                    In Vim's Normal mode, place the cursor inside the text whose quotes or brackets you want to change. Shed edits the delimiters and leaves the text between them in place.
+
+                    ## Replace double quotes with single quotes
+                    Press cs, then the old delimiter (") and the new delimiter (').
+                    ```
+                    Before  "label"
+                    After   'label'
+                    ```
+
+                    ## Surround shortcuts
+                    cs{old}{new}  Change an existing pair
+                    ds)  Remove surrounding parentheses
+                    ysw]  Put square brackets around the current word
+                    S{delimiter}  Surround the selection in Visual mode
+                    """;
             case "lsp":
             case "completion":
                 return "Help: LSP\n\n"
+                    + "## Find where a symbol is defined\n"
+                    + "Open a source file and put the cursor on a symbol. Use :lsp status to confirm its language server is running, then :lsp definition to jump to the declaration. If the server is missing, open Language Services from the View menu to see available options.\n\n"
+                    + "```\n:lsp status\n:lsp definition\n```\n\n"
                     + "USAGE\n"
                     + "  Ctrl-n (insert)  async completion; Tab/Enter applies, Escape cancels\n"
                     + "                    selected LSP items show detail and documentation\n"
@@ -303,115 +413,312 @@ public class HelpService {
             case "symbols":
             case "symbol":
             case "sym":
-                return "Help: symbols\n\n"
-                    + ":symbols opens a quick picker of classes/functions/headings in the current buffer.\n"
-                    + ":symbols <query> fuzzy-filters before opening the picker.\n"
-                    + "Selecting an entry jumps to its line.\n"
-                    + "Current-symbol breadcrumbs are shown in the status bar.\n";
+                return """
+                    Help: symbols
+
+                    The symbol picker lists declarations or headings in the current file. It uses language-server symbols when available, with local outlines for supported files.
+
+                    ## Jump to a declaration
+                    Open a file and use Document Symbols from Navigate. In the command prompt, add part of a name to start with a filtered picker. Replace parse with part of a symbol in your file, then select a result and press Enter.
+                    ```
+                    :symbols
+                    :symbols parse
+                    ```
+
+                    ## Symbols and location
+                    :symbols <query>  Fuzzy-filter the current file's symbols
+                    Enter  Jump to the selected symbol
+                    Status bar  Show the current symbol when one is available
+                    """;
             case "task":
             case "tasks":
-                return "Help: tasks\n\n"
-                    + "Tasks are saved per project in .shedtasks; canonical files use validated TOML.\n"
-                    + ":task list shows saved tasks.\n"
-                    + ":task add <name> <command> saves a task.\n"
-                    + ":task remove <name> removes a task.\n"
-                    + ":task <name> or :task run <name> executes a task asynchronously.\n"
-                    + ":task remote <connection-id> <name> explicitly runs a task in a matching connected workspace.\n"
-                    + ":task container <name> explicitly runs a task in the active project's running Dev Container.\n"
-                    + "Output is parsed into quickfix when lines match file:line:col:message.\n"
-                    + "Built-in fallback names are supported: :task test and :task build.\n";
+                return """
+                    Help: tasks
+
+                    Store repeatable build and test commands in the workspace's .shedtasks file. Run a task explicitly to see its output. When a configured problem matcher finds file and line information, use Quickfix to jump to those locations.
+
+                    ## Check the test plan before running it
+                    List available tasks and preview the test task's execution plan. If your workspace uses another name, substitute it for test in the last two commands.
+                    ```
+                    :task list
+                    :task dry-run test
+                    :task run test
+                    ```
+
+                    ## Task commands
+                    :task add <name> <command>  Save a task
+                    :task remove <name>  Remove a saved task
+                    :task <name> / :task run <name>  Run a task in the background
+                    :task remote <connection-id> <name>  Run a task in a connected workspace
+                    :task container <name>  Run a task in the active Dev Container
+                    :copen  Open Quickfix when output has matched locations
+
+                    Shed recognizes build and test as fallback task names for supported project types.
+                    """;
             case "compose":
             case "docker-compose":
-                return "Help: Docker Compose\n\n"
-                    + ":compose status reads a local root Compose configuration without contacting Docker.\n"
-                    + ":compose up/build [service...], ps, services, and logs [service...] are explicit jobs.\n"
-                    + ":compose exec <service> <command...> runs direct argv; :compose terminal opens an interactive service shell.\n"
-                    + ":compose redeploy <service> builds and recreates that service; :compose down does not forward volume/image deletion flags.\n";
+                return """
+                    Help: Docker Compose
+
+                    Use Compose commands when your workspace defines a group of services. Shed looks for a standard Compose file at the workspace root and uses the Docker Compose CLI you installed.
+
+                    ## Inspect a service
+                    Start with :compose status to see which local file Shed found. Then list the services, view their containers, or read recent logs. Replace web with a service from your own Compose file.
+                    ```
+                    :compose status
+                    :compose services
+                    :compose ps
+                    :compose logs web
+                    ```
+
+                    ## Work with a service
+                    :compose up [service...]  Start one or more services
+                    :compose build [service...]  Build service images
+                    :compose exec <service> <command...>  Run a command with direct arguments
+                    :compose terminal <service>  Open an interactive service shell
+                    :compose redeploy <service>  Build and recreate one service
+                    :compose down  Stop the stack without requesting volume or image deletion
+                    """;
             case "docker":
             case "containers":
-                return "Help: Docker containers\n\n"
-                    + ":docker opens the themed Docker workbench; :docker list keeps the text listing.\n"
-                    + ":docker inspect|start|stop|restart <container> are explicit jobs.\n"
-                    + ":docker logs <container> [lines], :docker exec <container> <command...>, and :docker terminal <container> [command...] work with a named local container.\n"
-                    + ":docker ui and :docker workbench are explicit aliases for the Docker workbench.\n:docker open <container> <absolute-container-path> creates a local mirror workspace.\n";
+                return """
+                    Help: Docker containers
+
+                    Open the Docker Workbench to browse containers, images, volumes, and networks through your installed Docker CLI. Select a container to inspect its details, read its output, or manage its lifecycle.
+
+                    ## Find out why a container exited
+                    Open the Workbench with :docker, choose a container, then use Inspect for its state and Logs for recent output. To do the same from the command prompt, list containers first and replace web with a name or ID from the list.
+                    ```
+                    :docker list
+                    :docker inspect web
+                    :docker logs web 50
+                    ```
+
+                    ## Commands
+                    :docker ui / :docker workbench  Open the Docker Workbench
+                    :docker start <container>  Start the selected container
+                    :docker stop <container>  Stop the selected container
+                    :docker restart <container>  Restart the selected container
+                    :docker exec <container> <command...>  Run a command in a running container
+                    :docker terminal <container>  Open an interactive session in a running container
+                    :docker open <container> <absolute-path>  Create a local mirror of a container directory
+                    """;
             case "container":
             case "devcontainer":
-                return "Help: Dev Container\n\n"
-                    + ":container build, up, lifecycle, stop, and down use the installed Dev Container CLI for the active workspace.\n"
-                    + ":container connect routes new terminals and tasks through the running development container for this application session.\n"
-                    + ":container exec <command...> and :container terminal [command...] are explicit container actions.\n";
+                return """
+                    Help: Dev Container
+
+                    If the active workspace defines a Dev Container, Shed can use your installed Dev Container CLI to start it and run tools inside it.
+
+                    ## Work inside the container
+                    Start the workspace container, connect Shed to it for this application session, then open a terminal there. New terminals and tasks follow the connected container.
+                    ```
+                    :container up
+                    :container connect
+                    :container terminal
+                    ```
+
+                    ## Commands
+                    :container build  Build the development image
+                    :container lifecycle  Run the workspace's configured lifecycle command
+                    :container exec <command...>  Run a command in the development container
+                    :container stop / :container down  Stop or tear down the workspace container
+                    """;
             case "remote":
             case "remotes":
-                return "Help: remote workspaces\n\n"
-                    + ":remote open <uri> creates a local mirror. :remote reconnect <id> refreshes that connection.\n"
-                    + ":remote bootstrap <ssh-uri> creates the requested remote SSH workspace directory without installing software.\n"
-                    + ":remote sync start <id> [seconds] enables opt-in automatic pulls; :remote sync stop <id> stops them.\n"
-                    + ":remote exec runs an explicit command in a background job; :remote use routes new terminals and tasks to a connected workspace.\n";
+                return """
+                    Help: remote workspaces
+
+                    Built-in providers let you open workspaces over Git, SSH, Docker, or WSL. With SSH, you edit a local mirror. Pull to bring in changes and push when you are ready to send your edits back.
+
+                    ## Open an SSH workspace
+                    Replace the user, host, and absolute path with a workspace you can access over SSH. After Shed opens the mirror, use the connection ID shown by Shed for subsequent commands.
+                    ```
+                    :remote open ssh://user@host/work/project
+                    :remote pull <id>
+                    ```
+
+                    ## Connection commands
+                    :remote providers  List built-in providers
+                    :remote reconnect <id>  Reopen the same connection
+                    :remote push <id>  Send local mirror changes
+                    :remote bootstrap <ssh-uri>  Create the remote workspace directory
+                    :remote sync start <id> [seconds]  Opt in to scheduled pulls for this session
+                    :remote sync stop <id>  Stop scheduled pulls
+                    :remote exec <id> <command...>  Run an explicit background command
+                    :remote use <id>  Route new terminals and tasks to this workspace
+                    """;
             case "database":
             case "db":
-                return "Help: PostgreSQL\n\n"
-                    + ":database status is local-only and opens no connection.\n"
-                    + ":database query <quoted-sql>, tables, and file <workspace-relative.sql> start explicit psql jobs.\n"
-                    + ":database terminal opens interactive psql. Shed stores no connection strings or credentials.\n";
+                return """
+                    Help: PostgreSQL
+
+                    Shed uses your installed psql client. Set up the connection using your usual PostgreSQL environment, service, or credentials. Shed does not store connection strings or passwords.
+
+                    ## Check the connection setup
+                    :database status shows local configuration without connecting. Use a read-only query to test the connection.
+                    ```
+                    :database status
+                    :database query "SELECT 1;"
+                    ```
+
+                    ## Commands
+                    :database tables  List tables through psql
+                    :database query <quoted-sql>  Run SQL in a background job
+                    :database file <workspace-relative.sql>  Run a workspace SQL file
+                    :database terminal  Open an interactive psql session
+                    """;
             case "git":
-                return "Help: git\n\n"
-                    + ":git shows status.\n"
-                    + ":git diff [args], :git log [count], :git branch show repository state.\n"
-                    + ":git add|stage <paths...>, :git restore|unstage <paths...> modify staging.\n"
-                    + ":git checkout <arg>, :git switch <branch> move HEAD.\n"
-                    + ":git permalink [line|start-end] shows an immutable link for the current GitHub/GitLab/Bitbucket file; GitHub/GitLab support ranges.\n"
-                    + ":git commit <message>, :git amend <message|--no-edit> create/update commits.\n";
+                return """
+                    Help: git
+
+                    Open Source Control from View to browse changes. You can also use Git commands from Shed's prompt to inspect the repository containing the active file.
+
+                    ## Review changes before staging
+                    Check which files changed, inspect the working-tree diff, then compare it with any changes already staged for your next commit.
+                    ```
+                    :git status
+                    :git diff
+                    :git diff --cached
+                    ```
+
+                    ## Git commands
+                    :git log [count]  Inspect recent commits
+                    :git branch  List branches
+                    :git add / stage <paths...>  Stage selected files
+                    :git restore / unstage <paths...>  Remove selected paths from staging
+                    :git checkout <arg> / switch <branch>  Check out a revision or switch branches
+                    :git commit <message>  Commit staged changes
+                    :git amend <message|--no-edit>  Amend the last commit
+                    :git permalink [line|start-end]  Show a revision-specific link for the current file
+
+                    Permalinks support GitHub, GitLab, and Bitbucket. GitHub and GitLab also support line ranges.
+                    """;
             case "update":
             case "updates":
-                return "Help: update checks\n\n"
-                    + ":update status is local-only and shows consent/configuration/check state.\n"
-                    + ":update consent enables a signed metadata check only after confirmation.\n"
-                    + ":update disable revokes consent and cancels the tracked check.\n"
-                    + ":update check verifies signed HTTPS metadata in a background job.\n"
-                    + ":update open delegates a verified installer URL to the system browser.\n"
-                    + "Shed never downloads, installs, replaces, or restarts itself.\n";
+                return """
+                    Help: update checks
+
+                    Update checks start disabled. A check needs consent, a configured metadata endpoint, and a trusted signing key. Shed can verify the published information and open the installer link in your browser for manual installation.
+
+                    ## See your update status
+                    Start with the local status command. It shows consent, configuration, and the latest result without contacting the update server.
+                    ```
+                    :update status
+                    ```
+
+                    ## Update commands
+                    :update consent  Review and confirm opt-in
+                    :update check  Check signed metadata in the background when opted in
+                    :update open  Open a verified installer link in the browser
+                    :update disable  Revoke consent and cancel the tracked check
+                    """;
             case "tree":
-                return "Help: tree\n\n"
-                    + ":tree toggles the left side tree pane open/closed.\n"
-                    + ":tree <path> uses a specific root path when opening.\n"
-                    + ":tree refresh reloads the current tree root.\n"
-                    + ":tree reveal sets tree root to the current file's directory.\n"
-                    + ":tree new/mkdir/rename/rm perform file operations from command mode.\n"
-                    + "tree.delete.protect.critical blocks deleting root/home/cwd unless disabled.\n"
-                    + "Use arrows or j/k to move, Left/Right to collapse/expand, and Enter or o to open the selected file.\n";
+                return """
+                    Help: tree
+
+                    Use the Explorer button to browse your workspace alongside the editor. The chevron beside a folder expands or collapses it. Double-click a file to open it.
+
+                    ## Browse from the current file
+                    With a file open, use reveal to open its directory in Explorer. Refresh that root if files changed outside Shed.
+                    ```
+                    :tree reveal
+                    :tree refresh
+                    ```
+
+                    ## Explorer shortcuts
+                    Up / Down or k / j  Move between rows
+                    Left / Right  Collapse or expand a folder
+                    Enter / o  Open the selected file
+                    :tree [path]  Toggle Explorer or open a specific root
+                    :tree new / mkdir / rename / rm  Run a file operation from the command prompt
+
+                    The tree.delete.protect.critical setting guards the root, home, and working directory against deletion.
+                    """;
             case "session":
             case "sessions":
-                return "Help: sessions\n\n"
-                    + ":session save [name] stores open file-backed buffers.\n"
-                    + ":session load [name] restores a saved session.\n"
-                    + ":session load! [name] restores even when buffers are modified.\n"
-                    + ":session list lists all saved sessions.\n"
-                    + ":workspace save/load/list is similar, with project-profile naming + UI settings.\n"
-                    + ":workspace index status shows ad-hoc versus persistent-index status and cost.\n"
-                    + ":workspace index enable/disable persists the explicit index preference; :workspace index benchmark measures an explicit build.\n"
-                    + "Configure session.restore.on.start/session.autoload/session.dir in ~/.shed/config.toml.\n";
+                return """
+                    Help: sessions
+
+                    A saved session records your open files so you can return to them later. Save your file edits separately. Workspace profiles can also save project-specific UI settings.
+
+                    ## Return to a set of open files
+                    Open the files for a review, save the session as review, then select that name when you want to return to it.
+                    ```
+                    :session save review
+                    :session list
+                    :session load review
+                    ```
+
+                    ## Sessions and workspace index
+                    :session load! [name]  Force a session load when buffers are modified
+                    :workspace save / load / list  Manage named workspace profiles
+                    :workspace index status  Inspect workspace-index status and cost
+                    :workspace index enable / disable  Change the persistent-index preference
+                    :workspace index benchmark  Measure a workspace-index build
+
+                    Search Settings for session.restore.on.start, session.autoload, or session.dir to configure startup restore and session storage.
+                    """;
             case "perf":
             case "performance":
-                return "Help: local performance diagnostics\n\n"
-                    + ":perf opens the local-only timing, diagnostic-log, and benchmark dashboard.\n"
-                    + ":perf diagnostics shows readable entries from the local diagnostic log.\n"
-                    + ":perf benchmark starts a cancellable workspace-index measurement when a workspace is available.\n"
-                    + "Timings and heap observations are local measurements, not portability guarantees.\n";
+                return """
+                    Help: local performance diagnostics
+
+                    The performance dashboard shows local timings, heap observations, and workspace-index benchmark status. Use measurements from the same workspace and machine to compare runs.
+
+                    ## Investigate a slow workspace
+                    Open the dashboard and read the recent diagnostic log. With the workspace open, run the index benchmark separately if you want to measure index cost.
+                    ```
+                    :perf
+                    :perf diagnostics
+                    :perf benchmark
+                    ```
+
+                    ## What each command shows
+                    :perf status  Show timing and benchmark status
+                    :perf diagnostics / :perf log  Read the latest diagnostic entries
+                    :perf benchmark  Run a cancellable local workspace-index measurement
+                    """;
             case "keybind":
             case "keybinding":
             case "keybindings":
-                return "Help: keybindings\n\n"
-                    + "Define in ~/.shed/config.toml as \"keybind.<mode>.<lhs>\" = \"<rhs>\".\n"
-                    + "LHS/RHS accept raw characters and tokens like <esc>, <enter>, <c-w>.\n"
-                    + "Use mode global for mappings active in every mode.\n"
-                    + "Use value <nop> to disable a key.\n";
+                return """
+                    Help: keybindings
+
+                    Open File → Keyboard Shortcuts to record a key, choose an action, and save an overlay. Use the active profile as the scope, or choose a Vim mode when the shortcut should apply only in that mode.
+
+                    ## Give Find in Files a shortcut
+                    In the Plain profile, choose the Plain scope, record F4, select Find in Files, and save. Here is the equivalent entry in your user config file.
+                    ```
+                    "keybind.plain.<f4>" = "action:find-in-files"
+                    ```
+
+                    ## Mapping options
+                    action:<name>  Run an editor action
+                    command:<Ex command>  Run a Shed command
+                    nop / <nop>  Disable the key in this scope
+                    Reset Selected  Remove the selected overlay in Keyboard Shortcuts
+
+                    Mod means Cmd on macOS and Ctrl elsewhere. Vim mode mappings can also use raw characters and tokens such as <esc>, <enter>, and <c-w>. Use the global scope for a shared fallback.
+                    """;
             case "commands":
             case "alias":
             case "aliases":
-                return "Help: command aliases\n\n"
-                    + "Define in ~/.shed/config.toml as \"command.alias.<newname>\" = \"<builtin>\".\n"
-                    + "Example: \"command.alias.ww\" = \"w\".\n"
-                    + "Aliases are used by command execution and command completion.\n";
+                return """
+                    Help: command aliases
+
+                    Aliases give built-in commands a name you prefer. Shed uses the alias both when running commands and when completing them in the prompt.
+
+                    ## Add a short name for Find File
+                    Open your user TOML and add the following line. Save the file, then enter :ff to open the file picker.
+                    ```
+                    "command.alias.ff" = "files"
+                    ```
+
+                    ## Alias format
+                    command.alias.<name>  The name you type in the Shed prompt
+                    <builtin>  The built-in command name, without a leading colon
+                    """;
             default:
                 return "Shed help: " + topic + "\n\n"
                     + "No dedicated topic entry exists yet for this help topic.\n"

@@ -277,6 +277,8 @@ Multi-selection is enabled by default; set ``multi.selection.enabled = false`` t
 
 Open **File → Keyboard Shortcuts…**, or `:keymap ui`. The inspector lists the active profile's built-in shortcuts alongside user overrides, identifies shadowed/overridden bindings, and supports editing and resetting overlays. Choose an action from its action list, or use `command:<Ex command>`.
 
+In Vim, click **Vim mode dispatcher** or select it and press Enter to see the keys for each mode. Search by key, mode, or action to find a binding while the group is collapsed. The Visual rows cover character, line, and block selection. Choose **Vim (all modes)** for a profile-wide shortcut, or a scope such as **Vim › Normal** for a mode-specific override. These labels use the existing TOML keys, such as `keybind.vim.<f4>` and `keybind.normal.<f4>`.
+
 ```toml
 "keybind.plain.<mod-s-k>" = "action:find-in-files"
 "keybind.emacs.<f2>" = "action:buffers"

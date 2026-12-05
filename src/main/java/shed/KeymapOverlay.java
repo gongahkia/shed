@@ -12,7 +12,8 @@ import java.util.Set;
 final class KeymapOverlay {
     private static final java.awt.Component KEY_SOURCE = new java.awt.Component() { };
     private static final String PREFIX = "keybind.";
-    private static final Set<String> SCOPES = Set.of("normal", "insert", "visual", "visual_line", "replace", "command", "search", "global", "plain", "emacs", "vim");
+    private static final Set<String> PROFILE_SCOPES = Set.of("global", "plain", "emacs", "vim");
+    static final List<String> VIM_MODE_SCOPES = List.of("normal", "insert", "visual", "visual_line", "replace", "command", "search");
 
     record Key(String scope, String lhs) {
         String configKey() {
@@ -67,7 +68,7 @@ final class KeymapOverlay {
             throw new IllegalArgumentException("keybinding key must be keybind.<scope>.<lhs>");
         }
         String scope = tail.substring(0, separator).trim().toLowerCase(Locale.ROOT);
-        if (!SCOPES.contains(scope)) {
+        if (!PROFILE_SCOPES.contains(scope) && !VIM_MODE_SCOPES.contains(scope)) {
             throw new IllegalArgumentException("keybinding scope must be plain, emacs, vim, global, or a Vim mode");
         }
         String lhs = tail.substring(separator + 1).trim();
@@ -102,7 +103,13 @@ final class KeymapOverlay {
                 : overlayStatus(key, overlays, profile);
             bindings.add(new Binding(key.configKey(), key.scope(), key.lhs(), entry.getValue(), "User overlay", status));
         }
-        for (Binding binding : profileBindings(profile)) {
+        var defaults = new ArrayList<>(profileBindings(profile));
+        defaults.add(fixed("<mod-comma>", "Settings"));
+        defaults.add(fixed("<mod-plus>", "Zoom in"));
+        defaults.add(fixed("<mod-minus>", "Zoom out"));
+        defaults.add(fixed("<mod-0>", "Reset zoom"));
+        if (profile != KeymapProfile.PLAIN) defaults.add(fixed("<mod-s-o>", "Open Folder"));
+        for (Binding binding : defaults) {
             String status = binding.status();
             try {
                 ShortcutKey shortcut = ShortcutKey.parse(binding.lhs());
@@ -112,6 +119,7 @@ final class KeymapOverlay {
             bindings.add(new Binding(binding.configKey(), binding.scope(), binding.lhs(), binding.mapping(), binding.source(), status));
         }
         bindings.sort(Comparator.comparing(Binding::source).thenComparing(Binding::scope).thenComparing(Binding::lhs));
+        if (profile == KeymapProfile.VIM) bindings.addAll(VimBindingReference.BINDINGS);
         return List.copyOf(bindings);
     }
 
@@ -140,7 +148,9 @@ final class KeymapOverlay {
         if (normalized.isEmpty()) {
             return true;
         }
-        String text = String.join(" ", binding.scope(), binding.lhs(), binding.mapping(), binding.source(), binding.status()).toLowerCase(Locale.ROOT);
+        String scope = binding.scope();
+        if (VIM_MODE_SCOPES.contains(scope)) scope = "vim " + scope + " " + scope.replace('_', ' ');
+        String text = String.join(" ", scope, binding.lhs(), binding.mapping(), binding.source(), binding.status()).toLowerCase(Locale.ROOT);
         for (String term : normalized.split("\\s+")) {
             if (!text.contains(term)) {
                 return false;
@@ -174,13 +184,16 @@ final class KeymapOverlay {
             codes.addAll(List.of(java.awt.event.KeyEvent.VK_F1, java.awt.event.KeyEvent.VK_F3,
                 java.awt.event.KeyEvent.VK_PAGE_UP, java.awt.event.KeyEvent.VK_PAGE_DOWN,
                 java.awt.event.KeyEvent.VK_UP, java.awt.event.KeyEvent.VK_DOWN,
-                java.awt.event.KeyEvent.VK_LEFT, java.awt.event.KeyEvent.VK_RIGHT, java.awt.event.KeyEvent.VK_MINUS));
+                java.awt.event.KeyEvent.VK_LEFT, java.awt.event.KeyEvent.VK_RIGHT, java.awt.event.KeyEvent.VK_MINUS,
+                java.awt.event.KeyEvent.VK_COMMA, java.awt.event.KeyEvent.VK_PERIOD));
             for (int code : codes) for (int modifiers : List.of(0, InputEvent.SHIFT_DOWN_MASK, InputEvent.CTRL_DOWN_MASK, InputEvent.META_DOWN_MASK,
                 InputEvent.ALT_DOWN_MASK, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK,
                 InputEvent.META_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK, InputEvent.ALT_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK,
                 InputEvent.META_DOWN_MASK | InputEvent.ALT_DOWN_MASK)) {
                 ShortcutKey shortcut = new ShortcutKey(code, modifiers, false);
                 java.awt.event.KeyEvent event = event(shortcut);
+                if (InputController.isSettingsShortcut(event) || InputController.uiZoomDirection(event) != 0
+                    || InputController.isUiZoomResetShortcut(event)) continue;
                 String action;
                 if (profile == KeymapProfile.PLAIN) {
                     PlainKeymap.Action resolved = PlainKeymap.actionFor(event);
@@ -189,19 +202,36 @@ final class KeymapOverlay {
                 } else {
                     EmacsKeymap.Resolution resolved = EmacsKeymap.resolve(EmacsKeymap.Prefix.NONE, event);
                     if (resolved.action() == EmacsKeymap.Action.NONE) continue;
+                    if (code == java.awt.event.KeyEvent.VK_COMMA || code == java.awt.event.KeyEvent.VK_PERIOD) {
+                        result.add(new Binding(null, "emacs", code == java.awt.event.KeyEvent.VK_COMMA ? "Alt+<" : "Alt+>",
+                            code == java.awt.event.KeyEvent.VK_COMMA ? "Move to file start" : "Move to file end",
+                            "Profile", "Active fixed binding"));
+                        continue;
+                    }
                     action = resolved.action().name();
                 }
                 String name = action.toLowerCase(Locale.ROOT).replace('_', '-');
                 result.add(new Binding("keybind." + profile.configValue() + "." + shortcut.token(), profile.configValue(),
                     shortcut.token(), "action:" + name, "Profile", "Active built-in binding"));
             }
-            if (profile == KeymapProfile.EMACS) result.add(fixed("<c-x> …", "Emacs prefix: C-s save, C-f find file, b buffers, k close buffer, C-c quit"));
+            if (profile == KeymapProfile.EMACS) {
+                for (int code = java.awt.event.KeyEvent.VK_A; code <= java.awt.event.KeyEvent.VK_Z; code++) {
+                    for (int modifiers : List.of(0, InputEvent.CTRL_DOWN_MASK)) {
+                        ShortcutKey second = new ShortcutKey(code, modifiers, false);
+                        EmacsKeymap.Action action = EmacsKeymap.resolve(EmacsKeymap.Prefix.CONTROL_X, event(second)).action();
+                        if (action == EmacsKeymap.Action.NONE) continue;
+                        String key = modifiers == 0 ? String.valueOf((char) (code - 'A' + 'a')) : second.token();
+                        result.add(new Binding(null, "emacs", "<c-x> " + key,
+                            "action:" + action.name().toLowerCase(Locale.ROOT).replace('_', '-'),
+                            "Profile", "Active fixed binding"));
+                    }
+                }
+            }
             return List.copyOf(result);
         }
         return List.of(
-            fixed("Ctrl/Cmd-Shift-P", "Command palette"), fixed("Cmd-D", "Horizontal split"),
-            fixed("Cmd-Shift-D", "Vertical split"), fixed("Cmd-W", "Close active split"),
-            new Binding(null, "vim", "built-in", "Vim mode dispatcher", "Profile", "Active; see :help and docs/KEYBINDS.md")
+            fixed("<mod-s-p>", "Command palette"), fixed("<meta-d>", "Horizontal split"),
+            fixed("<meta-s-d>", "Vertical split"), fixed("<meta-w>", "Close active split")
         );
     }
 
@@ -255,7 +285,7 @@ final class KeymapOverlay {
         boolean applicable = key.scope().equals("global") || key.scope().equals(profile.configValue())
             || profile == KeymapProfile.VIM && !Set.of("plain", "emacs").contains(key.scope());
         if (!applicable) return "Inactive in " + profile.configValue();
-        String mode = SCOPES.contains(key.scope()) && !Set.of("plain", "emacs", "vim", "global").contains(key.scope()) ? key.scope() : "normal";
+        String mode = VIM_MODE_SCOPES.contains(key.scope()) ? key.scope() : "normal";
         String resolved = winningActionKey(config, profile, mode, event(ShortcutKey.parse(key.lhs())));
         if (!java.util.Objects.equals(resolved, key.configKey())) return "Shadowed by a more specific binding or physical modifier";
         return "Active in " + key.scope() + "; overrides built-in shortcut";

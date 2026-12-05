@@ -11,6 +11,25 @@ import org.junit.jupiter.api.Test;
 
 class KeymapOverlayTest {
     @Test
+    void listsSearchableVimModeBindingsAndEmacsChords() {
+        var vim = KeymapOverlay.effectiveBindings(Map.of(), KeymapProfile.VIM);
+        var builtIns = vim.stream().filter(binding -> binding.source().equals(VimBindingReference.SOURCE)).toList();
+        assertEquals(List.of("normal", "insert", "visual", "replace", "command", "search"),
+            builtIns.stream().map(KeymapOverlay.Binding::scope).distinct().toList());
+        assertTrue(builtIns.stream().allMatch(binding -> binding.configKey() == null));
+        assertTrue(KeymapOverlay.formatBindings(vim, "normal gg").contains("Go to file start"));
+        assertTrue(KeymapOverlay.formatBindings(vim, "command history").contains("Ctrl+R"));
+        assertTrue(KeymapOverlay.formatBindings(vim, "ctrl+w v").contains("Split pane to the right"));
+        var vimOverride = KeymapOverlay.effectiveBindings(Map.of("keybind.visual_line.<f4>", "action:find"), KeymapProfile.VIM);
+        assertTrue(KeymapOverlay.formatBindings(vimOverride, "vim visual line f4").contains("action:find"));
+
+        var emacs = KeymapOverlay.effectiveBindings(Map.of(), KeymapProfile.EMACS);
+        assertTrue(emacs.stream().noneMatch(binding -> binding.source().equals(VimBindingReference.SOURCE)));
+        assertTrue(emacs.stream().anyMatch(binding -> binding.lhs().equals("<c-x> <c-s>") && binding.mapping().equals("action:save")));
+        assertTrue(emacs.stream().anyMatch(binding -> binding.lhs().equals("<c-x> k") && binding.mapping().equals("action:kill-buffer")));
+    }
+
+    @Test
     void protectsPrintablePunctuationAndReportsIdenticalMappingConflicts() {
         for (String key : java.util.List.of("<minus>", "<plus>", "<comma>"))
             org.junit.jupiter.api.Assertions.assertNotNull(KeymapOverlay.validate("keybind.plain." + key, "action:find"));

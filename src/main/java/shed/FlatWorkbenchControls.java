@@ -5,11 +5,13 @@ import com.formdev.flatlaf.ui.FlatButtonBorder;
 import com.formdev.flatlaf.ui.FlatButtonUI;
 import com.formdev.flatlaf.ui.FlatTextBorder;
 import com.formdev.flatlaf.ui.FlatTextFieldUI;
+import com.formdev.flatlaf.ui.FlatToggleButtonUI;
 import java.awt.Insets;
 import javax.swing.AbstractButton;
 import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JTextField;
+import javax.swing.JToggleButton;
 import javax.swing.UIManager;
 
 /** FlatLaf controls for workbench screens that use the active Shed palette. */
@@ -26,17 +28,44 @@ final class FlatWorkbenchControls {
                         super.installDefaults(button);
                         hoverBackground = UIManager.getColor("shed.surface");
                         pressedBackground = UIManager.getColor("shed.selection");
-                        button.setBorder(new ButtonBorder());
-                        int vertical = WorkbenchStyle.px(5);
-                        int horizontal = WorkbenchStyle.px(10);
-                        button.setMargin(new Insets(vertical, horizontal, vertical, horizontal));
+                        installButtonBorder(button);
                     }
                 });
             }
         };
     }
 
+    static JToggleButton toggle(String text) {
+        return new JToggleButton(text) {
+            @Override public void updateUI() {
+                setUI(new FlatToggleButtonUI(false) {
+                    @Override protected void installDefaults(AbstractButton button) {
+                        super.installDefaults(button);
+                        hoverBackground = UIManager.getColor("shed.surface");
+                        pressedBackground = UIManager.getColor("shed.selection");
+                        selectedBackground = pressedBackground;
+                        selectedForeground = UIManager.getColor("List.selectionForeground");
+                        installButtonBorder(button);
+                    }
+                });
+            }
+        };
+    }
+
+    private static void installButtonBorder(AbstractButton button) {
+        button.setBorder(new ButtonBorder());
+        int vertical = WorkbenchStyle.px(5);
+        int horizontal = WorkbenchStyle.px(10);
+        button.setMargin(new Insets(vertical, horizontal, vertical, horizontal));
+    }
+
     static JTextField search(String placeholder) {
+        JTextField field = textField(placeholder);
+        field.putClientProperty(FlatClientProperties.TEXT_FIELD_LEADING_ICON, WorkbenchIcons.SEARCH);
+        return field;
+    }
+
+    static JTextField textField(String placeholder) {
         JTextField field = new JTextField() {
             @Override public void updateUI() {
                 setUI(new FlatTextFieldUI() {
@@ -44,13 +73,12 @@ final class FlatWorkbenchControls {
                         super.installDefaults();
                         placeholderForeground = UIManager.getColor("shed.muted");
                         iconTextGap = 6;
-                        getComponent().setBorder(new SearchBorder());
+                        getComponent().setBorder(new FieldBorder());
                     }
                 });
             }
         };
         field.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, placeholder);
-        field.putClientProperty(FlatClientProperties.TEXT_FIELD_LEADING_ICON, WorkbenchIcons.SEARCH);
         field.setMargin(new Insets(6, 8, 6, 8));
         return field;
     }
@@ -69,8 +97,8 @@ final class FlatWorkbenchControls {
         }
     }
 
-    private static final class SearchBorder extends FlatTextBorder {
-        SearchBorder() {
+    private static final class FieldBorder extends FlatTextBorder {
+        FieldBorder() {
             focusWidth = 1;
             borderWidth = 1;
             borderColor = UIManager.getColor("shed.border");

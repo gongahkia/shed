@@ -13,6 +13,8 @@ final class ShortcutEditing {
     }
     static List<KeymapOverlay.Binding> conflicts(List<KeymapOverlay.Binding> bindings,String scope,String key) {
         ShortcutKey wanted;try{wanted=ShortcutKey.parse(key);}catch(IllegalArgumentException invalid){return List.of();}
-        return bindings.stream().filter(b->b.scope().equals(scope)||b.scope().equals("global")||scope.equals("global")).filter(b->{try{var actual=ShortcutKey.parse(b.lhs());return actual.code()==wanted.code()&&actual.physicalModifiers()==wanted.physicalModifiers();}catch(IllegalArgumentException invalid){return false;}}).toList();
+        return bindings.stream().filter(b -> b.lhs().startsWith("<"))
+            .filter(b->b.scope().equals(scope)||b.scope().equals("global")||scope.equals("global"))
+            .filter(b->{try{var actual=ShortcutKey.parse(b.lhs());return actual.code()==wanted.code()&&actual.physicalModifiers()==wanted.physicalModifiers();}catch(IllegalArgumentException invalid){return false;}}).toList();
     }
 }

@@ -1,24 +1,52 @@
 package shed;
 
 import java.awt.BorderLayout;
-import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Graphics;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.awt.Point;
+import java.awt.event.ActionEvent;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
+import javax.swing.JMenu;
+import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.JToggleButton;
+import javax.swing.KeyStroke;
+import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 
 final class KeymapInspectorDialog extends JDialog {
+    private static final KeymapOverlay.Binding VIM_DISPATCHER =
+        new KeymapOverlay.Binding(null, "vim", "", "Vim mode dispatcher", "Profile", "");
+
     private final Texteditor editor;
     private final JTextField searchField;
     private final JComboBox<String> scopeField;
@@ -26,10 +54,14 @@ final class KeymapInspectorDialog extends JDialog {
     private final JTextField rhsField;
     private final DefaultTableModel tableModel;
     private final JTable table;
-    private List<KeymapOverlay.Binding> visibleBindings;
+    private final RowGroupMotion vimMotion;
+    private List<KeymapOverlay.Binding> visibleBindings = List.of();
+    private boolean vimExpanded;
     private boolean suppressRecordedTyped;
     private final JLabel feedback = new JLabel("Select a shortcut to edit it, or record a new shortcut.");
-    private final javax.swing.JToggleButton record = new javax.swing.JToggleButton("Record shortcut");
+    private final JToggleButton record = FlatWorkbenchControls.toggle("Record shortcut");
+    private final JButton edit = FlatWorkbenchControls.button("Edit Selected");
+    private final JButton reset = FlatWorkbenchControls.button("Reset Selected");
 
     static void showFor(Texteditor editor) {
         new KeymapInspectorDialog(editor).setVisible(true);
@@ -38,14 +70,27 @@ final class KeymapInspectorDialog extends JDialog {
     private KeymapInspectorDialog(Texteditor editor) {
         super(editor, "Keyboard Shortcuts", false);
         this.editor = editor;
-        this.searchField = new JTextField();
+        this.searchField = FlatWorkbenchControls.search("Search shortcuts");
+        searchField.setName("shortcuts.search");
         AccessibilitySupport.describe(searchField, "Keymap search", "Search effective keybindings by scope, key, mapping, source, or status.");
-        this.scopeField = new JComboBox<>(new String[] {"plain", "emacs", "vim", "global", "normal", "insert", "visual", "visual_line", "replace", "command", "search"});
+        var scopes = new ArrayList<>(List.of("global", "plain", "emacs", "vim"));
+        scopes.addAll(KeymapOverlay.VIM_MODE_SCOPES);
+        this.scopeField = new JComboBox<>(scopes.toArray(String[]::new));
+        var scopeRenderer = new DefaultListCellRenderer();
+        scopeField.setRenderer((list, scope, index, selected, focused) -> {
+            var label = (JLabel) scopeRenderer.getListCellRendererComponent(list, scopeLabel(scope), index, selected, focused);
+            if (index >= 0 && KeymapOverlay.VIM_MODE_SCOPES.contains(scope)) {
+                label.setBorder(BorderFactory.createCompoundBorder(label.getBorder(),
+                    BorderFactory.createEmptyBorder(0, WorkbenchStyle.px(12), 0, 0)));
+            }
+            return label;
+        });
         scopeField.setSelectedItem(editor.configManager.getKeymapProfile().configValue());
-        AccessibilitySupport.describe(scopeField, "Keybinding scope", "Choose a keymap profile, global fallback, or a Vim mode.");
-        this.lhsField = new JTextField();
+        AccessibilitySupport.describe(scopeField, "Keybinding scope", "Vim applies to all Vim modes. Choose a nested mode to override its binding.");
+        this.lhsField = FlatWorkbenchControls.textField("<mod-s-k>");
+        lhsField.setToolTipText("Enter one shortcut. Mod means Cmd on macOS and Ctrl elsewhere.");
         AccessibilitySupport.describe(lhsField, "Keybinding key", "Key or supported key token to override.");
-        this.rhsField = new JTextField();
+        this.rhsField = FlatWorkbenchControls.textField("action:name");
         AccessibilitySupport.describe(rhsField, "Keybinding mapping", "action:name, command:Ex command, nop, or a legacy Vim key sequence.");
         this.tableModel = new DefaultTableModel(new Object[] {"Scope", "Key", "Mapping", "Source", "Status"}, 0) {
             @Override
@@ -53,103 +98,317 @@ final class KeymapInspectorDialog extends JDialog {
                 return false;
             }
         };
-        this.table = new JTable(tableModel);
+        this.table = new JTable(tableModel) {
+            @Override protected void paintComponent(Graphics graphics) {
+                if (!vimMotion.paint(graphics, super::paintComponent)) super.paintComponent(graphics);
+            }
+
+            @Override protected void processMouseEvent(MouseEvent event) {
+                MouseEvent adjusted = vimMotion.mouseEvent(event);
+                if (adjusted != null) super.processMouseEvent(adjusted);
+                if (adjusted == null || adjusted.isConsumed()) event.consume();
+            }
+
+            @Override public String getToolTipText(MouseEvent event) {
+                Point point = new Point(event.getX(), vimMotion.modelY(event.getY()));
+                int row = rowAtPoint(point), column = columnAtPoint(point);
+                if (row < 0 || column < 0) return null;
+                if (visibleBindings.get(row) == VIM_DISPATCHER) return vimExpanded ? "Collapse Vim shortcuts" : "Expand Vim shortcuts";
+                String value = String.valueOf(getValueAt(row, column));
+                return value.regionMatches(true, 0, "<html>", 0, 6) ? " " + value : value;
+            }
+        };
+        vimMotion = new RowGroupMotion(table, editor.getRootPane());
+        table.setToolTipText("");
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        table.setFillsViewportHeight(true);
+        table.setName("shortcuts.bindings");
+        WorkbenchStyle.emptyText(table, "No shortcuts match your search");
         AccessibilitySupport.describe(table, "Effective keybindings", "Searchable active profile bindings and user overlays, including override and shadowing status.");
-        this.visibleBindings = List.of();
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         KeyboardFocusSupport.installEscape(getRootPane(), this::dispose);
-        setLayout(new BorderLayout(8, 8));
-        add(header(), BorderLayout.NORTH);
-        add(new JScrollPane(table), BorderLayout.CENTER);
-        add(actions(), BorderLayout.SOUTH);
-        editor.editorUiController.prepareDialog(this, 1080, 480);
+        var content = PopupMotion.panel(editor.getRootPane(), new BorderLayout(0, WorkbenchStyle.px(8)));
+        int inset = WorkbenchStyle.px(12);
+        content.setBorder(BorderFactory.createEmptyBorder(inset, inset, inset, inset));
+        setContentPane(content);
+        add(searchBar(), BorderLayout.NORTH);
+        add(bindings(), BorderLayout.CENTER);
+        add(shortcutForm(), BorderLayout.SOUTH);
+        editor.editorUiController.prepareDialog(this, 1000, 570);
         pack();
         setLocationRelativeTo(editor);
+        addWindowListener(new WindowAdapter() {
+            @Override public void windowOpened(WindowEvent event) { searchField.requestFocusInWindow(); }
+        });
         searchField.getDocument().addDocumentListener(new DocumentListener() {
             @Override public void insertUpdate(DocumentEvent event) { refreshTable(); }
             @Override public void removeUpdate(DocumentEvent event) { refreshTable(); }
             @Override public void changedUpdate(DocumentEvent event) { refreshTable(); }
         });
-        table.setRowHeight(Math.max(table.getRowHeight(), UiZoom.scale(40, editor.configManager.getUiZoom())));
-        lhsField.setName("shortcuts.key"); rhsField.setName("shortcuts.mapping"); record.setName("shortcuts.record");
-        record.addActionListener(e -> { if(record.isSelected()){feedback.setText("Press a modified shortcut or function key in the Key field. Escape cancels.");lhsField.requestFocusInWindow();} });
-        lhsField.addKeyListener(new java.awt.event.KeyAdapter(){@Override public void keyPressed(java.awt.event.KeyEvent e){if(!record.isSelected())return;e.consume();if(e.getKeyCode()==java.awt.event.KeyEvent.VK_ESCAPE){record.setSelected(false);feedback.setText("Recording cancelled.");return;}String captured=ShortcutEditing.capture(e);if(captured!=null){suppressRecordedTyped=true;lhsField.setText(captured);record.setSelected(false);showConflicts();}}@Override public void keyTyped(java.awt.event.KeyEvent e){if(record.isSelected()||suppressRecordedTyped)e.consume();}@Override public void keyReleased(java.awt.event.KeyEvent e){suppressRecordedTyped=false;}});
-        table.addMouseListener(new java.awt.event.MouseAdapter(){@Override public void mouseClicked(java.awt.event.MouseEvent e){if(e.getClickCount()==2)editSelected();}});
-        lhsField.getDocument().addDocumentListener(new DocumentListener(){public void insertUpdate(DocumentEvent e){showConflicts();}public void removeUpdate(DocumentEvent e){showConflicts();}public void changedUpdate(DocumentEvent e){showConflicts();}});
-        scopeField.addActionListener(e->showConflicts());
+        lhsField.setName("shortcuts.key");
+        rhsField.setName("shortcuts.mapping");
+        record.setName("shortcuts.record");
+        installRecording();
+        table.addMouseListener(new MouseAdapter() {
+            @Override public void mouseClicked(MouseEvent event) {
+                if (!SwingUtilities.isLeftMouseButton(event) || table.rowAtPoint(event.getPoint()) < 0) return;
+                if (selectedBinding() == VIM_DISPATCHER) {
+                    if (event.getClickCount() == 1) toggleVimBindings();
+                } else if (event.getClickCount() == 2 && edit.isEnabled()) {
+                    editSelected();
+                }
+            }
+        });
+        table.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "edit-shortcut");
+        table.getActionMap().put("edit-shortcut", new AbstractAction() {
+            @Override public void actionPerformed(ActionEvent event) {
+                if (selectedBinding() == VIM_DISPATCHER) toggleVimBindings();
+                else if (edit.isEnabled()) editSelected();
+            }
+        });
+        table.getSelectionModel().addListSelectionListener(event -> updateSelectionActions());
+        lhsField.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent event) { showConflicts(); }
+            @Override public void removeUpdate(DocumentEvent event) { showConflicts(); }
+            @Override public void changedUpdate(DocumentEvent event) { showConflicts(); }
+        });
+        scopeField.addActionListener(event -> showConflicts());
         refreshTable();
     }
 
-    private JPanel header() {
-        JPanel search = new JPanel(new BorderLayout(8, 0));
-        search.add(new JLabel("Search"), BorderLayout.WEST);
-        search.add(searchField, BorderLayout.CENTER);
-        JPanel binding = new JPanel(new java.awt.GridLayout(1, 7, 6, 0));
-        binding.add(new JLabel("Scope"));
-        binding.add(scopeField);
-        binding.add(new JLabel("Key"));
-        binding.add(lhsField);
-        binding.add(new JLabel("Mapping"));
-        binding.add(rhsField);
-        JButton save = new JButton("Save Overlay");
-        save.addActionListener(event -> saveOverlay());
-        binding.add(save);
-        JPanel panel = new JPanel(new BorderLayout(0, 4));
-        panel.setBorder(BorderFactory.createEmptyBorder(4, 4, 0, 4));
-        panel.add(search, BorderLayout.NORTH);
-        JPanel lower = new JPanel(new BorderLayout(0, 5));
-        lower.add(binding, BorderLayout.NORTH);
-        JComboBox<String> actions = new JComboBox<>(KeymapOverlay.actionNames().toArray(String[]::new));
-        AccessibilitySupport.describe(actions, "Available editor actions", "Choose an action to populate the mapping field.");
-        actions.addActionListener(event -> rhsField.setText("action:" + actions.getSelectedItem()));
-        JPanel hint = new JPanel(new BorderLayout(8, 0));
-        hint.add(new JLabel("One shortcut, e.g. <mod-s-k>. Mod means Cmd on macOS, Ctrl elsewhere."), BorderLayout.CENTER);
-        var choices=new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.TRAILING,6,0));choices.add(record);choices.add(actions);
-        hint.add(choices, BorderLayout.EAST);
-        lower.add(hint, BorderLayout.SOUTH);
-        panel.add(lower, BorderLayout.SOUTH);
+    private JPanel searchBar() {
+        JButton refresh = FlatWorkbenchControls.button("Refresh");
+        refresh.addActionListener(event -> refreshTable());
+        edit.addActionListener(event -> editSelected());
+        reset.addActionListener(event -> resetSelected());
+        int gap = WorkbenchStyle.px(8);
+        JPanel tools = new JPanel(new FlowLayout(FlowLayout.TRAILING, gap, 0));
+        tools.add(edit);
+        tools.add(reset);
+        tools.add(refresh);
+        JPanel panel = new JPanel(new BorderLayout(WorkbenchStyle.px(8), 0));
+        panel.add(searchField, BorderLayout.CENTER);
+        panel.add(tools, BorderLayout.EAST);
         return panel;
     }
 
-    private JPanel actions() {
-        JButton useSelected = new JButton("Edit Selected");
-        useSelected.addActionListener(event -> editSelected());
-        JButton reset = new JButton("Reset Selected");
-        reset.addActionListener(event -> resetSelected());
-        JButton refresh = new JButton("Refresh");
-        refresh.addActionListener(event -> refreshTable());
-        JButton close = new JButton("Close");
+    private JScrollPane bindings() {
+        int[] widths = {140, 125, 320, 125, 160};
+        for (int index = 0; index < widths.length; index++)
+            table.getColumnModel().getColumn(index).setPreferredWidth(WorkbenchStyle.px(widths[index]));
+        table.setDefaultRenderer(Object.class, new DefaultTableCellRenderer() {
+            @Override public java.awt.Component getTableCellRendererComponent(JTable source, Object value,
+                    boolean selected, boolean focused, int row, int column) {
+                super.getTableCellRendererComponent(source, value, selected, focused, row, column);
+                putClientProperty("html.disable", true);
+                int padding = WorkbenchStyle.px(8);
+                var binding = visibleBindings.get(row);
+                boolean scope = source.convertColumnIndexToModel(column) == 0;
+                setIcon(scope && binding == VIM_DISPATCHER
+                    ? (vimExpanded ? WorkbenchIcons.CHEVRON_DOWN : WorkbenchIcons.NEXT) : null);
+                int indent = scope && isVimBinding(binding) && searchField.getText().isBlank() ? WorkbenchStyle.px(8) : 0;
+                setBorder(BorderFactory.createCompoundBorder(getBorder(),
+                    BorderFactory.createEmptyBorder(0, padding + indent, 0, padding)));
+                return this;
+            }
+        });
+        var header = table.getTableHeader();
+        var defaultHeader = header.getDefaultRenderer();
+        header.setDefaultRenderer((source, value, selected, focused, row, column) -> {
+            var component = defaultHeader.getTableCellRendererComponent(source, value, selected, focused, row, column);
+            if (component instanceof JLabel label) {
+                label.setHorizontalAlignment(JLabel.LEADING);
+                label.setBorder(BorderFactory.createCompoundBorder(label.getBorder(),
+                    BorderFactory.createEmptyBorder(0, WorkbenchStyle.px(8), 0, 0)));
+            }
+            return component;
+        });
+        JScrollPane scroll = new JScrollPane(table);
+        scroll.setBorder(BorderFactory.createLineBorder(editor.configManager.getSubtleBorderColor()));
+        return scroll;
+    }
+
+    private JPanel shortcutForm() {
+        JPanel fields = new JPanel(new GridBagLayout());
+        addField(fields, "Scope", scopeField, 0, 0.18);
+        addField(fields, "Key", lhsField, 1, 0.27);
+        addField(fields, "Mapping", rhsField, 2, 0.55);
+
+        String actionPrompt = "Choose action…";
+        JComboBox<String> actions = new JComboBox<>();
+        actions.addItem(actionPrompt);
+        for (String action : KeymapOverlay.actionNames()) actions.addItem(action);
+        actions.setPrototypeDisplayValue("Choose an action…");
+        AccessibilitySupport.describe(actions, "Available editor actions", "Choose an action to populate the mapping field.");
+        actions.addActionListener(event -> {
+            if (actions.getSelectedIndex() > 0) rhsField.setText("action:" + actions.getSelectedItem());
+        });
+        JButton save = FlatWorkbenchControls.button("Save Overlay");
+        save.addActionListener(event -> saveOverlay());
+        JButton close = FlatWorkbenchControls.button("Close");
         close.addActionListener(event -> dispose());
-        JPanel panel = new JPanel();
-        panel.add(useSelected);
-        panel.add(reset);
-        panel.add(refresh);
-        panel.add(close);
-        var footer=new JPanel(new BorderLayout());footer.add(feedback,BorderLayout.NORTH);footer.add(panel);return footer;
+
+        int gap = WorkbenchStyle.px(8);
+        JPanel buttons = new JPanel(new WrappingFlowLayout(new FlowLayout(FlowLayout.LEADING, gap, WorkbenchStyle.px(4))));
+        buttons.add(record);
+        buttons.add(actions);
+        buttons.add(save);
+        buttons.addComponentListener(new ComponentAdapter() {
+            @Override public void componentResized(ComponentEvent event) { buttons.revalidate(); }
+        });
+        JPanel closing = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, WorkbenchStyle.px(4)));
+        closing.add(close);
+        JPanel commandRow = new JPanel(new BorderLayout(0, 0));
+        commandRow.add(buttons, BorderLayout.CENTER);
+        commandRow.add(closing, BorderLayout.EAST);
+        feedback.putClientProperty("shed.muted", true);
+        feedback.setToolTipText(feedback.getText());
+        feedback.addPropertyChangeListener("text", event -> feedback.setToolTipText(feedback.getText()));
+        JPanel form = new JPanel(new BorderLayout(0, WorkbenchStyle.px(4)));
+        form.add(fields, BorderLayout.NORTH);
+        form.add(commandRow, BorderLayout.CENTER);
+        form.add(feedback, BorderLayout.SOUTH);
+        return form;
+    }
+
+    private static void addField(JPanel fields, String name, JComponent control, int column, double weight) {
+        JLabel label = new JLabel(name);
+        label.setLabelFor(control);
+        JPanel field = new JPanel(new BorderLayout(0, WorkbenchStyle.px(4)));
+        field.add(label, BorderLayout.NORTH);
+        field.add(control, BorderLayout.CENTER);
+        GridBagConstraints cell = new GridBagConstraints();
+        cell.gridx = column;
+        cell.gridy = 0;
+        cell.weightx = weight;
+        cell.fill = GridBagConstraints.BOTH;
+        cell.insets = new Insets(0, column == 0 ? 0 : WorkbenchStyle.px(8), 0, 0);
+        fields.add(field, cell);
+    }
+
+    private void installRecording() {
+        record.addActionListener(event -> {
+            if (!record.isSelected()) return;
+            feedback.setText("Press a modified shortcut or function key. Escape cancels recording.");
+            lhsField.requestFocusInWindow();
+        });
+        lhsField.addKeyListener(new KeyAdapter() {
+            @Override public void keyPressed(KeyEvent event) {
+                if (!record.isSelected()) return;
+                event.consume();
+                if (event.getKeyCode() == KeyEvent.VK_ESCAPE) {
+                    record.setSelected(false);
+                    feedback.setText("Recording cancelled.");
+                    return;
+                }
+                String captured = ShortcutEditing.capture(event);
+                if (captured == null) return;
+                suppressRecordedTyped = true;
+                lhsField.setText(captured);
+                record.setSelected(false);
+                showConflicts();
+            }
+            @Override public void keyTyped(KeyEvent event) {
+                if (record.isSelected() || suppressRecordedTyped) event.consume();
+            }
+            @Override public void keyReleased(KeyEvent event) { suppressRecordedTyped = false; }
+        });
     }
 
     private void refreshTable() {
-        String query = searchField.getText().trim().toLowerCase(java.util.Locale.ROOT);
-        List<KeymapOverlay.Binding> matches = new ArrayList<>();
-        for (KeymapOverlay.Binding binding : editor.getEffectiveKeybindings()) {
-            if (KeymapOverlay.matches(binding, query)) {
-                matches.add(binding);
+        vimMotion.stop();
+        KeymapOverlay.Binding selected = selectedBinding();
+        String query = searchField.getText().trim().toLowerCase(Locale.ROOT);
+        List<KeymapOverlay.Binding> bindings = editor.getEffectiveKeybindings();
+        var matches = new ArrayList<KeymapOverlay.Binding>();
+        if (query.isEmpty() && editor.configManager.getKeymapProfile() == KeymapProfile.VIM) {
+            matches.add(VIM_DISPATCHER);
+        }
+        if (vimExpanded || !query.isEmpty()) {
+            for (var binding : bindings) {
+                if (isVimBinding(binding) && KeymapOverlay.matches(binding, query)) matches.add(binding);
             }
         }
+        for (var binding : bindings) {
+            if (!isVimBinding(binding) && KeymapOverlay.matches(binding, query)) matches.add(binding);
+        }
+        addMenuBindings(matches, query);
         visibleBindings = List.copyOf(matches);
         tableModel.setRowCount(0);
         for (KeymapOverlay.Binding binding : visibleBindings) {
-            tableModel.addRow(new Object[] {binding.scope(), binding.lhs(), binding.mapping(), binding.source(), binding.status()});
+            String status = binding == VIM_DISPATCHER
+                ? (vimExpanded ? "Expanded" : "Click or press Enter to expand") : binding.status();
+            String scope = binding == VIM_DISPATCHER ? "Vim" : scopeLabel(binding.scope());
+            tableModel.addRow(new Object[] {scope, binding.lhs(), binding.mapping(), binding.source(), status});
+        }
+        int row = selected == null ? -1 : visibleBindings.indexOf(selected);
+        if (row >= 0) table.setRowSelectionInterval(row, row);
+        updateSelectionActions();
+    }
+
+    private static boolean isVimBinding(KeymapOverlay.Binding binding) {
+        return binding.source().equals(VimBindingReference.SOURCE);
+    }
+
+    private static String scopeLabel(String scope) {
+        if (scope == null || scope.isEmpty()) return "";
+        if (scope.equals("vim")) return "Vim (all modes)";
+        String name = Character.toUpperCase(scope.charAt(0)) + scope.substring(1).replace('_', ' ');
+        return KeymapOverlay.VIM_MODE_SCOPES.contains(scope) ? "Vim › " + name : name;
+    }
+
+    private void toggleVimBindings() {
+        var change = vimMotion.beforeChange(VIM_DISPATCHER, table.getCellRect(0, 0, true), vimRowsHeight(), vimExpanded);
+        vimExpanded = !vimExpanded;
+        refreshTable();
+        vimMotion.afterChange(change, vimRowsHeight());
+    }
+
+    private int vimRowsHeight() {
+        int rows = (int) visibleBindings.stream().filter(KeymapInspectorDialog::isVimBinding).count();
+        return rows * table.getRowHeight();
+    }
+
+    private void addMenuBindings(List<KeymapOverlay.Binding> matches, String query) {
+        var bar = editor.getJMenuBar();
+        if (bar == null) return;
+        for (int index = 0; index < bar.getMenuCount(); index++) addMenuBindings(bar.getMenu(index), matches, query);
+    }
+
+    private void addMenuBindings(JMenu menu, List<KeymapOverlay.Binding> matches, String query) {
+        if (menu == null) return;
+        for (int index = 0; index < menu.getItemCount(); index++) {
+            JMenuItem item = menu.getItem(index);
+            if (item instanceof JMenu submenu) {
+                addMenuBindings(submenu, matches, query);
+            } else if (item != null && item.getAccelerator() != null) {
+                KeyStroke stroke = item.getAccelerator();
+                int modifiers = stroke.getModifiers() & ShortcutKey.MASK;
+                String key = new ShortcutKey(stroke.getKeyCode(), modifiers, false).token();
+                var binding = new KeymapOverlay.Binding(null, "menu", key, item.getText(), menu.getText(),
+                    item.isEnabled() ? "Menu shortcut" : "Unavailable");
+                if (KeymapOverlay.matches(binding, query)) matches.add(binding);
+            }
         }
     }
 
-    private void editSelected() {
+    private KeymapOverlay.Binding selectedBinding() {
         int row = table.getSelectedRow();
-        if (row < 0 || row >= visibleBindings.size()) {
+        return row >= 0 && row < visibleBindings.size() ? visibleBindings.get(row) : null;
+    }
+
+    private void updateSelectionActions() {
+        KeymapOverlay.Binding binding = selectedBinding();
+        edit.setEnabled(binding != null && binding.configKey() != null);
+        reset.setEnabled(binding != null && binding.source().equals("User overlay"));
+    }
+
+    private void editSelected() {
+        KeymapOverlay.Binding binding = selectedBinding();
+        if (binding == null) {
             JOptionPane.showMessageDialog(this, "Select a binding to customize", "Keymap Inspector", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
-        KeymapOverlay.Binding binding = visibleBindings.get(row);
         if (binding.configKey() == null) {
             JOptionPane.showMessageDialog(this, "This is a built-in key sequence. Create a single shortcut using an action or command.", "Keymap Inspector", JOptionPane.INFORMATION_MESSAGE);
             return;
@@ -157,6 +416,7 @@ final class KeymapInspectorDialog extends JDialog {
         scopeField.setSelectedItem(binding.scope());
         lhsField.setText(binding.lhs());
         rhsField.setText(binding.mapping());
+        rhsField.requestFocusInWindow();
     }
 
     private void showConflicts() {
@@ -180,13 +440,8 @@ final class KeymapInspectorDialog extends JDialog {
     }
 
     private void resetSelected() {
-        int row = table.getSelectedRow();
-        if (row < 0 || row >= visibleBindings.size()) {
-            JOptionPane.showMessageDialog(this, "Select a user overlay to reset", "Keymap Inspector", JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
-        KeymapOverlay.Binding binding = visibleBindings.get(row);
-        if (!binding.source().equals("User overlay")) {
+        KeymapOverlay.Binding binding = selectedBinding();
+        if (binding == null || !binding.source().equals("User overlay")) {
             JOptionPane.showMessageDialog(this, "Select a user overlay to reset", "Keymap Inspector", JOptionPane.INFORMATION_MESSAGE);
             return;
         }

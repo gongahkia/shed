@@ -4,13 +4,16 @@ import java.awt.*;
 import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import javax.swing.*;
 import javax.swing.plaf.basic.BasicListUI;
 
 /** A document switcher independent of the editor's pane layout. All opens are retained. */
 final class OpenEditorsBar extends JPanel {
     private record Entry(DocumentWorkspace.Id id, String label, String path, boolean dirty) { }
+    private record TabFrame(Entry entry, Rectangle bounds, float opacity, boolean selected) { }
     private final Texteditor editor;
     private final DocumentWorkspace documents;
     private final DefaultListModel<Entry> model = new DefaultListModel<>();
@@ -152,11 +155,24 @@ final class OpenEditorsBar extends JPanel {
         }
         refreshing = true;
         try {
-            if (!entries.equals(next)) { entries = List.copyOf(next); model.clear(); model.addAll(entries); }
+            TabStripUI tabs = (TabStripUI) list.getUI();
+            Map<DocumentWorkspace.Id, TabFrame> before = Map.of();
+            if (!entries.equals(next)) {
+                boolean documentsChanged = entries.size() != next.size();
+                for (int i = 0; !documentsChanged && i < entries.size(); i++) {
+                    documentsChanged = !entries.get(i).id().equals(next.get(i).id());
+                }
+                if (documentsChanged && !entries.isEmpty() && !editor.stagedStartupPending
+                        && list.isShowing() && UiMotion.enabled(list)) before = tabs.capture();
+                entries = List.copyOf(next);
+                model.clear();
+                model.addAll(entries);
+            }
             int selected = -1;
             var active = documents.activeDocument();
             for (int index = 0; index < entries.size(); index++) if (active != null && entries.get(index).id().equals(active.id())) selected = index;
             if (list.getSelectedIndex() != selected) { list.setSelectedIndex(selected); if (selected >= 0) list.ensureIndexIsVisible(selected); }
+            if (!before.isEmpty()) tabs.animate(before);
         } finally { refreshing = false; }
     }
 
@@ -168,13 +184,92 @@ final class OpenEditorsBar extends JPanel {
 
     void refreshDensity() {
         list.setFixedCellHeight(controlHeight());
-        ((TabStripUI) list.getUI()).invalidateWidths();
+        TabStripUI tabs = (TabStripUI) list.getUI();
+        tabs.finishMotion();
+        tabs.invalidateWidths();
         revalidate(); repaint();
     }
 
     /** One horizontal run with each cell sized to its label. The list still owns selection and accessibility. */
     private final class TabStripUI extends BasicListUI {
+        private static final int MOTION_MS = 110;
         private int[] offsets = {0};
+        private Map<DocumentWorkspace.Id, TabFrame> previous = Map.of();
+        private List<TabFrame> departing = List.of();
+        private UiTransition motion;
+        private int departingExtent;
+        private double progress;
+
+        private Map<DocumentWorkspace.Id, TabFrame> capture() {
+            maybeUpdateLayoutState();
+            Map<DocumentWorkspace.Id, TabFrame> frames = new LinkedHashMap<>();
+            if (moving()) for (TabFrame frame : departing) {
+                TabFrame shown = departingFrame(frame);
+                frames.put(shown.entry().id(), shown);
+            }
+            for (int i = 0; i < model.size(); i++) {
+                TabFrame frame = currentFrame(i);
+                frames.put(frame.entry().id(), frame);
+            }
+            return frames;
+        }
+
+        private void animate(Map<DocumentWorkspace.Id, TabFrame> before) {
+            var live = entries.stream().map(Entry::id).collect(java.util.stream.Collectors.toSet());
+            previous = before;
+            departing = before.values().stream().filter(frame -> !live.contains(frame.entry().id())).toList();
+            departingExtent = 0;
+            for (TabFrame frame : departing) departingExtent = Math.max(departingExtent, frame.bounds().x + frame.bounds().width);
+            if (motion == null) motion = new UiTransition(list, OpenEditorsBar.this);
+            list.revalidate();
+            motion.start(MOTION_MS, fraction -> {
+                progress = fraction;
+                if (fraction == 1) finishMotion();
+                list.repaint(list.getVisibleRect());
+            });
+        }
+
+        private void finishMotion() {
+            if (motion != null) motion.stop();
+            if (previous.isEmpty()) return;
+            previous = Map.of();
+            departing = List.of();
+            departingExtent = 0;
+            list.revalidate();
+        }
+
+        @Override public void uninstallUI(JComponent component) {
+            finishMotion();
+            super.uninstallUI(component);
+        }
+
+        private boolean moving() { return !previous.isEmpty() && UiMotion.enabled(list); }
+
+        private int nudge() { return UiZoom.scale(5, editor.configManager.getUiZoom()); }
+
+        private Rectangle settledBounds(int index) {
+            return new Rectangle(offsets[index], 0, offsets[index + 1] - offsets[index], controlHeight());
+        }
+
+        private TabFrame currentFrame(int index) {
+            Entry entry = model.get(index);
+            Rectangle bounds = settledBounds(index);
+            float opacity = 1;
+            if (moving()) {
+                TabFrame start = previous.get(entry.id());
+                int startX = start == null ? bounds.x + nudge() : start.bounds().x;
+                float startOpacity = start == null ? 0.60f : start.opacity();
+                bounds.x = (int) Math.round(startX + (bounds.x - startX) * progress);
+                opacity = (float) (startOpacity + (1 - startOpacity) * progress);
+            }
+            return new TabFrame(entry, bounds, opacity, list.isSelectedIndex(index));
+        }
+
+        private TabFrame departingFrame(TabFrame start) {
+            Rectangle bounds = new Rectangle(start.bounds());
+            bounds.x -= (int) Math.round(nudge() * progress);
+            return new TabFrame(start.entry(), bounds, (float) (start.opacity() * (1 - progress)), start.selected());
+        }
 
         void invalidateWidths() {
             updateLayoutStateNeeded |= fixedCellWidthChanged;
@@ -197,12 +292,17 @@ final class OpenEditorsBar extends JPanel {
 
         @Override public Dimension getPreferredSize(JComponent component) {
             maybeUpdateLayoutState();
-            return new Dimension(offsets[offsets.length - 1], controlHeight());
+            return new Dimension(Math.max(offsets[offsets.length - 1], moving() ? departingExtent : 0), controlHeight());
         }
 
         @Override public int locationToIndex(JList<?> source, Point point) {
             maybeUpdateLayoutState();
-            if (point.x < 0 || point.x >= offsets[offsets.length - 1] || point.y < 0 || point.y >= controlHeight()) return -1;
+            if (point.x < 0 || point.y < 0 || point.y >= controlHeight()) return -1;
+            if (moving()) {
+                for (int i = model.size() - 1; i >= 0; i--) if (currentFrame(i).bounds().contains(point)) return i;
+                return -1;
+            }
+            if (point.x >= offsets[offsets.length - 1]) return -1;
             return indexAt(point.x);
         }
 
@@ -220,6 +320,7 @@ final class OpenEditorsBar extends JPanel {
             maybeUpdateLayoutState();
             int start = Math.min(first, last), end = Math.max(first, last) + 1;
             if (start < 0 || end >= offsets.length) return null;
+            if (moving()) return currentFrame(start).bounds().union(currentFrame(end - 1).bounds());
             return new Rectangle(offsets[start], 0, offsets[end] - offsets[start], controlHeight());
         }
 
@@ -231,11 +332,32 @@ final class OpenEditorsBar extends JPanel {
             int right = clip == null ? component.getWidth() : clip.x + clip.width;
             graphics.setColor(editor.configManager.getSubtleBorderColor());
             graphics.drawLine(left, height - 1, right, height - 1);
+            if (moving()) {
+                for (TabFrame tab : departing) paintTab(graphics, component, departingFrame(tab), -1, left, right);
+                for (int i = 0; i < model.size(); i++) paintTab(graphics, component, currentFrame(i), i, left, right);
+                return;
+            }
             for (int i = indexAt(left); i < model.size() && offsets[i] < right; i++) {
-                Component cell = OpenEditorsBar.this.list.getCellRenderer().getListCellRendererComponent(
-                    OpenEditorsBar.this.list, model.get(i), i, list.isSelectedIndex(i),
-                    list.hasFocus() && list.getLeadSelectionIndex() == i);
-                rendererPane.paintComponent(graphics, cell, component, offsets[i], 0, offsets[i + 1] - offsets[i], height, true);
+                paintTab(graphics, component, currentFrame(i), i, left, right);
+            }
+        }
+
+        private void paintTab(Graphics graphics, JComponent component, TabFrame tab, int index, int left, int right) {
+            Rectangle bounds = tab.bounds();
+            if (bounds.x >= right || bounds.x + bounds.width <= left) return;
+            Component cell = OpenEditorsBar.this.list.getCellRenderer().getListCellRendererComponent(
+                OpenEditorsBar.this.list, tab.entry(), index, tab.selected(),
+                index >= 0 && list.hasFocus() && list.getLeadSelectionIndex() == index);
+            if (tab.opacity() >= 1 || !(graphics instanceof Graphics2D)) {
+                rendererPane.paintComponent(graphics, cell, component, bounds.x, bounds.y, bounds.width, bounds.height, true);
+                return;
+            }
+            Graphics2D layer = (Graphics2D) graphics.create();
+            try {
+                layer.setComposite(AlphaComposite.SrcOver.derive(tab.opacity()));
+                rendererPane.paintComponent(layer, cell, component, bounds.x, bounds.y, bounds.width, bounds.height, true);
+            } finally {
+                layer.dispose();
             }
         }
     }

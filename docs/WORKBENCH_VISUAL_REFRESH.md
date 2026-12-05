@@ -35,3 +35,25 @@ selected palette, zoom, and density, including the default **Shed Light**.
 - Cmd+F opens a separate Find palette with live matches in the source editor.
 - Plain editing uses a thin caret with Shed's existing motion. Vim and Emacs
   keep their block caret.
+
+The workbench direction was approved with two motion refinements. Folder
+expansion and collapse reveal or tuck away child rows while nearby rows slide
+vertically. The command palette, Find, and file picker use 75 ms entrances.
+
+- New document tabs ease into place over 110 ms. Closing fades the old tab
+  while the remaining tabs slide together. Reduce Motion makes the change
+  immediate.
+- The bottom command row appears for active command and search prompts.
+  Notifications and diagnostic previews use the existing status line. Git
+  blame no longer opens a row while navigating source.
+
+## Settings and Theme Gallery
+
+Settings has a category sidebar, a focused search field, and a modified-only
+filter. Setting names and controls share a row, with descriptions underneath.
+TOML, snippets, and language service actions are grouped under More.
+
+Theme Gallery puts the editor sample first and shows the palette as a compact
+set of labeled swatches. Installed and Discover stay in the left column.
+Preview, apply, and package operations use FlatLaf controls and the active
+Shed palette. These screens are ready for review.

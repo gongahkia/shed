@@ -18,6 +18,8 @@ import javax.swing.text.Segment;
 import javax.swing.text.TabExpander;
 import javax.swing.text.Utilities;
 import java.awt.*;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowEvent;
@@ -40,6 +42,7 @@ final class EditorUiController {
     private static final int STATUS_REFRESH_DEBOUNCE_MS = 33;
     private static final String BASE_UI_FONT_PROPERTY = "shed.base-ui-font";
     private static final String BASE_DIALOG_SIZE_PROPERTY = "shed.base-dialog-size";
+    private static final String PACKED_DIALOG_SIZE_PROPERTY = "shed.packed-dialog-size";
     private static final String DIALOG_UI_READY_PROPERTY = "shed.dialog-ui-ready";
     private static final String DIALOG_UI_MANAGED_PROPERTY = "shed.dialog-ui-managed";
     private static final int SCREEN_EDGE_MARGIN = 24;
@@ -1352,11 +1355,7 @@ final class EditorUiController {
     }
 
     private void applyDialogSize(JDialog dialog) {
-        if (Boolean.TRUE.equals(dialog.getRootPane().getClientProperty(WorkbenchToolWindowPlacement.MANAGED_BOUNDS_PROPERTY))) return;
-        Object stored = dialog.getRootPane().getClientProperty(BASE_DIALOG_SIZE_PROPERTY);
-        if (!(stored instanceof Dimension base)) return;
-        dialog.getContentPane().setPreferredSize(constrainDialogContentSize(dialog, base.width, base.height));
-        dialog.pack();
+        if (dialog.isShowing() && isOwnedByEditor(dialog)) fitOwnedDialog(dialog);
     }
 
     Dimension fitPopupSize(Component anchor, Dimension requested) {
@@ -1385,13 +1384,55 @@ final class EditorUiController {
 
     private Dimension constrainDialogContentSize(JDialog dialog, int unscaledWidth, int unscaledHeight) {
         Dimension scaled = scaleUiDimension(unscaledWidth, unscaledHeight);
-        Rectangle usable = usableScreenBounds(dialog);
-        Insets insets = dialog.getInsets();
+        Rectangle usable = dialogBounds(dialog);
+        Dimension chrome = dialogChrome(dialog);
         Dimension contentBounds = new Dimension(
-            Math.max(1, usable.width - insets.left - insets.right),
-            Math.max(1, usable.height - insets.top - insets.bottom)
+            Math.max(1, usable.width - chrome.width), Math.max(1, usable.height - chrome.height)
         );
         return constrainSize(scaled, contentBounds);
+    }
+
+    private static Dimension dialogChrome(JDialog dialog) {
+        Insets window = dialog.getInsets();
+        Insets root = dialog.getRootPane().getInsets();
+        return new Dimension(window.left + window.right + root.left + root.right,
+            window.top + window.bottom + root.top + root.bottom);
+    }
+
+    private Rectangle dialogBounds(JDialog dialog) {
+        Window owner = dialog.getOwner();
+        Rectangle screen = usableScreenBounds(owner == null ? dialog : owner);
+        if (owner == null || !owner.isShowing() || detachedTool(dialog)) return screen;
+        Rectangle available = screen.intersection(owner.getBounds());
+        return available.isEmpty() ? screen : available;
+    }
+
+    private static boolean detachedTool(JDialog dialog) {
+        return Boolean.TRUE.equals(dialog.getRootPane().getClientProperty(WorkbenchToolWindowPlacement.MANAGED_BOUNDS_PROPERTY));
+    }
+
+    private void fitOwnedDialog(JDialog dialog) {
+        if (detachedTool(dialog) || !Boolean.TRUE.equals(dialog.getRootPane().getClientProperty(DIALOG_UI_READY_PROPERTY))) return;
+        Rectangle available = dialogBounds(dialog);
+        Dimension size = dialog.getSize();
+        JRootPane root = dialog.getRootPane();
+        if (root.getClientProperty(BASE_DIALOG_SIZE_PROPERTY) instanceof Dimension base) {
+            Dimension content = constrainDialogContentSize(dialog, base.width, base.height);
+            if (!content.equals(dialog.getContentPane().getPreferredSize())) dialog.getContentPane().setPreferredSize(content);
+            Dimension chrome = dialogChrome(dialog);
+            size = new Dimension(content.width + chrome.width, content.height + chrome.height);
+        } else if (root.getClientProperty(PACKED_DIALOG_SIZE_PROPERTY) instanceof Dimension packed) {
+            size = packed;
+        } else {
+            root.putClientProperty(PACKED_DIALOG_SIZE_PROPERTY, size);
+        }
+        size = constrainSize(size, available.getSize());
+        Rectangle current = dialog.getBounds();
+        int x = Math.clamp(current.x, available.x, available.x + available.width - size.width);
+        int y = Math.clamp(current.y, available.y, available.y + available.height - size.height);
+        // Separate requests keep undecorated X11 dialogs from jumping to the screen origin.
+        if (size.width != current.width || size.height != current.height) dialog.setSize(size);
+        if (x != current.x || y != current.y) dialog.setLocation(x, y);
     }
 
     private Rectangle usableScreenBounds(Component component) {
@@ -1514,26 +1555,37 @@ final class EditorUiController {
     private void installDialogUiScaling() {
         if (dialogUiScalingListenerInstalled) return;
         dialogUiScalingListenerInstalled = true;
+        ComponentAdapter ownerBoundsListener = new ComponentAdapter() {
+            @Override public void componentResized(ComponentEvent event) { fitChildren((Window) event.getComponent()); }
+            @Override public void componentMoved(ComponentEvent event) { fitChildren((Window) event.getComponent()); }
+            private void fitChildren(Window owner) {
+                for (Window child : owner.getOwnedWindows()) {
+                    if (child instanceof JDialog dialog && dialog.isShowing()) fitOwnedDialog(dialog);
+                }
+            }
+        };
+        editor.addComponentListener(ownerBoundsListener);
         java.awt.event.AWTEventListener listener = event -> {
             if (!(event instanceof WindowEvent windowEvent) || windowEvent.getID() != WindowEvent.WINDOW_OPENED
                 || !(windowEvent.getWindow() instanceof JDialog dialog) || !isOwnedByEditor(dialog)) {
                 return;
             }
+            dialog.addComponentListener(ownerBoundsListener);
             SwingUtilities.invokeLater(() -> {
-                if (dialog.isDisplayable() && !Boolean.TRUE.equals(dialog.getRootPane().getClientProperty(DIALOG_UI_READY_PROPERTY))) {
+                if (!dialog.isShowing()) return;
+                if (!Boolean.TRUE.equals(dialog.getRootPane().getClientProperty(DIALOG_UI_READY_PROPERTY))) {
                     applyUiTheme(dialog);
                     applyUiFont(dialog);
                     dialog.pack();
-                    Dimension size = fitPopupSize(dialog, dialog.getSize());
-                    dialog.setSize(size);
-                    dialog.setLocation(fitPopupLocation(dialog, dialog.getLocation(), size));
                     markDialogUiReady(dialog);
                 }
+                fitOwnedDialog(dialog);
             });
         };
         Toolkit.getDefaultToolkit().addAWTEventListener(listener, AWTEvent.WINDOW_EVENT_MASK);
         editor.addWindowListener(new java.awt.event.WindowAdapter() {
             @Override public void windowClosed(WindowEvent event) {
+                editor.removeComponentListener(ownerBoundsListener);
                 Toolkit.getDefaultToolkit().removeAWTEventListener(listener);
                 dialogUiScalingListenerInstalled = false;
             }

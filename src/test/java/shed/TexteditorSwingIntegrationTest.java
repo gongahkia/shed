@@ -2987,11 +2987,15 @@ public class TexteditorSwingIntegrationTest {
                     .map(SettingsEditorDialog.class::cast).filter(Window::isDisplayable).findFirst().orElseThrow();
             });
             SettingsEditorDialog shown = dialog;
-            Rectangle usableScreen = onEdt(() -> shown.getGraphicsConfiguration().getBounds());
-            Insets screenInsets = onEdt(() -> java.awt.Toolkit.getDefaultToolkit().getScreenInsets(shown.getGraphicsConfiguration()));
+            var configuration = onEdt(editor::getGraphicsConfiguration);
+            Rectangle usableScreen = configuration.getBounds();
+            Insets screenInsets = onEdt(() -> java.awt.Toolkit.getDefaultToolkit().getScreenInsets(configuration));
             Insets dialogInsets = onEdt(shown::getInsets);
-            int availableWidth = usableScreen.width - screenInsets.left - screenInsets.right - 48
-                - dialogInsets.left - dialogInsets.right;
+            usableScreen.setBounds(usableScreen.x + screenInsets.left + 24, usableScreen.y + screenInsets.top + 24,
+                usableScreen.width - screenInsets.left - screenInsets.right - 48,
+                usableScreen.height - screenInsets.top - screenInsets.bottom - 48);
+            Rectangle available = usableScreen.intersection(onEdt(editor::getBounds));
+            int availableWidth = available.width - dialogInsets.left - dialogInsets.right;
             assertEquals(Math.min(UiZoom.scale(1040, 1.5), availableWidth),
                 onEdt(() -> shown.getContentPane().getPreferredSize().width));
             List<javax.swing.JTextField> fields = onEdt(() -> descendants(shown, javax.swing.JTextField.class));

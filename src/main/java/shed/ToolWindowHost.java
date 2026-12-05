@@ -303,6 +303,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         KeyboardFocusSupport.installEscape(dialog.getRootPane(), dialog::dispose);
         dialog.setLayout(new BorderLayout());
         dialog.add(presentations.get(tab), BorderLayout.CENTER);
+        dialog.getRootPane().putClientProperty(WorkbenchToolWindowPlacement.MANAGED_BOUNDS_PROPERTY, Boolean.TRUE);
         editor.editorUiController.prepareDialog(dialog, 820, 500);
         dialog.pack();
         dockTransitions.put(tab, WorkbenchToolWindowPlacement.restore(editor, dialog, surfaceType(tab), "panel"));

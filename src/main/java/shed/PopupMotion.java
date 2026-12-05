@@ -16,11 +16,11 @@ final class PopupMotion {
     private final UiTransition entrance;
     private float alpha = 1;
 
-    private PopupMotion(JComponent surface, Component motionOwner) {
+    private PopupMotion(JComponent surface, Component motionOwner, int duration) {
         entrance = new UiTransition(surface, motionOwner);
         surface.addHierarchyListener(event -> {
             if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) == 0) return;
-            if (surface.isShowing()) entrance.start(110, progress -> {
+            if (surface.isShowing()) entrance.start(duration, progress -> {
                 alpha = (float) (0.60 + 0.40 * progress);
                 surface.repaint();
             });
@@ -32,8 +32,16 @@ final class PopupMotion {
     }
 
     static JPanel panel(Component motionOwner, LayoutManager layout) {
+        return panel(motionOwner, layout, 110);
+    }
+
+    static JPanel picker(Component motionOwner, LayoutManager layout) {
+        return panel(motionOwner, layout, 75);
+    }
+
+    private static JPanel panel(Component motionOwner, LayoutManager layout, int duration) {
         return new JPanel(layout) {
-            private final PopupMotion motion = new PopupMotion(this, motionOwner);
+            private final PopupMotion motion = new PopupMotion(this, motionOwner, duration);
             @Override protected void paintChildren(Graphics graphics) {
                 motion.paint(graphics, super::paintChildren);
             }
@@ -42,7 +50,7 @@ final class PopupMotion {
 
     static final class Menu extends JPopupMenu {
         private final PopupMotion motion;
-        Menu(Component motionOwner) { motion = new PopupMotion(this, motionOwner); }
+        Menu(Component motionOwner) { motion = new PopupMotion(this, motionOwner, 110); }
 
         @Override protected void paintChildren(Graphics graphics) {
             motion.paint(graphics, super::paintChildren);

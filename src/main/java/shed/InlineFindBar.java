@@ -317,7 +317,7 @@ final class InlineFindBar extends JPanel {
         dialog.setName("picker.find");
         dialog.setUndecorated(true);
         dialog.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
-        dialog.setContentPane(PopupMotion.panel(editor.getRootPane(), new BorderLayout()));
+        dialog.setContentPane(PopupMotion.picker(editor.getRootPane(), new BorderLayout()));
         findHeading = new JLabel("Find");
         findHeading.setBorder(BorderFactory.createEmptyBorder(8, 9, 2, 9));
         dialog.add(findHeading, BorderLayout.NORTH);

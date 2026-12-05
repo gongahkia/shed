@@ -916,7 +916,7 @@ final class PaletteController {
         JDialog dialog = new JDialog(editor, title, true);
         dialog.setName("picker."+AgentUiTargets.slug(title));
         dialog.setUndecorated(true);
-        dialog.setContentPane(PopupMotion.panel(editor.getRootPane(), new BorderLayout(6, 6)));
+        dialog.setContentPane(PopupMotion.picker(editor.getRootPane(), new BorderLayout(6, 6)));
         dialog.getRootPane().setBorder(javax.swing.BorderFactory.createLineBorder(editor.configManager.getCaretColor(), 1));
         dialog.getContentPane().setBackground(editor.configManager.getCommandBarBackground());
         java.awt.Font uiFont = editor.resolveUiFont();

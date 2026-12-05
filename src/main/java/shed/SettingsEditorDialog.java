@@ -4,7 +4,6 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
 import java.awt.Insets;
 import java.awt.KeyboardFocusManager;
 import java.awt.event.FocusAdapter;
@@ -18,15 +17,17 @@ import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
+import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingConstants;
 import javax.swing.Timer;
 import javax.swing.plaf.basic.BasicHTML;
 import javax.swing.text.View;
-import javax.swing.border.TitledBorder;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
@@ -45,10 +46,10 @@ final class SettingsEditorDialog extends JDialog {
 
     private final Texteditor editor;
     private final SettingsApplication application;
-    private final JTextField search = new JTextField();
-    private final JComboBox<String> categories = new JComboBox<>();
+    private final JTextField search = FlatWorkbenchControls.search("Search settings");
+    private final JList<String> categories = new JList<>();
     private final JCheckBox modifiedOnly = new JCheckBox("Modified only");
-    private final javax.swing.JTextArea feedback = new javax.swing.JTextArea("Changes save automatically. Text values apply on Enter or when you leave the field.", 2, 0);
+    private final javax.swing.JTextArea feedback = new javax.swing.JTextArea(1, 0);
     private final JLabel count = new JLabel();
     private final java.util.Map<String, String> drafts = new java.util.HashMap<>();
     private final java.util.Set<String> invalidKeys = new java.util.HashSet<>();
@@ -75,9 +76,12 @@ final class SettingsEditorDialog extends JDialog {
         });
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         KeyboardFocusSupport.installEscape(getRootPane(), this::dispose);
-        setContentPane(PopupMotion.panel(editor.getRootPane(), new BorderLayout(8, 8)));
-        add(header(), BorderLayout.NORTH);
-        add(content(), BorderLayout.CENTER);
+        setContentPane(PopupMotion.panel(editor.getRootPane(), new BorderLayout()));
+        add(categorySidebar(), BorderLayout.WEST);
+        JPanel preferences = new JPanel(new BorderLayout());
+        preferences.add(header(), BorderLayout.NORTH);
+        preferences.add(content(), BorderLayout.CENTER);
+        add(preferences, BorderLayout.CENTER);
         add(actions(), BorderLayout.SOUTH);
         editor.editorUiController.prepareDialog(this, 1040, 650);
         pack();
@@ -88,29 +92,50 @@ final class SettingsEditorDialog extends JDialog {
             @Override public void removeUpdate(DocumentEvent event) { searchRefresh.restart(); }
             @Override public void changedUpdate(DocumentEvent event) { searchRefresh.restart(); }
         });
-        categories.addActionListener(event -> { if (!refreshing) { resetScroll(); refresh(); } });
+        categories.addListSelectionListener(event -> {
+            if (!refreshing && !event.getValueIsAdjusting()) { resetScroll(); refresh(); }
+        });
         modifiedOnly.addActionListener(event -> { resetScroll(); refresh(); });
         populateCategories();
         refresh();
         applyTheme(this);
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override public void windowOpened(java.awt.event.WindowEvent event) { search.requestFocusInWindow(); }
+        });
     }
 
     private JPanel header() {
         JPanel panel = new JPanel(new BorderLayout(8, 8));
         panel.setBorder(BorderFactory.createEmptyBorder(uiPixels(12), uiPixels(12), 0, uiPixels(12)));
-        JPanel query = new JPanel(new BorderLayout(8, 0));
-        JLabel searchLabel = new JLabel("Search settings"); searchLabel.setLabelFor(search);
+        search.setName("settings.search");
         AccessibilitySupport.describe(search, "Search settings", "Filter settings by name, category, or description.");
-        query.add(searchLabel, BorderLayout.WEST); query.add(search, BorderLayout.CENTER);
-        panel.add(query, BorderLayout.NORTH);
-        JPanel filters = new JPanel(new WrappingFlowLayout(new FlowLayout(FlowLayout.LEADING, 8, 0)));
-        JLabel category = new JLabel("Category"); category.setLabelFor(categories);
-        categories.setPreferredSize(new Dimension(uiPixels(220), categories.getPreferredSize().height));
-        AccessibilitySupport.describe(categories, "Settings categories", "Choose a group of settings, or All to search every group.");
+        panel.add(search, BorderLayout.NORTH);
+        JPanel filters = new JPanel(new BorderLayout(uiPixels(8), 0));
         modifiedOnly.setName("settings.modifiedOnly");
         AccessibilitySupport.describe(modifiedOnly, "Modified settings only", "Show saved values that differ from their defaults.");
-        filters.add(category); filters.add(categories); filters.add(modifiedOnly); filters.add(count);
+        count.putClientProperty("shed.muted", true);
+        filters.add(modifiedOnly, BorderLayout.WEST);
+        filters.add(count, BorderLayout.EAST);
         panel.add(filters, BorderLayout.CENTER); return panel;
+    }
+
+    private JScrollPane categorySidebar() {
+        categories.setName("settings.categories");
+        categories.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        categories.setVisibleRowCount(0);
+        AccessibilitySupport.describe(categories, "Settings categories", "Choose a group of settings, or All settings to search every group.");
+        JScrollPane sidebar = new JScrollPane(categories, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER) {
+            @Override public Dimension getPreferredSize() {
+                int available = SettingsEditorDialog.this.getContentPane().getWidth();
+                int width = available > 0 ? Math.min(uiPixels(180), available / 3) : uiPixels(180);
+                return new Dimension(width, super.getPreferredSize().height);
+            }
+        };
+        sidebar.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(0, 0, 0, 1, editor.configManager.getSubtleBorderColor()),
+            BorderFactory.createEmptyBorder(uiPixels(12), 0, uiPixels(8), 0)));
+        return sidebar;
     }
 
     private JPanel content() {
@@ -124,43 +149,51 @@ final class SettingsEditorDialog extends JDialog {
     }
 
     private JPanel actions() {
-        JPanel panel = new JPanel(new WrappingFlowLayout(new FlowLayout(FlowLayout.LEADING, 6, 4)));
-        JPanel actions = panel;
-        JButton file = new JButton("Open TOML");
-        file.addActionListener(event -> editor.openSettingsBuffer());
-        actions.add(file);
-        JButton snippets = new JButton("Open Snippets");
-        snippets.addActionListener(event -> editor.openSnippetsBuffer());
-        actions.add(snippets);
-        JButton languageServices = new JButton("Language Services");
-        languageServices.addActionListener(event -> editor.showLanguageServices());
-        actions.add(languageServices);
-        JButton reload = new JButton("Reload TOML");
-        reload.addActionListener(event -> { editor.reloadConfigFromDisk(); populateCategories(); refresh(); });
-        panel.add(reload);
-        JButton close = new JButton("Close");
+        JPanel panel = new JPanel(new BorderLayout(uiPixels(8), 0));
+        JButton options = FlatWorkbenchControls.button("More…");
+        options.addActionListener(event -> {
+            var menu = new PopupMotion.Menu(getRootPane());
+            addAction(menu, "Open TOML", editor::openSettingsBuffer);
+            addAction(menu, "Open Snippets", editor::openSnippetsBuffer);
+            addAction(menu, "Language Services", editor::showLanguageServices);
+            menu.addSeparator();
+            addAction(menu, "Reload TOML", () -> { editor.reloadConfigFromDisk(); populateCategories(); refresh(); });
+            editor.editorUiController.applyUiTheme(menu);
+            menu.show(options, 0, -menu.getPreferredSize().height);
+        });
+        panel.add(options, BorderLayout.WEST);
+        JButton close = FlatWorkbenchControls.button("Close");
         close.addActionListener(event -> dispose());
-        panel.add(close);
+        panel.add(close, BorderLayout.EAST);
         feedback.setEditable(false); feedback.setLineWrap(true); feedback.setWrapStyleWord(true);
         feedback.setOpaque(false); feedback.setName("settings.feedback");
         AccessibilitySupport.describe(feedback, "Settings result", "Saved updates and validation errors. Invalid values remain available to correct.");
         JScrollPane message = new JScrollPane(feedback, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         message.setBorder(BorderFactory.createEmptyBorder());
-        JPanel footer = new JPanel(new BorderLayout(0, 4));
-        footer.setBorder(BorderFactory.createEmptyBorder(0, uiPixels(12), uiPixels(8), uiPixels(12)));
-        footer.add(message, BorderLayout.NORTH); footer.add(panel, BorderLayout.CENTER); return footer;
+        panel.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(1, 0, 0, 0, editor.configManager.getSubtleBorderColor()),
+            BorderFactory.createEmptyBorder(uiPixels(6), uiPixels(12), uiPixels(8), uiPixels(12))));
+        panel.add(message, BorderLayout.CENTER);
+        return panel;
+    }
+
+    private static void addAction(javax.swing.JPopupMenu menu, String name, Runnable action) {
+        JMenuItem item = new JMenuItem(name);
+        item.addActionListener(event -> action.run());
+        menu.add(item);
     }
 
     private void populateCategories() {
-        Object selected = categories.getSelectedItem();
+        String selected = categories.getSelectedValue();
         boolean wasRefreshing = refreshing; refreshing = true;
         try {
-            javax.swing.DefaultComboBoxModel<String> model = new javax.swing.DefaultComboBoxModel<>();
-            model.addElement("All");
+            javax.swing.DefaultListModel<String> model = new javax.swing.DefaultListModel<>();
+            model.addElement("All settings");
             LinkedHashSet<String> values = new LinkedHashSet<>();
             for (var descriptor : application.search("")) values.add(descriptor.category());
             values.stream().sorted().forEach(model::addElement);
-            categories.setModel(model); categories.setSelectedItem(selected == null ? "All" : selected);
+            categories.setModel(model);
+            if (selected != null) categories.setSelectedValue(selected, true);
             if (categories.getSelectedIndex() < 0) categories.setSelectedIndex(0);
         } finally { refreshing = wasRefreshing; }
     }
@@ -174,13 +207,13 @@ final class SettingsEditorDialog extends JDialog {
         refreshing = true;
         try {
             theme = DialogTheme.from(editor.configManager);
-            String category = (String) categories.getSelectedItem();
+            String category = categories.getSelectedIndex() > 0 ? categories.getSelectedValue() : null;
             var catalog = application.search("");
             var keys = new java.util.HashSet<String>();
             for (var descriptor : catalog) keys.add(descriptor.key());
             resetButtons.keySet().retainAll(keys);
             List<SettingsApplication.Setting> descriptors = application.search(search.getText()).stream()
-                .filter(d -> category == null || "All".equals(category) || category.equals(d.category()))
+                .filter(d -> category == null || category.equals(d.category()))
                 .filter(d -> !modifiedOnly.isSelected() || !d.currentValue().equals(d.defaultValue())).toList();
             boolean restyle = settings.showRows(catalog, descriptors,
                 List.of(theme, editor.resolveUiFont(), editor.configManager.getUiZoom(), editor.configManager.getUiDensity()),
@@ -258,23 +291,28 @@ final class SettingsEditorDialog extends JDialog {
         AccessibilitySupport.describe(input, descriptor.key(), descriptor.description() + " Current value: " + descriptor.currentValue());
         input.putClientProperty("shed.setting.key", descriptor.key());
         if (invalidKeys.contains(descriptor.key())) input.putClientProperty("shed.invalid", true);
-        JButton reset = new JButton("Reset"); reset.setName("settings.reset." + descriptor.key());
+        JButton reset = FlatWorkbenchControls.button("Reset"); reset.setName("settings.reset." + descriptor.key());
         reset.setEnabled(!descriptor.currentValue().equals(descriptor.defaultValue()) || drafts.containsKey(descriptor.key()));
         resetButtons.put(descriptor.key(), reset);
         reset.setToolTipText("Reset " + descriptor.key() + " to its default value");
         AccessibilitySupport.describe(reset, "Reset " + descriptor.key(), "Restore this setting to its default value through the normal settings operation.");
         reset.addActionListener(event -> persist(descriptor.key(), descriptor.defaultValue()));
-        JPanel controls = new JPanel(new BorderLayout(uiPixels(8), 0)); controls.setOpaque(false);
-        controls.add(input, BorderLayout.CENTER); controls.add(reset, BorderLayout.EAST);
-        if (input instanceof JCheckBox box) box.setText(settingTitle(descriptor.key()));
-        else top.add(name, BorderLayout.NORTH);
-        top.add(controls, BorderLayout.CENTER);
+        if (input instanceof JCheckBox box) {
+            box.setText(settingTitle(descriptor.key()));
+            top.add(input, BorderLayout.CENTER);
+            top.add(reset, BorderLayout.EAST);
+        } else {
+            JPanel controls = new JPanel(new BorderLayout(uiPixels(8), 0));
+            controls.setOpaque(false);
+            controls.add(input, BorderLayout.CENTER);
+            controls.add(reset, BorderLayout.EAST);
+            top.add(name, BorderLayout.CENTER);
+            top.add(controls, BorderLayout.EAST);
+        }
         panel.add(top, BorderLayout.NORTH);
         String defaultValue = descriptor.defaultValue();
-        String shownDefault = defaultValue.length() > 70 ? defaultValue.substring(0, 67) + "…" : defaultValue;
-        String detailText = descriptor.description() + " Default: " + defaultValue + ". " + descriptor.applyBehavior();
-        JLabel detail = new JLabel("<html>" + escape(descriptor.key()) + "<br>" + escape(descriptor.description()) + "<br>Default: "
-            + escape(shownDefault) + " · " + escape(descriptor.applyBehavior()) + "</html>");
+        String detailText = descriptor.key() + " · " + descriptor.description() + " Default: " + defaultValue + ". " + descriptor.applyBehavior();
+        JLabel detail = new JLabel("<html>" + escape(descriptor.description()) + "</html>");
         detail.setToolTipText(detailText);
         detail.putClientProperty("shed.setting.description", Boolean.TRUE);
         AccessibilitySupport.describe(detail, descriptor.key() + " description", detailText);
@@ -317,8 +355,7 @@ final class SettingsEditorDialog extends JDialog {
             combo.addActionListener(event -> { if (!refreshing && combo.getSelectedItem() != null) persist(descriptor.key(), String.valueOf(combo.getSelectedItem())); });
             return combo;
         }
-        JTextField field = new JTextField(drafts.getOrDefault(descriptor.key(), descriptor.currentValue()));
-        field.setColumns(22);
+        JTextField field = new JTextField(drafts.getOrDefault(descriptor.key(), descriptor.currentValue()), 16);
         field.getDocument().addDocumentListener(new DocumentListener() {
             private void changed() { drafts.put(descriptor.key(), field.getText()); }
             public void insertUpdate(DocumentEvent event) { changed(); }

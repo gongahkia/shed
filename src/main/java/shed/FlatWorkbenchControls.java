@@ -1,0 +1,83 @@
+package shed;
+
+import com.formdev.flatlaf.FlatClientProperties;
+import com.formdev.flatlaf.ui.FlatButtonBorder;
+import com.formdev.flatlaf.ui.FlatButtonUI;
+import com.formdev.flatlaf.ui.FlatTextBorder;
+import com.formdev.flatlaf.ui.FlatTextFieldUI;
+import java.awt.Insets;
+import javax.swing.AbstractButton;
+import javax.swing.Icon;
+import javax.swing.JButton;
+import javax.swing.JTextField;
+import javax.swing.UIManager;
+
+/** FlatLaf controls for workbench screens that use the active Shed palette. */
+final class FlatWorkbenchControls {
+    private FlatWorkbenchControls() { }
+
+    static JButton button(String text) { return button(text, null); }
+
+    static JButton button(String text, Icon icon) {
+        return new JButton(text, icon) {
+            @Override public void updateUI() {
+                setUI(new FlatButtonUI(false) {
+                    @Override protected void installDefaults(AbstractButton button) {
+                        super.installDefaults(button);
+                        hoverBackground = UIManager.getColor("shed.surface");
+                        pressedBackground = UIManager.getColor("shed.selection");
+                        button.setBorder(new ButtonBorder());
+                        int vertical = WorkbenchStyle.px(5);
+                        int horizontal = WorkbenchStyle.px(10);
+                        button.setMargin(new Insets(vertical, horizontal, vertical, horizontal));
+                    }
+                });
+            }
+        };
+    }
+
+    static JTextField search(String placeholder) {
+        JTextField field = new JTextField() {
+            @Override public void updateUI() {
+                setUI(new FlatTextFieldUI() {
+                    @Override protected void installDefaults() {
+                        super.installDefaults();
+                        placeholderForeground = UIManager.getColor("shed.muted");
+                        iconTextGap = 6;
+                        getComponent().setBorder(new SearchBorder());
+                    }
+                });
+            }
+        };
+        field.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, placeholder);
+        field.putClientProperty(FlatClientProperties.TEXT_FIELD_LEADING_ICON, WorkbenchIcons.SEARCH);
+        field.setMargin(new Insets(6, 8, 6, 8));
+        return field;
+    }
+
+    private static final class ButtonBorder extends FlatButtonBorder {
+        ButtonBorder() {
+            arc = 8;
+            focusWidth = 1;
+            borderWidth = 1;
+            borderColor = UIManager.getColor("shed.border");
+            focusColor = UIManager.getColor("shed.focus");
+            focusedBorderColor = focusColor;
+            toolbarFocusColor = focusColor;
+            toolbarMargin = new Insets(3, 3, 3, 3);
+            toolbarSpacingInsets = new Insets(1, 2, 1, 2);
+        }
+    }
+
+    private static final class SearchBorder extends FlatTextBorder {
+        SearchBorder() {
+            focusWidth = 1;
+            borderWidth = 1;
+            borderColor = UIManager.getColor("shed.border");
+            focusColor = UIManager.getColor("shed.focus");
+            focusedBorderColor = focusColor;
+        }
+
+        @Override protected int getArc(java.awt.Component component) { return 8; }
+    }
+}

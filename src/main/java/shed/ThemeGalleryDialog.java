@@ -6,6 +6,7 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
+import java.awt.FlowLayout;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -51,20 +52,20 @@ final class ThemeGalleryDialog extends JDialog {
     private final ThemeSwatchGrid swatchGrid = new ThemeSwatchGrid();
     private final JLabel title = new JLabel();
     private final JLabel status = new JLabel();
-    private final JButton applyAndSave = new JButton("Apply and Save");
-    private final JButton previewInApp = new JButton("Preview in App");
+    private final JButton applyAndSave = FlatWorkbenchControls.button("Apply Theme");
+    private final JButton previewInApp = FlatWorkbenchControls.button("Preview in App");
     private final OpenVsxThemeService registry;
     private final JTabbedPane sources = new JTabbedPane();
-    private final JTextField query = new JTextField(18);
-    private final JButton search = new JButton("Search");
+    private final JTextField query = FlatWorkbenchControls.search("Search Open VSX");
+    private final JButton search = FlatWorkbenchControls.button("Search");
     private final DefaultListModel<OpenVsxThemeService.Extension> results = new DefaultListModel<>();
     private final JList<OpenVsxThemeService.Extension> discoveries = new JList<>(results);
-    private final JButton download = new JButton("Load Theme Previews");
-    private final JButton install = new JButton("Install Package");
-    private final JButton remove = new JButton("Remove Package");
-    private final JButton license = new JButton("License");
+    private final JButton download = FlatWorkbenchControls.button("Load Previews");
+    private final JButton install = FlatWorkbenchControls.button("Install Package");
+    private final JButton remove = FlatWorkbenchControls.button("Remove Package");
+    private final JButton license = FlatWorkbenchControls.button("License");
     private final JComboBox<ImportedTheme> variants = new JComboBox<>();
-    private final JTextArea details = new JTextArea(4, 32);
+    private final JTextArea details = new JTextArea(2, 32);
     private OpenVsxThemeService.Download loaded;
     private int jobId = -1;
     private int request;
@@ -96,13 +97,13 @@ final class ThemeGalleryDialog extends JDialog {
         super(editor, "Theme Gallery", false);
         this.editor = editor;
         this.registry = registry;
+        setName("appearance.themes");
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         KeyboardFocusSupport.installEscape(getRootPane(), this::dispose);
-        setLayout(new BorderLayout(8, 8));
-        add(header(), BorderLayout.NORTH);
+        setContentPane(PopupMotion.panel(editor.getRootPane(), new BorderLayout()));
         add(content(), BorderLayout.CENTER);
         add(actions(), BorderLayout.SOUTH);
-        editor.editorUiController.prepareDialog(this, 1080, 690);
+        editor.editorUiController.prepareDialog(this, 1080, 610);
         pack();
         setLocationRelativeTo(editor);
         loadThemes();
@@ -112,16 +113,8 @@ final class ThemeGalleryDialog extends JDialog {
         });
     }
 
-    private JPanel header() {
-        JPanel panel = new JPanel(new BorderLayout(8, 2));
-        panel.setBorder(BorderFactory.createEmptyBorder(8, 8, 0, 8));
-        title.setFont(title.getFont().deriveFont(Font.BOLD));
-        panel.add(title, BorderLayout.NORTH);
-        panel.add(status, BorderLayout.SOUTH);
-        return panel;
-    }
-
     private JSplitPane content() {
+        themes.setName("themes.installed");
         themes.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         themes.setCellRenderer(new ThemeCellRenderer());
         themes.addListSelectionListener(event -> {
@@ -138,19 +131,25 @@ final class ThemeGalleryDialog extends JDialog {
         });
         AccessibilitySupport.describe(themes, "Installed themes", "Built-in and imported themes. Select to preview, apply or remove an imported package.");
         JScrollPane list = new JScrollPane(themes);
-        list.setPreferredSize(new Dimension(310, 500));
+        list.setPreferredSize(editor.editorUiController.scaleUiDimension(270, 500));
+        sources.setName("themes.sources");
         sources.addTab("Installed", list);
         sources.addTab("Discover", discovery());
         sources.addChangeListener(event -> {
             cancelPreview();
             if (sources.getSelectedIndex() == 0) updateSelection();
-            else showDiscovery();
+            else {
+                status.setText(" ");
+                showDiscovery();
+            }
         });
 
-        JPanel preview = new JPanel(new BorderLayout(8, 8));
-        preview.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 8));
-        codePreview.setBorder(BorderFactory.createTitledBorder("Editor preview"));
-        swatchGrid.setBorder(BorderFactory.createTitledBorder("Palette"));
+        int padding = WorkbenchStyle.px(12);
+        JPanel preview = new JPanel(new BorderLayout(0, padding));
+        preview.setBorder(BorderFactory.createEmptyBorder(padding, padding, padding, padding));
+        codePreview.setName("themes.preview");
+        codePreview.setBorder(BorderFactory.createLineBorder(editor.configManager.getSubtleBorderColor()));
+        swatchGrid.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, editor.configManager.getSubtleBorderColor()));
         variants.setVisible(false);
         variants.setRenderer(new DefaultListCellRenderer() {
             @Override public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focus) {
@@ -159,19 +158,25 @@ final class ThemeGalleryDialog extends JDialog {
         });
         variants.addActionListener(event -> showDownloadedTheme());
         AccessibilitySupport.describe(variants, "Package theme variant", "Choose a downloaded palette to inspect before installing.");
-        preview.add(variants, BorderLayout.NORTH);
+        JPanel previewHeader = new JPanel(new BorderLayout(0, WorkbenchStyle.px(6)));
+        title.setFont(editor.resolveUiFont().deriveFont(Font.BOLD, (float) WorkbenchStyle.px(18)));
+        previewHeader.add(title, BorderLayout.NORTH);
+        previewHeader.add(variants, BorderLayout.SOUTH);
+        preview.add(previewHeader, BorderLayout.NORTH);
         preview.add(codePreview, BorderLayout.CENTER);
-        JPanel lower = new JPanel(new BorderLayout(8, 8));
+        JPanel lower = new JPanel(new BorderLayout(0, WorkbenchStyle.px(6)));
         lower.add(swatchGrid, BorderLayout.NORTH);
         details.setEditable(false);
         details.setLineWrap(true);
         details.setWrapStyleWord(true);
         AccessibilitySupport.describe(details, "Theme source and compatibility", "Publisher, license, repository and color translation limitations.");
-        lower.add(new JScrollPane(details), BorderLayout.CENTER);
+        JScrollPane themeDetails = new JScrollPane(details);
+        themeDetails.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, editor.configManager.getSubtleBorderColor()));
+        lower.add(themeDetails, BorderLayout.CENTER);
         preview.add(lower, BorderLayout.SOUTH);
         JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, sources, preview);
-        split.setResizeWeight(0.31);
-        split.setDividerLocation(310);
+        split.setResizeWeight(0.28);
+        split.setDividerLocation(WorkbenchStyle.px(270));
         return split;
     }
 
@@ -183,19 +188,29 @@ final class ThemeGalleryDialog extends JDialog {
         previewInApp.setToolTipText("Temporarily preview in this workbench without saving. Close or cancel to restore.");
         applyAndSave.addActionListener(event -> applyAndSaveSelection());
         applyAndSave.setToolTipText("Use this theme now and save it to ~/.shed/config.toml.");
-        JButton close = new JButton("Close");
+        JButton close = FlatWorkbenchControls.button("Close");
         close.addActionListener(event -> dispose());
-        JPanel panel = new JPanel();
-        panel.add(previewInApp);
-        panel.add(applyAndSave);
+        JPanel panel = new JPanel(new WrappingFlowLayout(new FlowLayout(FlowLayout.TRAILING,
+            WorkbenchStyle.px(6), WorkbenchStyle.px(4))));
         install.addActionListener(event -> installPackage());
         remove.addActionListener(event -> removePackage());
         license.addActionListener(event -> showLicense());
-        panel.add(install);
         panel.add(remove);
         panel.add(license);
+        panel.add(install);
         panel.add(close);
-        return panel;
+        panel.add(previewInApp);
+        panel.add(applyAndSave);
+        JPanel footer = new JPanel(new BorderLayout(WorkbenchStyle.px(8), 0));
+        footer.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(1, 0, 0, 0, editor.configManager.getSubtleBorderColor()),
+            BorderFactory.createEmptyBorder(WorkbenchStyle.px(4), WorkbenchStyle.px(12),
+                WorkbenchStyle.px(4), WorkbenchStyle.px(8))));
+        status.putClientProperty("shed.muted", true);
+        status.addPropertyChangeListener("text", event -> status.setToolTipText(status.getText().strip()));
+        footer.add(status, BorderLayout.CENTER);
+        footer.add(panel, BorderLayout.EAST);
+        return footer;
     }
 
     private void loadThemes() {
@@ -220,8 +235,10 @@ final class ThemeGalleryDialog extends JDialog {
         ThemePreview preview = themes.getSelectedValue();
         if (preview == null) return;
         boolean active = preview.id().equals(editor.configManager.getThemeId());
-        title.setText(preview.displayName() + (active ? " — active" : ""));
-        status.setText(preview.id() + "    :theme " + preview.id());
+        title.setText(preview.displayName());
+        status.setText(active ? "Current theme" : " ");
+        previewInApp.setVisible(true);
+        applyAndSave.setVisible(true);
         applyAndSave.setEnabled(true);
         ImportedTheme imported = editor.configManager.importedTheme(preview.id());
         codePreview.setTheme(preview, imported);
@@ -232,7 +249,7 @@ final class ThemeGalleryDialog extends JDialog {
         remove.setEnabled(jobId < 0 && imported != null && !packageInUse(imported.packageId()));
         remove.setToolTipText("Remove this package after applying and saving a different theme.");
         license.setVisible(imported != null);
-        details.setText(imported == null ? "Built into Shed. Available offline." : description(imported));
+        details.setText(imported == null ? "Built-in theme" : description(imported));
         details.setCaretPosition(0);
         previewInApp.setEnabled(true);
         if (previewLease != null) previewSelectedTheme();
@@ -284,8 +301,10 @@ final class ThemeGalleryDialog extends JDialog {
     }
 
     private JPanel discovery() {
-        JPanel panel = new JPanel(new BorderLayout(8, 8));
-        JPanel searchBar = new JPanel(new BorderLayout(6, 0));
+        JPanel panel = new JPanel(new BorderLayout(0, WorkbenchStyle.px(8)));
+        int padding = WorkbenchStyle.px(8);
+        panel.setBorder(BorderFactory.createEmptyBorder(padding, padding, padding, padding));
+        JPanel searchBar = new JPanel(new BorderLayout(WorkbenchStyle.px(6), 0));
         searchBar.add(query, BorderLayout.CENTER);
         searchBar.add(search, BorderLayout.EAST);
         query.setToolTipText("Search color themes on Open VSX");
@@ -294,6 +313,14 @@ final class ThemeGalleryDialog extends JDialog {
         search.addActionListener(event -> searchRegistry());
         panel.add(searchBar, BorderLayout.NORTH);
         discoveries.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        WorkbenchStyle.emptyText(discoveries, "Search by theme or publisher");
+        discoveries.setCellRenderer(new DefaultListCellRenderer() {
+            @Override public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                    boolean selected, boolean focused) {
+                Object label = value instanceof OpenVsxThemeService.Extension entry ? entry.displayName() : value;
+                return super.getListCellRendererComponent(list, label, index, selected, focused);
+            }
+        });
         AccessibilitySupport.describe(discoveries, "Open VSX theme packages", "Choose a package and load its theme previews.");
         discoveries.addListSelectionListener(event -> {
             if (event.getValueIsAdjusting()) return;
@@ -336,6 +363,8 @@ final class ThemeGalleryDialog extends JDialog {
         if (sources.getSelectedIndex() != 1) return;
         previewInApp.setEnabled(false);
         applyAndSave.setEnabled(false);
+        previewInApp.setVisible(false);
+        applyAndSave.setVisible(false);
         install.setVisible(true);
         install.setEnabled(jobId < 0 && loaded != null);
         install.setText(loaded != null && editor.configManager.importedTheme(loaded.themes().getFirst().id()) != null ? "Update Package" : "Install Package");
@@ -344,9 +373,9 @@ final class ThemeGalleryDialog extends JDialog {
         download.setEnabled(jobId < 0 && discoveries.getSelectedValue() != null);
         variants.setVisible(loaded != null);
         OpenVsxThemeService.Extension selected = discoveries.getSelectedValue();
-        title.setText(selected == null ? "Discover themes on Open VSX" : selected.displayName());
-        details.setText(selected == null ? "Search Open VSX to find community color themes. Network access starts only when you search."
-            : selected.id() + " · " + selected.version() + "\n" + selected.description() + "\nLoad previews to inspect the license and adapted colors.");
+        title.setText(selected == null ? "Discover themes" : selected.displayName());
+        details.setText(selected == null ? ""
+            : selected.id() + " · " + selected.version() + "\n" + selected.description());
         details.setCaretPosition(0);
         if (loaded == null) {
             codePreview.setTheme(null);
@@ -494,7 +523,7 @@ final class ThemeGalleryDialog extends JDialog {
             status.setText("Error saving config: " + error.getMessage());
             return;
         }
-        title.setText(preview.displayName() + " — active");
+        title.setText(preview.displayName());
         applyAndSave.setEnabled(true);
         themes.repaint();
         codePreview.repaint();
@@ -589,7 +618,7 @@ final class ThemeGalleryDialog extends JDialog {
                 g.setColor(theme.insert());
                 g.fillRect(gutter, height - footerHeight, width - gutter, footerHeight);
                 g.setColor(readable(theme.insert()));
-                g.drawString("INSERT  Preview palette — apply to use", gutter + WorkbenchStyle.px(12),
+                g.drawString("INSERT   ·   Ln 3, Col 5", gutter + WorkbenchStyle.px(12),
                     height - footerHeight + (footerHeight - metrics.getHeight()) / 2 + metrics.getAscent());
             } finally {
                 g.dispose();
@@ -626,8 +655,8 @@ final class ThemeGalleryDialog extends JDialog {
             var insets = getInsets();
             int textHeight = getFontMetrics(getFont().deriveFont(Font.BOLD)).getHeight()
                 + getFontMetrics(getFont().deriveFont(Font.PLAIN)).getHeight();
-            int rowsHeight = 2 * (textHeight + WorkbenchStyle.px(26));
-            return new Dimension(WorkbenchStyle.px(610), Math.max(WorkbenchStyle.px(180), rowsHeight + insets.top + insets.bottom));
+            int rowsHeight = 2 * (textHeight + WorkbenchStyle.px(14));
+            return new Dimension(WorkbenchStyle.px(560), rowsHeight + insets.top + insets.bottom);
         }
 
         @Override
@@ -644,39 +673,40 @@ final class ThemeGalleryDialog extends JDialog {
                 g.translate(insets.left, insets.top);
                 g.clipRect(0, 0, contentWidth, contentHeight);
                 g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 Font headingFont = getFont().deriveFont(Font.BOLD);
                 Font valueFont = getFont().deriveFont(Font.PLAIN);
                 FontMetrics headingMetrics = g.getFontMetrics(headingFont);
                 FontMetrics valueMetrics = g.getFontMetrics(valueFont);
-                int padding = WorkbenchStyle.px(10);
+                int padding = WorkbenchStyle.px(6);
+                int chip = WorkbenchStyle.px(18);
                 for (int index = 0; index < SWATCHES.size(); index++) {
                     int column = index % columns, row = index / columns;
                     int x = column * contentWidth / columns, y = row * contentHeight / rows;
                     int width = (column + 1) * contentWidth / columns - x;
                     int height = (row + 1) * contentHeight / rows - y;
                     Color color = SWATCHES.get(index).color().apply(theme);
-                    Color text = readable(color);
-                    g.setColor(color);
-                    g.fillRect(x, y, width, height);
-                    g.setColor(text);
-                    g.setFont(headingFont);
-                    g.drawString(SWATCHES.get(index).label(), x + padding, y + padding + headingMetrics.getAscent());
-                    g.setFont(valueFont);
-                    g.drawString(hex(color), x + padding,
-                        y + padding + headingMetrics.getHeight() + WorkbenchStyle.px(6) + valueMetrics.getAscent());
-                    g.setColor(blend(text, color, 0.50));
-                    g.drawRect(x, y, width - 1, height - 1);
+                    Graphics2D tile = (Graphics2D) g.create(x, y, width, height);
+                    try {
+                        tile.setColor(color);
+                        tile.fillRoundRect(padding, padding, chip, chip, padding, padding);
+                        tile.setColor(javax.swing.UIManager.getColor("shed.border"));
+                        tile.drawRoundRect(padding, padding, chip, chip, padding, padding);
+                        int textX = padding * 2 + chip;
+                        tile.setColor(getForeground());
+                        tile.setFont(headingFont);
+                        tile.drawString(SWATCHES.get(index).label(), textX, padding + headingMetrics.getAscent());
+                        tile.setColor(javax.swing.UIManager.getColor("shed.muted"));
+                        tile.setFont(valueFont);
+                        tile.drawString(hex(color), textX, padding + headingMetrics.getHeight() + valueMetrics.getAscent());
+                    } finally {
+                        tile.dispose();
+                    }
                 }
             } finally {
                 g.dispose();
             }
         }
 
-        private static Color blend(Color first, Color second, double ratio) {
-            double amount = Math.max(0.0, Math.min(1.0, ratio));
-            return new Color((int) Math.round(first.getRed() * (1.0 - amount) + second.getRed() * amount),
-                (int) Math.round(first.getGreen() * (1.0 - amount) + second.getGreen() * amount),
-                (int) Math.round(first.getBlue() * (1.0 - amount) + second.getBlue() * amount));
-        }
     }
 }

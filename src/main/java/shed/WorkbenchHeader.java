@@ -1,8 +1,6 @@
 package shed;
 
 import com.formdev.flatlaf.FlatClientProperties;
-import com.formdev.flatlaf.ui.FlatButtonBorder;
-import com.formdev.flatlaf.ui.FlatButtonUI;
 import java.awt.*;
 import java.util.Map;
 import javax.swing.*;
@@ -37,11 +35,7 @@ final class WorkbenchHeader extends JPanel {
     }
 
     private JButton action(JPanel group, String name, String label, Icon icon, Runnable action) {
-        JButton button = new JButton(label, icon) {
-            @Override public void updateUI() {
-                setUI(new HeaderButtonUI());
-            }
-        };
+        JButton button = FlatWorkbenchControls.button(label, icon);
         button.setName("workbench." + name.toLowerCase(java.util.Locale.ROOT).replace(' ', '.'));
         if (label == null) button.putClientProperty(FlatClientProperties.BUTTON_TYPE,
             FlatClientProperties.BUTTON_TYPE_TOOLBAR_BUTTON);
@@ -50,30 +44,6 @@ final class WorkbenchHeader extends JPanel {
         if (action != null) button.addActionListener(event -> action.run());
         group.add(button);
         return button;
-    }
-
-    /** Supply toolbar padding locally because the other screens still use Shed's Swing defaults. */
-    private static final class HeaderButtonUI extends FlatButtonUI {
-        HeaderButtonUI() { super(false); }
-
-        @Override protected void installDefaults(AbstractButton button) {
-            super.installDefaults(button);
-            button.setBorder(new HeaderButtonBorder());
-        }
-    }
-
-    private static final class HeaderButtonBorder extends FlatButtonBorder {
-        HeaderButtonBorder() {
-            arc = 8;
-            focusWidth = 1;
-            borderWidth = 1;
-            borderColor = UIManager.getColor("shed.border");
-            focusColor = UIManager.getColor("shed.focus");
-            focusedBorderColor = focusColor;
-            toolbarFocusColor = focusColor;
-            toolbarMargin = new Insets(3, 3, 3, 3);
-            toolbarSpacingInsets = new Insets(1, 2, 1, 2);
-        }
     }
 
     private JPopupMenu splitMenu() {

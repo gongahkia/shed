@@ -2,17 +2,21 @@ package shed;
 
 import java.awt.*;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.swing.*;
 import javax.swing.plaf.basic.BasicListUI;
 
-/** A document switcher independent of the editor's pane layout. All opens are retained. */
+/** A shared document switcher. All opens are retained across editor panes. */
 final class OpenEditorsBar extends JPanel {
-    private record Entry(DocumentWorkspace.Id id, String label, String path, boolean dirty) { }
+    private static final int DRAG_THRESHOLD = java.awt.dnd.DragSource.getDragThreshold();
+    private record Entry(DocumentWorkspace.Id id, String label, String path, boolean dirty, boolean shared) { }
     private record TabFrame(Entry entry, Rectangle bounds, float opacity, boolean selected) { }
     private final Texteditor editor;
     private final DocumentWorkspace documents;
@@ -26,22 +30,58 @@ final class OpenEditorsBar extends JPanel {
             int index = locationToIndex(event.getPoint());
             if (index < 0) return null;
             Entry entry = model.get(index);
-            return "File: " + entry.path() + (entry.dirty() ? " · Unsaved changes" : "");
+            String pane = entry.shared() && isSelectedIndex(index) ? " · Active in pane " + focusedPaneNumber : "";
+            return "File: " + entry.path() + (entry.dirty() ? " · Unsaved changes" : "") + pane;
         }
 
-        @Override protected void processMouseEvent(java.awt.event.MouseEvent event){
-            if(javax.swing.SwingUtilities.isLeftMouseButton(event)){
-                int index=locationToIndex(event.getPoint());var bounds=index<0?null:getCellBounds(index,index);
-                if(closeHit(bounds,event.getPoint(),controlHeight())){
-                    if(event.getID()==java.awt.event.MouseEvent.MOUSE_PRESSED)closeEntry(model.get(index));event.consume();return;
+        @Override protected void processMouseEvent(MouseEvent event) {
+            if (SwingUtilities.isLeftMouseButton(event)) {
+                if (event.getID() == MouseEvent.MOUSE_RELEASED && dragId != null) {
+                    int clicked = dragging ? -1 : draggedIndex();
+                    if (dragging) updateDragPointer(event);
+                    endDrag();
+                    if (clicked >= 0) select(clicked);
+                    event.consume();
+                    return;
+                }
+                int index = locationToIndex(event.getPoint());
+                Rectangle bounds = index < 0 ? null : getCellBounds(index, index);
+                if (closeHit(bounds, event.getPoint(), controlHeight())) {
+                    if (event.getID() == MouseEvent.MOUSE_PRESSED) closeEntry(model.get(index));
+                    event.consume();
+                    return;
+                }
+                if (event.getID() == MouseEvent.MOUSE_PRESSED && index >= 0 && model.size() > 1
+                    && event.getModifiersEx() == MouseEvent.BUTTON1_DOWN_MASK) {
+                    dragId = model.get(index).id();
+                    dragGrabX = event.getX() - bounds.x;
+                    dragPressX = event.getX() - scroll.getViewport().getViewPosition().x;
+                    requestFocusInWindow();
+                    event.consume();
+                    return;
                 }
             }
             super.processMouseEvent(event);
+        }
+
+        @Override protected void processMouseMotionEvent(MouseEvent event) {
+            if (event.getID() == MouseEvent.MOUSE_DRAGGED && dragId != null) {
+                updateDragPointer(event);
+                event.consume();
+                return;
+            }
+            super.processMouseMotionEvent(event);
         }
     };
     private final JScrollPane scroll;
     private List<Entry> entries = List.of();
     private boolean refreshing;
+    private int focusedPaneNumber;
+    private int paneLabelWidth;
+    private DocumentWorkspace.Id dragId;
+    private boolean dragging;
+    private int dragPressX, dragGrabX, dragPointerX;
+    private final Timer dragScroll = new Timer(35, event -> scrollWhileDragging());
 
     OpenEditorsBar(Texteditor editor) {
         super(new BorderLayout(4, 0));
@@ -52,16 +92,36 @@ final class OpenEditorsBar extends JPanel {
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         list.setToolTipText("");
         list.setCellRenderer(new DefaultListCellRenderer() {
-            @Override protected void paintComponent(java.awt.Graphics graphics){
-                super.paintComponent(graphics);var icon=WorkbenchIcons.CLOSE;
+            private String paneLabel = "";
+
+            @Override public boolean isOpaque() { return true; }
+
+            @Override protected void paintComponent(Graphics graphics) {
+                super.paintComponent(graphics);
+                if (!paneLabel.isEmpty()) {
+                    Color original = graphics.getColor();
+                    graphics.setColor(editor.configManager.getMutedForegroundColor());
+                    int x = getWidth() - controlHeight() - paneLabelWidth + paneLabelPadding();
+                    int y = getBaseline(getWidth(), getHeight());
+                    graphics.drawString(paneLabel, x, y);
+                    graphics.setColor(original);
+                }
+                var icon = WorkbenchIcons.CLOSE;
                 icon.paintIcon(this,graphics,getWidth()-controlHeight()+(controlHeight()-icon.getIconWidth())/2,(getHeight()-icon.getIconHeight())/2);
             }
             @Override public java.awt.Component getListCellRendererComponent(JList<?> source, Object value, int index, boolean selected, boolean focused) {
                 super.getListCellRendererComponent(source, value, index, selected, focused);
                 putClientProperty("html.disable", true);
+                int paneSpace = 0;
+                paneLabel = "";
                 if (value instanceof Entry entry) {
                     setText((entry.dirty() ? "● " : "") + entry.label());
-                    getAccessibleContext().setAccessibleName(entry.label() + (entry.dirty() ? ", unsaved changes" : "") + ", " + entry.path());
+                    if (entry.shared()) {
+                        paneSpace = paneLabelWidth;
+                        if (selected) paneLabel = "Pane " + focusedPaneNumber;
+                    }
+                    String pane = paneLabel.isEmpty() ? "" : ", active in pane " + focusedPaneNumber;
+                    getAccessibleContext().setAccessibleName(entry.label() + (entry.dirty() ? ", unsaved changes" : "") + pane + ", " + entry.path());
                 }
                 var config = editor.configManager;
                 setBackground(selected ? config.getNormalColor() : config.getStatusBarBackground());
@@ -72,7 +132,7 @@ final class OpenEditorsBar extends JPanel {
                     focused ? BorderFactory.createLineBorder(config.getFocusColor(), zoomLine)
                         : BorderFactory.createMatteBorder(0, 0, selected ? zoomLine : 1, 0, edge),
                     BorderFactory.createEmptyBorder(0, UiZoom.scale(config.getUiDensity().tabHorizontal, config.getUiZoom()),
-                        0, controlHeight())));
+                        0, controlHeight() + paneSpace)));
                 return this;
             }
         });
@@ -99,7 +159,7 @@ final class OpenEditorsBar extends JPanel {
         bind(KeyEvent.VK_HOME, "first", () -> select(0));
         bind(KeyEvent.VK_END, "last", () -> select(model.size() - 1));
         KeyboardFocusSupport.installEscape(this, () -> focusSurface());
-        AccessibilitySupport.describe(list, "Open editors", "Left and Right switch documents in the active pane. Enter returns to editing. Delete closes with confirmation for unsaved changes.");
+        AccessibilitySupport.describe(list, "Open editors", "Drag tabs to reorder them. Left and Right switch documents in the active pane. Enter returns to editing. Delete closes with confirmation for unsaved changes.");
         refreshAppearance();
     }
 
@@ -131,7 +191,9 @@ final class OpenEditorsBar extends JPanel {
         list.setForeground(editor.configManager.getStatusBarForeground());
         list.setSelectionBackground(editor.configManager.getSelectionColor());
         list.setSelectionForeground(editor.configManager.getSelectionTextColor());
-        setVisible(!editor.goyoModeEnabled && editor.configManager.getOpenEditorsVisible());
+        boolean visible = !editor.goyoModeEnabled && editor.configManager.getOpenEditorsVisible();
+        if (!visible) endDrag();
+        setVisible(visible);
         refresh();
     }
 
@@ -144,6 +206,7 @@ final class OpenEditorsBar extends JPanel {
 
     void refresh() {
         if (!isVisible()) return;
+        Set<DocumentWorkspace.Id> shared = sharedDocuments();
         List<Entry> next = new ArrayList<>();
         List<DocumentWorkspace.Document> snapshot = documents.documents();
         var labels = DocumentLabels.forDocuments(snapshot);
@@ -151,7 +214,7 @@ final class OpenEditorsBar extends JPanel {
             var document = snapshot.get(index);
             String name = labels.get(document.id());
             String path = document.path() == null || document.path().isBlank() ? name : document.path();
-            next.add(new Entry(document.id(), name, path, document.modified()));
+            next.add(new Entry(document.id(), name, path, document.modified(), shared.contains(document.id())));
         }
         refreshing = true;
         try {
@@ -168,15 +231,110 @@ final class OpenEditorsBar extends JPanel {
                 model.clear();
                 model.addAll(entries);
             }
+            int labelWidth = shared.isEmpty() ? 0 : measurePaneLabel();
+            if (paneLabelWidth != labelWidth) {
+                paneLabelWidth = labelWidth;
+                tabs.invalidateWidths();
+            }
             int selected = -1;
             var active = documents.activeDocument();
             for (int index = 0; index < entries.size(); index++) if (active != null && entries.get(index).id().equals(active.id())) selected = index;
-            if (list.getSelectedIndex() != selected) { list.setSelectedIndex(selected); if (selected >= 0) list.ensureIndexIsVisible(selected); }
+            int pane = editor.activePaneIndex + 1;
+            if (focusedPaneNumber != pane) {
+                focusedPaneNumber = pane;
+                if (selected >= 0 && entries.get(selected).shared()) list.repaint(list.getVisibleRect());
+            }
+            if (list.getSelectedIndex() != selected) {
+                list.setSelectedIndex(selected);
+                if (selected >= 0 && !dragging) list.ensureIndexIsVisible(selected);
+            }
             if (!before.isEmpty()) tabs.animate(before);
         } finally { refreshing = false; }
     }
 
+    private Set<DocumentWorkspace.Id> sharedDocuments() {
+        if (editor.editorPanes.size() < 2) return Set.of();
+        Set<DocumentWorkspace.Id> visible = new HashSet<>();
+        Set<DocumentWorkspace.Id> shared = new HashSet<>();
+        for (EditorPane pane : editor.editorPanes) {
+            if (pane.isDisposed() || pane.isHiddenByFocusMode() || pane.getBuffer() == null) continue;
+            DocumentWorkspace.Id id = editor.documentStore.id(pane.getBuffer());
+            if (!visible.add(id)) shared.add(id);
+        }
+        return shared;
+    }
+
+    private int paneLabelPadding() {
+        return UiZoom.scale(6, editor.configManager.getUiZoom());
+    }
+
+    private int measurePaneLabel() {
+        FontMetrics metrics = list.getFontMetrics(list.getFont());
+        int digitWidth = 0;
+        for (char digit = '0'; digit <= '9'; digit++) digitWidth = Math.max(digitWidth, metrics.charWidth(digit));
+        return metrics.stringWidth("Pane ") + digitWidth * Integer.toString(editor.editorPanes.size()).length() + 2 * paneLabelPadding();
+    }
+
     void focusEditors() { setVisible(true); refresh(); list.requestFocusInWindow(); }
+
+    private void updateDragPointer(MouseEvent event) {
+        dragPointerX = event.getX() - scroll.getViewport().getViewPosition().x;
+        if (!dragging && Math.abs(dragPointerX - dragPressX) < DRAG_THRESHOLD) return;
+        dragging = true;
+        reorderDraggedTab();
+        if (!dragScroll.isRunning() && dragScrollStep() != 0) dragScroll.start();
+    }
+
+    private int draggedIndex() {
+        for (int i = 0; i < entries.size(); i++) if (entries.get(i).id().equals(dragId)) return i;
+        return -1;
+    }
+
+    private void reorderDraggedTab() {
+        int index = draggedIndex();
+        if (index < 0) { endDrag(); return; }
+        TabStripUI tabs = (TabStripUI) list.getUI();
+        int target = tabs.dragTarget(index);
+        if (documents.move(dragId, target)) refresh();
+        list.repaint(list.getVisibleRect());
+    }
+
+    private int dragScrollStep() {
+        JViewport viewport = scroll.getViewport();
+        int edge = Math.min(controlHeight(), viewport.getWidth() / 4);
+        int step = Math.max(1, edge / 3);
+        int offset = viewport.getViewPosition().x;
+        int remaining = list.getWidth() - viewport.getWidth() - offset;
+        if (dragPointerX < edge && offset > 0) return -Math.min(step, offset);
+        if (dragPointerX > viewport.getWidth() - edge && remaining > 0) return Math.min(step, remaining);
+        return 0;
+    }
+
+    private void scrollWhileDragging() {
+        int step = dragScrollStep();
+        if (!dragging || !list.isShowing() || step == 0) { dragScroll.stop(); return; }
+        JViewport viewport = scroll.getViewport();
+        Point position = viewport.getViewPosition();
+        position.x += step;
+        viewport.setViewPosition(position);
+        reorderDraggedTab();
+    }
+
+    private void endDrag() {
+        if (dragId == null) return;
+        TabStripUI tabs = (TabStripUI) list.getUI();
+        var before = dragging && list.isShowing() && UiMotion.enabled(list) ? tabs.capture() : Map.<DocumentWorkspace.Id, TabFrame>of();
+        dragId = null;
+        dragging = false;
+        dragScroll.stop();
+        if (!before.isEmpty()) tabs.animate(before);
+        list.repaint(list.getVisibleRect());
+    }
+
+    @Override public void removeNotify() {
+        endDrag();
+        super.removeNotify();
+    }
 
     private int controlHeight() {
         return editor.configManager.getUiDensity().controlHeight(list.getFontMetrics(list.getFont()), editor.configManager.getUiZoom());
@@ -251,8 +409,31 @@ final class OpenEditorsBar extends JPanel {
             return new Rectangle(offsets[index], 0, offsets[index + 1] - offsets[index], controlHeight());
         }
 
+        private Rectangle dragBounds(int index) {
+            Rectangle bounds = settledBounds(index);
+            int x = scroll.getViewport().getViewPosition().x + dragPointerX - dragGrabX;
+            bounds.x = Math.clamp(x, 0, offsets[model.size()] - bounds.width);
+            return bounds;
+        }
+
+        private int dragTarget(int index) {
+            maybeUpdateLayoutState();
+            Rectangle bounds = dragBounds(index);
+            int target = index;
+            while (target > 0 && bounds.x < midpoint(target - 1)) target--;
+            if (target == index) {
+                while (target + 1 < model.size() && bounds.x + bounds.width > midpoint(target + 1)) target++;
+            }
+            return target;
+        }
+
+        private int midpoint(int index) {
+            return offsets[index] + (offsets[index + 1] - offsets[index]) / 2;
+        }
+
         private TabFrame currentFrame(int index) {
             Entry entry = model.get(index);
+            if (dragging && entry.id().equals(dragId)) return new TabFrame(entry, dragBounds(index), 1, list.isSelectedIndex(index));
             Rectangle bounds = settledBounds(index);
             float opacity = 1;
             if (moving()) {
@@ -285,8 +466,9 @@ final class OpenEditorsBar extends JPanel {
             var metrics = list.getFontMetrics(list.getFont());
             offsets = new int[model.size() + 1];
             for (int i = 0; i < model.size(); i++) {
-                int width = metrics.stringWidth("● " + model.get(i).label()) + padding;
-                offsets[i + 1] = offsets[i] + Math.min(maxWidth, width);
+                Entry entry = model.get(i);
+                int width = Math.min(maxWidth, metrics.stringWidth("● " + entry.label()) + padding);
+                offsets[i + 1] = offsets[i] + width + (entry.shared() ? paneLabelWidth : 0);
             }
         }
 
@@ -298,7 +480,9 @@ final class OpenEditorsBar extends JPanel {
         @Override public int locationToIndex(JList<?> source, Point point) {
             maybeUpdateLayoutState();
             if (point.x < 0 || point.y < 0 || point.y >= controlHeight()) return -1;
-            if (moving()) {
+            if (moving() || dragging) {
+                int dragged = dragging ? draggedIndex() : -1;
+                if (dragged >= 0 && currentFrame(dragged).bounds().contains(point)) return dragged;
                 for (int i = model.size() - 1; i >= 0; i--) if (currentFrame(i).bounds().contains(point)) return i;
                 return -1;
             }
@@ -320,7 +504,7 @@ final class OpenEditorsBar extends JPanel {
             maybeUpdateLayoutState();
             int start = Math.min(first, last), end = Math.max(first, last) + 1;
             if (start < 0 || end >= offsets.length) return null;
-            if (moving()) return currentFrame(start).bounds().union(currentFrame(end - 1).bounds());
+            if (moving() || dragging) return currentFrame(start).bounds().union(currentFrame(end - 1).bounds());
             return new Rectangle(offsets[start], 0, offsets[end] - offsets[start], controlHeight());
         }
 
@@ -332,9 +516,13 @@ final class OpenEditorsBar extends JPanel {
             int right = clip == null ? component.getWidth() : clip.x + clip.width;
             graphics.setColor(editor.configManager.getSubtleBorderColor());
             graphics.drawLine(left, height - 1, right, height - 1);
-            if (moving()) {
-                for (TabFrame tab : departing) paintTab(graphics, component, departingFrame(tab), -1, left, right);
-                for (int i = 0; i < model.size(); i++) paintTab(graphics, component, currentFrame(i), i, left, right);
+            if (moving() || dragging) {
+                int dragged = dragging ? draggedIndex() : -1;
+                if (moving()) for (TabFrame tab : departing) paintTab(graphics, component, departingFrame(tab), -1, left, right);
+                for (int i = 0; i < model.size(); i++) {
+                    if (i != dragged) paintTab(graphics, component, currentFrame(i), i, left, right);
+                }
+                if (dragged >= 0) paintTab(graphics, component, currentFrame(dragged), dragged, left, right);
                 return;
             }
             for (int i = indexAt(left); i < model.size() && offsets[i] < right; i++) {

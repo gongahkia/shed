@@ -11,6 +11,7 @@ public interface DocumentWorkspace {
     List<Document> documents();
     Document activeDocument();
     boolean activate(Id id);
+    boolean move(Id id, int index);
     boolean isOpen(Path path);
     String cycle(int direction);
     String open(Path path, int line, int column, String label);

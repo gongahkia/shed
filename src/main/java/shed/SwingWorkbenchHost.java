@@ -8,6 +8,9 @@ final class SwingWorkbenchHost implements DocumentWorkbench.Host {
     private final LegacyDocumentStore documents;
     SwingWorkbenchHost(Texteditor editor, LegacyDocumentStore documents) { this.editor = editor; this.documents = documents; }
     public DocumentWorkspace.Id activeId() { return documents.id(editor.getCurrentBuffer()); }
+    public void documentOrderChanged(DocumentWorkspace.Id active) {
+        editor.currentBufferIndex = editor.buffers.indexOf(documents.resolve(active));
+    }
     public void activate(DocumentWorkspace.Id id) {
         var buffer = documents.resolve(id);
         if (buffer != null) editor.paneBufferController.switchToBuffer(editor.buffers.indexOf(buffer));

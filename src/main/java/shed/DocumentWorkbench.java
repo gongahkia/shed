@@ -8,6 +8,7 @@ import java.util.List;
 final class DocumentWorkbench implements DocumentWorkspace {
     interface Host {
         Id activeId();
+        default void documentOrderChanged(Id active) { }
         void activate(Id id);
         String open(Path path, int line, int column, String label);
         String save(String targetPath, boolean closeAfterSave, boolean force);
@@ -28,6 +29,18 @@ final class DocumentWorkbench implements DocumentWorkspace {
     public boolean activate(Id id) {
         if (documents.resolve(id) == null) return false;
         host.activate(id);
+        return true;
+    }
+    public boolean move(Id id, int index) {
+        var buffers = documents.legacyBuffers();
+        var buffer = documents.resolve(id);
+        if (buffer == null || index < 0 || index >= buffers.size()) return false;
+        int from = buffers.indexOf(buffer);
+        if (from == index) return false;
+        Id active = host.activeId();
+        buffers.remove(from);
+        buffers.add(index, buffer);
+        host.documentOrderChanged(active);
         return true;
     }
     public String cycle(int direction) {

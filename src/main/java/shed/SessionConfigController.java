@@ -359,6 +359,7 @@ final class SessionConfigController {
     }
 
     private String configReloadResult() {
+        SettingsEditorDialog.refreshOpen(editor);
         if (editor.configManager.hasConfigLoadFailure()) {
             showPlainScratchBuffer("[config recovery]", editor.configManager.getConfigLoadReport());
             return "Configuration rejected; last-known-good configuration remains active";

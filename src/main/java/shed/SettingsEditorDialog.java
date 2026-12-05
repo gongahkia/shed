@@ -63,6 +63,11 @@ final class SettingsEditorDialog extends JDialog {
 
     static void showFor(Texteditor editor) { showFor(editor, ""); }
     static void showFor(Texteditor editor, String query) { new SettingsEditorDialog(editor, query).setVisible(true); }
+    static void refreshOpen(Texteditor editor) {
+        for (var window : editor.getOwnedWindows()) {
+            if (window instanceof SettingsEditorDialog dialog && dialog.isShowing()) dialog.refresh();
+        }
+    }
 
     private SettingsEditorDialog(Texteditor editor, String query) {
         super(editor, "Settings", false);
@@ -112,7 +117,8 @@ final class SettingsEditorDialog extends JDialog {
         panel.add(search, BorderLayout.NORTH);
         JPanel filters = new JPanel(new BorderLayout(uiPixels(8), 0));
         modifiedOnly.setName("settings.modifiedOnly");
-        AccessibilitySupport.describe(modifiedOnly, "Modified settings only", "Show saved values that differ from their defaults.");
+        modifiedOnly.setToolTipText("Show settings whose saved values differ from Shed’s defaults.");
+        AccessibilitySupport.describe(modifiedOnly, "Modified settings only", modifiedOnly.getToolTipText());
         count.putClientProperty("shed.muted", true);
         filters.add(modifiedOnly, BorderLayout.WEST);
         filters.add(count, BorderLayout.EAST);
@@ -154,10 +160,7 @@ final class SettingsEditorDialog extends JDialog {
         options.addActionListener(event -> {
             var menu = new PopupMotion.Menu(getRootPane());
             addAction(menu, "Open TOML", editor::openSettingsBuffer);
-            addAction(menu, "Open Snippets", editor::openSnippetsBuffer);
             addAction(menu, "Language Services", editor::showLanguageServices);
-            menu.addSeparator();
-            addAction(menu, "Reload TOML", () -> { editor.reloadConfigFromDisk(); populateCategories(); refresh(); });
             editor.editorUiController.applyUiTheme(menu);
             menu.show(options, 0, -menu.getPreferredSize().height);
         });
@@ -261,6 +264,7 @@ final class SettingsEditorDialog extends JDialog {
         for (Component row : settings.getComponents()) {
             if (!(row instanceof JPanel panel)) continue;
             for (Component child : panel.getComponents()) {
+                if (child instanceof RowHeader header) header.fit(width);
                 if (!(child instanceof JLabel detail)
                     || !Boolean.TRUE.equals(detail.getClientProperty("shed.setting.description"))) continue;
                 detail.setPreferredSize(null);
@@ -282,8 +286,6 @@ final class SettingsEditorDialog extends JDialog {
         panel.setBackground(theme.surface());
         panel.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, editor.configManager.getSubtleBorderColor()),
             BorderFactory.createEmptyBorder(uiPixels(12), uiPixels(12), uiPixels(12), uiPixels(12))));
-        JPanel top = new JPanel(new BorderLayout(0, uiPixels(3)));
-        top.setOpaque(false);
         JLabel name = new JLabel(settingTitle(descriptor.key()));
         name.setToolTipText(descriptor.description());
         JComponent input = control(descriptor);
@@ -297,17 +299,17 @@ final class SettingsEditorDialog extends JDialog {
         reset.setToolTipText("Reset " + descriptor.key() + " to its default value");
         AccessibilitySupport.describe(reset, "Reset " + descriptor.key(), "Restore this setting to its default value through the normal settings operation.");
         reset.addActionListener(event -> persist(descriptor.key(), descriptor.defaultValue()));
+        RowHeader top;
         if (input instanceof JCheckBox box) {
             box.setText(settingTitle(descriptor.key()));
-            top.add(input, BorderLayout.CENTER);
-            top.add(reset, BorderLayout.EAST);
+            top = new RowHeader(box, reset);
         } else {
             JPanel controls = new JPanel(new BorderLayout(uiPixels(8), 0));
             controls.setOpaque(false);
+            input.setMinimumSize(new Dimension(0, input.getMinimumSize().height));
             controls.add(input, BorderLayout.CENTER);
             controls.add(reset, BorderLayout.EAST);
-            top.add(name, BorderLayout.CENTER);
-            top.add(controls, BorderLayout.EAST);
+            top = new RowHeader(name, controls);
         }
         panel.add(top, BorderLayout.NORTH);
         String defaultValue = descriptor.defaultValue();
@@ -318,8 +320,49 @@ final class SettingsEditorDialog extends JDialog {
         AccessibilitySupport.describe(detail, descriptor.key() + " description", detailText);
         detail.setVerticalAlignment(SwingConstants.TOP);
         detail.setOpaque(false);
+        detail.setMinimumSize(new Dimension());
         panel.add(detail, BorderLayout.CENTER);
         return panel;
+    }
+
+    private final class RowHeader extends JPanel {
+        private final JComponent label;
+        private final JComponent controls;
+        private boolean stacked;
+
+        RowHeader(JComponent label, JComponent controls) {
+            super(new java.awt.GridBagLayout());
+            this.label = label;
+            this.controls = controls;
+            label.setMinimumSize(new Dimension(0, label.getMinimumSize().height));
+            setOpaque(false);
+            add(label);
+            add(controls);
+            layoutColumns();
+        }
+
+        void fit(int width) {
+            boolean next = width < label.getPreferredSize().width + controls.getPreferredSize().width + uiPixels(8);
+            if (next != stacked) {
+                stacked = next;
+                layoutColumns();
+            }
+        }
+
+        private void layoutColumns() {
+            var layout = (java.awt.GridBagLayout) getLayout();
+            var cell = new java.awt.GridBagConstraints();
+            cell.gridx = 0;
+            cell.gridy = 0;
+            cell.weightx = 1;
+            cell.fill = java.awt.GridBagConstraints.HORIZONTAL;
+            layout.setConstraints(label, cell);
+            cell.gridx = stacked ? 0 : 1;
+            cell.gridy = stacked ? 1 : 0;
+            cell.weightx = stacked ? 1 : 0;
+            cell.insets = stacked ? new Insets(uiPixels(4), 0, 0, 0) : new Insets(0, uiPixels(8), 0, 0);
+            layout.setConstraints(controls, cell);
+        }
     }
 
     private JComponent control(SettingsApplication.Setting descriptor) {

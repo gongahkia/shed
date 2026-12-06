@@ -277,10 +277,9 @@ final class SyntaxUiController {
     }
 
     void publishOutline() {
-        if (editor.outlinePanel == null) return;
-        if (editor.explorerSidebar == null || !editor.explorerSidebar.showingOutline()) { editor.outlinePanel.update(null,null,List.of()); return; }
+        if (editor.outlineDialog == null || !editor.outlineDialog.isShowing()) return;
         var buffer=editor.getCurrentBuffer();var text=buffer==null?null:buffer.textSnapshot();
-        editor.outlinePanel.update(buffer,text,buffer==cachedSymbolBuffer&&text==cachedSymbolText?cachedSymbols:List.of());
+        editor.outlineDialog.update(buffer,text,buffer==cachedSymbolBuffer&&text==cachedSymbolText?cachedSymbols:List.of());
     }
 
     void scheduleSymbolRefresh() {

@@ -308,7 +308,7 @@ final class TypedSettings {
     }
 
     private String applyBehavior(String key) {
-        if (key.equals("session.restore.on.start") || key.equals("session.autoload")) {
+        if (key.equals("session.restore.on.start") || key.equals("session.autoload") || key.equals("ui.outline.visible")) {
             return "Restart: read at next startup";
         }
         if (key.equals("session.dir")) {

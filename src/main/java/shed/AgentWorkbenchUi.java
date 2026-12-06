@@ -135,8 +135,13 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         JDialog activeModal=null;for(Window window:Window.getWindows())if(window instanceof JDialog dialog&&dialog.isShowing()&&dialog.isModal()&&owned(dialog)&&!Objects.toString(dialog.getName(),"").startsWith("agent.approval"))activeModal=dialog;
         for(Window window:Window.getWindows())if(window instanceof JDialog dialog&&dialog.isShowing()&&owned(dialog)&&(activeModal==null||dialog==activeModal)&&!Objects.toString(dialog.getName(),"").startsWith("agent.approval")){
             if(editor.inlineFindBar.ownsFindWindow(dialog)||containsFileChooser(dialog))continue;
-            AgentUiPermission permission=dialogPermissions.computeIfAbsent(dialog,d->d instanceof SettingsEditorDialog||d instanceof SettingsInspectorDialog||d instanceof KeymapInspectorDialog||d.getTitle().toLowerCase(Locale.ROOT).contains("theme")?AgentUiPermission.APPEARANCE:dialogPermission);
-            AgentUiTargets.collect(dialog.getRootPane(),"dialog."+AgentUiTargets.slug(dialog.getName()==null?dialog.getTitle():dialog.getName()),permission,targets);
+            if(dialog instanceof OutlineDialog outline){
+                AgentUiTargets.collect(outline.getRootPane(),"outline",AgentUiPermission.NAVIGATE,targets);
+                add(targets,"outline.reveal","Reveal outline symbol",AgentUiPermission.NAVIGATE,v->outline.revealAgent());
+            }else{
+                AgentUiPermission permission=dialogPermissions.computeIfAbsent(dialog,d->d instanceof SettingsEditorDialog||d instanceof SettingsInspectorDialog||d instanceof KeymapInspectorDialog||d.getTitle().toLowerCase(Locale.ROOT).contains("theme")?AgentUiPermission.APPEARANCE:dialogPermission);
+                AgentUiTargets.collect(dialog.getRootPane(),"dialog."+AgentUiTargets.slug(dialog.getName()==null?dialog.getTitle():dialog.getName()),permission,targets);
+            }
             targets.add(new AgentUiTarget("dialog.dismiss","Dismiss dialog",dialog.getRootPane(),AgentUiPermission.NAVIGATE,value->dialog.dispatchEvent(new WindowEvent(dialog,WindowEvent.WINDOW_CLOSING))));
             if(dialog.isModal())return unique(targets);
         }
@@ -145,7 +150,6 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         editor.inlineFindBar.ensureControls();
         AgentUiTargets.collect(editor.inlineFindBar,"find",AgentUiPermission.NAVIGATE,targets);
         if(editor.fileExplorer!=null)AgentUiTargets.collect(editor.fileExplorer,"explorer",AgentUiPermission.NAVIGATE,targets);
-        if(editor.outlinePanel!=null){AgentUiTargets.collect(editor.outlinePanel,"outline",AgentUiPermission.NAVIGATE,targets);add(targets,"outline.reveal","Reveal outline symbol",AgentUiPermission.NAVIGATE,v->editor.outlinePanel.revealAgent());}
         if(editor.completionPopup!=null&&editor.completionPopup.isVisible()&&allowed(editor.getCurrentBuffer()))AgentUiTargets.collect(editor.completionPopup,"completion",AgentUiPermission.EDIT,targets);
         if(editor.buffers.stream().allMatch(this::allowed))AgentUiTargets.collect(editor.openEditorsBar,"tabs",AgentUiPermission.NAVIGATE,targets);
         for(int i=0;i<editor.editorPanes.size();i++){

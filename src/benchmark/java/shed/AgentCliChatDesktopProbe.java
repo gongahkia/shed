@@ -91,12 +91,41 @@ public final class AgentCliChatDesktopProbe {
     }
     private static void qualifyEssentials(Path project, List<String> events) throws Exception {
         var original=ui(editor::getCurrentBuffer);
-        Path file=project.resolve("OutlineFixture.java");Files.writeString(file,"class OutlineFixture {\n    void greet() {}\n}\n");
+        Path file=project.resolve("OutlineFixture.java");
+        Files.writeString(file,"class OutlineFixture {\n    void greet() {}\n    void greet(String name) {}\n}\n");
         ui(()->{editor.openFileAsync(file.toFile());return null;});await(()->editor.getCurrentBuffer().getFile()!=null&&editor.getCurrentBuffer().getFile().toPath().equals(file));
         ui(()->{editor.toggleOutline();return null;});
-        await(()->{var list=(JList<?>)find(editor.getRootPane(),"outline.symbols");return list!=null&&list.getModel().getSize()>=2;});
+        var outline=ui(()->editor.outlineDialog);
+        await(()->outline.isShowing()&&((JList<?>)find(outline,"outline.symbols")).getModel().getSize()>=2);
         var source=ui(editor::getCurrentBuffer);String before=ui(source::getContent);
-        ui(()->{var list=(JList<?>)find(editor.getRootPane(),"outline.symbols");list.setSelectedIndex(1);list.getActionMap().get("reveal").actionPerformed(new java.awt.event.ActionEvent(list,0,"reveal"));if(editor.writingArea.getCaretPosition()!=before.indexOf("    void"))throw new AssertionError("Outline did not reveal method line");editor.writingArea.append("// saved revision\n");int caret=editor.writingArea.getCaretPosition();list.getActionMap().get("reveal").actionPerformed(new java.awt.event.ActionEvent(list,0,"reveal"));if(editor.writingArea.getCaretPosition()!=caret)throw new AssertionError("Stale Outline moved the caret");editor.commandHandler.execute("w");return null;});
+        ui(()->{
+            var list=(JList<?>)find(outline,"outline.symbols");
+            var filter=(JTextField)find(outline,"outline.filter");
+            filter.setText("greet");
+            if(list.getModel().getSize()!=1)throw new AssertionError("Overloads did not share a row");
+            list.setSelectedIndex(0);
+            list.getActionMap().get("reveal").actionPerformed(new java.awt.event.ActionEvent(list,0,"reveal"));
+            if(list.getModel().getSize()!=3)throw new AssertionError("The group did not expose both declarations");
+            list.setSelectedIndex(1);
+            list.getActionMap().get("reveal").actionPerformed(new java.awt.event.ActionEvent(list,0,"reveal"));
+            int methodLine=before.indexOf("    void");
+            if(editor.writingArea.getCaretPosition()!=methodLine)throw new AssertionError("Outline did not reveal method line");
+            outline.getRootPane().getActionMap().get("outline.next").actionPerformed(new java.awt.event.ActionEvent(list,0,"outline.next"));
+            int secondLine=before.indexOf("    void greet(String");
+            if(list.getSelectedIndex()!=2||editor.writingArea.getCaretPosition()!=secondLine)throw new AssertionError("Next did not reveal the second overload");
+            outline.getRootPane().getActionMap().get("outline.next").actionPerformed(new java.awt.event.ActionEvent(list,0,"outline.next"));
+            if(list.getSelectedIndex()!=1||editor.writingArea.getCaretPosition()!=methodLine)throw new AssertionError("Next did not wrap to the first overload");
+            outline.getRootPane().getActionMap().get("outline.previous").actionPerformed(new java.awt.event.ActionEvent(list,0,"outline.previous"));
+            if(list.getSelectedIndex()!=2||editor.writingArea.getCaretPosition()!=secondLine)throw new AssertionError("Previous did not wrap to the second overload");
+            editor.writingArea.append("// saved revision\n");
+            int caret=editor.writingArea.getCaretPosition();
+            list.getActionMap().get("reveal").actionPerformed(new java.awt.event.ActionEvent(list,0,"reveal"));
+            if(editor.writingArea.getCaretPosition()!=caret)throw new AssertionError("Stale Outline moved the caret");
+            editor.commandHandler.execute("w");
+            return null;
+        });
+        picture("00d-outline",outline.getRootPane());
+        ui(()->{outline.dispose();return null;});
         await(()->!source.isModified());
         var saved=editor.localHistoryStore().versions(file);if(saved.size()!=2)throw new AssertionError("Normal save did not capture baseline and new version: "+saved.size());
         ui(()->{LocalHistoryDialog.showFor(editor);return null;});
@@ -131,8 +160,8 @@ public final class AgentCliChatDesktopProbe {
         ui(()->{var record=(JToggleButton)find(shortcuts,"shortcuts.record");var key=(JTextField)find(shortcuts,"shortcuts.key");record.doClick();var event=new java.awt.event.KeyEvent(key,java.awt.event.KeyEvent.KEY_PRESSED,System.currentTimeMillis(),ShortcutKey.primaryMask()|java.awt.event.InputEvent.SHIFT_DOWN_MASK,java.awt.event.KeyEvent.VK_F11,java.awt.event.KeyEvent.CHAR_UNDEFINED);for(var listener:key.getKeyListeners())listener.keyPressed(event);if(!key.getText().equals("<mod-s-f11>"))throw new AssertionError("Shortcut recorder lost modifiers");((JTextField)find(shortcuts,"shortcuts.mapping")).setText("action:save");button(shortcuts,"Save Overlay").doClick();if(!editor.configManager.get("keybind.plain.<mod-s-f11>","").equals("action:save"))throw new AssertionError("Shortcut overlay did not persist");return null;});
         picture("00e-keyboard-shortcuts",shortcuts.getRootPane());
         ui(()->{shortcuts.dispose();editor.commandHandler.execute("w");return null;});await(()->!source.isModified());
-        ui(()->{editor.toggleOutline();editor.loadBufferIntoEditor(original);return null;});
-        events.add("Persistent local Outline navigates without source edits; normal Save captures history; explicit confirmed restore is one undoable buffer edit without disk writes; recorded shortcut persists through existing overlays");
+        ui(()->{editor.loadBufferIntoEditor(original);return null;});
+        events.add("The Outline popup navigates and cycles between symbols without source edits; normal Save captures history; explicit confirmed restore is one undoable buffer edit without disk writes; recorded shortcut persists through existing overlays");
     }
 
     private static void acceptScmDialog(String title) throws Exception {

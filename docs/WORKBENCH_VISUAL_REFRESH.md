@@ -127,3 +127,14 @@ Keep the existing patch application and staging logic.
 Open Git diffs in a popup with searchable revisions and a changed-file picker.
 Provide command-palette and File menu entries. Open comparisons from the Git
 dock and explicit Git diff commands in the same popup.
+
+## Outline
+
+Outline is approved. Present it in an owned popup near the
+right side of the editor. Keep the FlatLaf filter, nesting, and right-aligned
+line numbers. Double-click or press Enter to reveal a symbol while the
+popup stays open. Group repeated declarations of the same name, kind, and
+scope under an expandable row. Alt+Up and Alt+Down cycle through matching
+declaration lines, opening a group when needed. Keep the existing symbol cache
+and revision check. Expanding and collapsing a group uses Explorer's row slide
+and respects Reduce Motion.

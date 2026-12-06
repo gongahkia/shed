@@ -221,8 +221,6 @@ final class EditorUiController {
         documentArea.add(documentHeader, BorderLayout.NORTH);
         documentArea.add(editor.workbenchDocks, BorderLayout.CENTER);
         editor.explorerSidebar = new FileExplorerSidebar(documentArea, UiZoom.scale(260, editor.configManager.getUiZoom()), UiZoom.scale(6, editor.configManager.getUiZoom()));
-        editor.outlinePanel = new OutlinePanel(editor);
-        editor.explorerSidebar.outline(editor.outlinePanel, Boolean.parseBoolean(editor.configManager.get("ui.outline.visible", "false")));
         editor.add(editor.explorerSidebar, BorderLayout.CENTER);
         editor.add(editor.workbenchHeader, BorderLayout.NORTH);
         if (!editor.stagedStartupPending) editor.add(editor.footerPanel, BorderLayout.SOUTH);
@@ -1139,6 +1137,7 @@ final class EditorUiController {
         if (editor.openEditorsBar != null) editor.openEditorsBar.refreshDensity();
         if (editor.explorerSidebar != null) editor.explorerSidebar.dividerSize(UiZoom.scale(6, editor.configManager.getUiZoom()));
         if (editor.fileExplorer != null) editor.fileExplorer.refreshDensity();
+        if (editor.outlineDialog != null) editor.outlineDialog.refreshDensity();
         if (editor.toolWindowHost != null) editor.toolWindowHost.refreshDensity();
         if (editor.workbenchDocks != null) editor.workbenchDocks.dividerSize(UiZoom.scale(6, editor.configManager.getUiZoom()));
         for (EditorPane pane : editor.editorPanes) {
@@ -1314,6 +1313,7 @@ final class EditorUiController {
         if (component instanceof Container container) {
             for (Component child : container.getComponents()) applyUiThemeRecursively(child, colors);
         }
+        if (component instanceof OutlineDialog outline) outline.refreshDensity();
     }
 
     private static boolean useEmbeddedMacMenuStyle() {

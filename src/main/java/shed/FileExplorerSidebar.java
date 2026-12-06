@@ -9,9 +9,7 @@ import javax.swing.Timer;
 /** Owns Explorer presentation independently of document tabs and editor splits. */
 final class FileExplorerSidebar extends JSplitPane {
     private static final long REVEAL_NS = 130_000_000;
-    private JComponent explorer, outline;
-    private boolean outlineOpen;
-    private final JSplitPane sections = new JSplitPane(JSplitPane.VERTICAL_SPLIT);
+    private JComponent explorer;
     private boolean open, focusMode, updating;
     private int width, divider;
     private Timer reveal;
@@ -43,8 +41,6 @@ final class FileExplorerSidebar extends JSplitPane {
         if (next != null) next.setMinimumSize(new Dimension(100, 0));
         sync();
     }
-    void outline(JComponent component, boolean visible) { stopReveal(); outline=component; outlineOpen=visible; sections.setResizeWeight(.65); sections.setBorder(BorderFactory.createEmptyBorder()); sections.setContinuousLayout(true); sync(); }
-    boolean showingOutline() { return outlineOpen && outline != null && !focusMode; }
     void open(boolean value) { open(value, false); }
 
     void open(boolean value, boolean animate) {
@@ -84,7 +80,7 @@ final class FileExplorerSidebar extends JSplitPane {
     private boolean canSlide() {
         Texteditor owner = UiDensity.owner(this);
         // Wrapped editors keep their viewport stable while the sidebar fades.
-        return !showingOutline() && owner != null
+        return owner != null
             && owner.editorPanes.stream().noneMatch(pane -> pane.getTextArea().getLineWrap());
     }
 
@@ -126,10 +122,7 @@ final class FileExplorerSidebar extends JSplitPane {
     private void sync() {
         updating = true;
         try {
-            JComponent next;
-            boolean showTree = showingExplorer() || closingExplorer;
-            if (showTree && showingOutline()) { sections.setTopComponent(explorer); sections.setBottomComponent(outline); next=sections; }
-            else { sections.setTopComponent(null); sections.setBottomComponent(null); next=showTree?explorer:showingOutline()?outline:null; }
+            JComponent next = showingExplorer() || closingExplorer ? explorer : null;
             boolean changed = getLeftComponent() != next;
             if (changed) setLeftComponent(next);
             setDividerSize(next == null ? 0 : divider);

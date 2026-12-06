@@ -16,11 +16,11 @@ Bounds: 512 Ki UTF-16 units per snapshot, 20 versions per path, 256 total versio
 
 Normal UI saves use Shed's existing save workers. History adds bounded disk work to a save, not to typing; no new worker pool, timer or startup scan is added. Synchronous callers retain their existing synchronous save boundary. These limits are not a backup or crash-durability guarantee. Simultaneous Shed instances share owner-private state but do not provide a cross-process retention transaction; limits are applied by each successful capture.
 
-## Persistent Outline
+## Outline popup
 
-**View → Toggle Outline**, its command-palette action or `:outline-sidebar` opens Outline below File Explorer. It remains independent of document tabs and editor splits. Its divider is draggable; Explorer and Outline can be shown independently, and focus mode temporarily hides them. The Outline visibility preference persists as `ui.outline.visible` (off by default).
+Open **Outline** from the command palette or **View → Outline…**. The popup follows the active file. Set **Open Outline on startup** in Settings to open it automatically when Shed starts.
 
-Filter by symbol name. Double-click or Enter reveals a symbol in the active source and records navigation history. Outdated document snapshots reject navigation. File switching and edits replace old cached results; hidden Outline does not start another parser or language server. At most 2,000 rows are displayed.
+Filter by symbol name. Down moves from the filter into the results. Repeated declarations of the same name and kind in the same scope share a row. Expand it to see each declaration line. Double-click or press Enter to reveal a declaration. Use **Alt+Up** and **Alt+Down** to cycle through matching declarations and jump to each line while the popup stays open. Press Escape to close it. Outdated document snapshots reject navigation. At most 2,000 declarations are included.
 
 Outline reuses the existing local `SymbolService` cache: JDK structural Java declarations where supported and lexical declarations/headings for the service's other languages. It does not invent language coverage, request additional LSP work or promise semantic symbols for unsupported files. Large-file mode reports unavailability. Existing LSP document/workspace symbol commands remain available separately. No new background index or document listener is installed.
 

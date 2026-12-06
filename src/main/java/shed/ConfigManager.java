@@ -503,7 +503,7 @@ public class ConfigManager {
             case "shell.command.max.length" -> "Maximum accepted shell command length";
             case "scrolloff" -> "Context lines retained while scrolling";
             case "history.local.enabled" -> "Retain bounded owner-private saved source versions; disabling stops future captures";
-            case "ui.outline.visible" -> "Show the persistent local-symbol Outline beside Explorer";
+            case "ui.outline.visible" -> "Open the Outline popup when Shed starts";
             case "ui.open_editors.visible" -> "Show the open document strip with unsaved indicators and close controls";
             case "editor.scrollbars.visible" -> "Show horizontal and vertical scrollbars in editor windows";
             case "auto.pairs" -> "Insert matching brackets and quotes";

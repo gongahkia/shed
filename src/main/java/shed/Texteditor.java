@@ -672,6 +672,7 @@ public class Texteditor extends JFrame implements KeyListener {
                         perfService.recordDuration("startup.full-ui-ready", startupStartedAt, "menu and footer attached");
                         startupProfile.printFullUiReady();
                         promptRecoveryRestoreIfAvailable();
+                        openConfiguredOutline();
                     });
                 }
             });
@@ -685,7 +686,10 @@ public class Texteditor extends JFrame implements KeyListener {
         externalChangeTimer = new Timer(2000, e -> checkForExternalChanges());
         externalChangeTimer.start();
         startRecoverySnapshotTimer();
-        if (!stagedStartupPending) promptRecoveryRestoreIfAvailable();
+        if (!stagedStartupPending) {
+            promptRecoveryRestoreIfAvailable();
+            openConfiguredOutline();
+        }
         fileWatcherService.start();
     }
 
@@ -1159,12 +1163,21 @@ public class Texteditor extends JFrame implements KeyListener {
         syntaxUiController.clearGitBlameCache();
     }
 
-    OutlinePanel outlinePanel;
+    OutlineDialog outlineDialog;
+
+    private void openConfiguredOutline() {
+        if (!closingDown && isShowing() && outlineDialog == null
+            && Boolean.parseBoolean(configManager.get("ui.outline.visible", "false"))) toggleOutline();
+    }
+
     void toggleOutline() {
-        boolean visible = !explorerSidebar.showingOutline();
-        try { configManager.setAndPersist("ui.outline.visible", Boolean.toString(visible)); } catch (java.io.IOException error) { showMessage("Outline preference could not be saved: "+error.getMessage()); }
-        explorerSidebar.outline(outlinePanel, visible);
-        syntaxUiController.publishOutline();
+        if (outlineDialog != null) {
+            outlineDialog.dispose();
+            return;
+        }
+        outlineDialog = new OutlineDialog(this);
+        outlineDialog.open();
+        syntaxUiController.scheduleSymbolRefresh();
     }
 
     private LocalHistoryStore localHistoryStore;

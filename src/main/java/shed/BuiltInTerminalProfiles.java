@@ -1,14 +1,20 @@
 package shed;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
-/** Detects fixed, standard shell profiles without starting a shell process. */
+/** Detects installed and system-registered shells without starting a shell process. */
 final class BuiltInTerminalProfiles {
+    private static final Set<String> NON_INTERACTIVE = Set.of("false", "true", "nologin", "git-shell", "sync", "systemd-home-fallback-shell");
     record Profile(String id, String displayName, List<String> command) {
         Profile {
             if (id == null || !id.matches("[A-Za-z0-9._-]+")) throw new IllegalArgumentException("terminal profile id is invalid");
@@ -28,11 +34,28 @@ final class BuiltInTerminalProfiles {
         return List.copyOf(values);
     }
 
+    static String settingLabel(String value, List<Profile> profiles) {
+        if ("system".equalsIgnoreCase(value)) {
+            return "System Shell (" + ShellCommand.displayName(ShellCommand.interactiveCommand().getFirst()) + ")";
+        }
+        Profile profile = resolve(value, profiles);
+        return profile == null ? value + " (unavailable)" : profile.displayName();
+    }
+
     static List<Profile> detect() {
-        return detect(System.getenv(), path -> new File(path).canExecute(), windowsHost());
+        boolean windows = windowsHost();
+        return detect(System.getenv(), path -> {
+            File file = new File(path);
+            return file.isFile() && file.canExecute();
+        }, windows, windows ? List.of() : registeredShells());
     }
 
     static List<Profile> detect(Map<String, String> environment, Predicate<String> executable, boolean windows) {
+        return detect(environment, executable, windows, List.of());
+    }
+
+    static List<Profile> detect(Map<String, String> environment, Predicate<String> executable, boolean windows,
+                                List<String> registeredShells) {
         Map<String, String> env = environment == null ? Map.of() : environment;
         Predicate<String> canExecute = executable == null ? path -> false : executable;
         List<Profile> profiles = new ArrayList<>();
@@ -46,7 +69,49 @@ final class BuiltInTerminalProfiles {
             add(profiles, "fish", "Fish", findExecutable("fish", env, canExecute, false), List.of());
             add(profiles, "pwsh", "PowerShell 7", findExecutable("pwsh", env, canExecute, false), List.of("-NoLogo"));
         }
+        add(profiles, "nu", "Nushell", findExecutable("nu", env, canExecute, windows), List.of());
+        add(profiles, "elvish", "Elvish", findExecutable("elvish", env, canExecute, windows), List.of());
+        if (!windows) addRegistered(profiles, registeredShells, canExecute);
         return List.copyOf(profiles);
+    }
+
+    private static List<String> registeredShells() {
+        Path file = Path.of("/etc/shells");
+        if (!Files.isRegularFile(file)) return List.of();
+        try (var lines = Files.lines(file)) {
+            return lines.limit(256).toList();
+        } catch (IOException | java.io.UncheckedIOException | SecurityException unavailable) {
+            return List.of();
+        }
+    }
+
+    private static void addRegistered(List<Profile> profiles, List<String> registered, Predicate<String> executable) {
+        var ids = new HashSet<String>();
+        for (Profile profile : profiles) ids.add(profile.id());
+        for (String line : registered) {
+            String path = line.split("#", 2)[0].strip();
+            if (!path.startsWith("/") || path.chars().anyMatch(Character::isISOControl)) continue;
+            String id = shellName(path);
+            if (!id.matches("[a-z0-9][a-z0-9._-]*") || NON_INTERACTIVE.contains(id)
+                || ids.contains(id) || !executable.test(path)) continue;
+            String label = switch (id) {
+                case "ksh", "ksh93" -> "KornShell";
+                case "tcsh" -> "Tcsh";
+                case "dash" -> "Dash";
+                case "sh" -> "POSIX sh";
+                case "nu" -> "Nushell";
+                case "elvish" -> "Elvish";
+                case "xonsh" -> "Xonsh";
+                default -> ShellCommand.displayName(path);
+            };
+            List<String> args = switch (id) {
+                case "bash", "zsh" -> List.of("-l");
+                case "pwsh" -> List.of("-NoLogo");
+                default -> List.of();
+            };
+            add(profiles, id, label, path, args);
+            ids.add(id);
+        }
     }
 
     static Profile resolve(String id, List<Profile> profiles) {

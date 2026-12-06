@@ -565,6 +565,7 @@ final class SyntaxUiController {
         for (PtyTerminalPane terminalPane : editor.ptyTerminalPanes.values()) {
             terminalPane.refreshAppearance(editor.configManager, editor.resolveTerminalFont());
         }
+        editor.terminalController.workbench().refreshAppearance();
 
         if (editor.editorState.mode != null) {
             editor.writingArea.setBackground(editor.getModeBackground(editor.editorState.mode));

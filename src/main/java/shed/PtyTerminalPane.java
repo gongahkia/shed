@@ -105,7 +105,7 @@ final class PtyTerminalPane implements AutoCloseable {
         if (shellIntegration != null) widget.getTerminal().addCustomCommandListener(shellIntegration::accept);
         PtyTerminalPane pane = new PtyTerminalPane(widget, settingsProvider, connector, process, cwd, shellIntegration);
         if (linkOpener != null) {
-            widget.addHyperlinkFilter(TerminalLinkResolver.create(pane::linkWorkingDirectory, linkOpener, sourcePathMapper));
+            widget.addHyperlinkFilter(TerminalLinkResolver.create(pane::currentWorkingDirectory, linkOpener, sourcePathMapper));
         }
         widget.start();
         return pane;
@@ -183,7 +183,7 @@ final class PtyTerminalPane implements AutoCloseable {
         return shellIntegration == null ? null : shellIntegration.currentDirectory();
     }
 
-    private java.nio.file.Path linkWorkingDirectory() {
+    java.nio.file.Path currentWorkingDirectory() {
         String detected = detectedWorkingDirectory();
         if (detected != null && !detected.isBlank()) {
             try {
@@ -195,6 +195,18 @@ final class PtyTerminalPane implements AutoCloseable {
             }
         }
         return workingDirectory.toPath();
+    }
+
+    boolean hasChildProcesses() {
+        try {
+            return ProcessHandle.of(process.pid()).map(shell -> {
+                try (var children = shell.descendants()) {
+                    return children.anyMatch(ProcessHandle::isAlive);
+                }
+            }).orElse(false);
+        } catch (UnsupportedOperationException | SecurityException unavailable) {
+            return false;
+        }
     }
 
     void onExit(Runnable callback) {

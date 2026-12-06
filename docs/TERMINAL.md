@@ -1,12 +1,37 @@
 # Terminal
 
+## Workbench terminal
+
+Open **View → Tool Windows → Terminal** for a docked shell or choose
+**Terminal Pop-out** for a separate window. Use **+** or **New Terminal**
+in the command palette to add a tab. Click a tab to select it, drag it to
+reorder, and click its **×** to close that session. With the tab strip
+focused, use Left and Right to select, Enter to focus the shell, and Delete
+to close. The tabs use the editor's transitions and respect Reduce Motion.
+
+**Pop Out** and **Dock** move the whole group of live sessions. Closing the
+pop-out returns them to the dock. **Hide Terminal** keeps the docked sessions
+running. Closing the final tab dismisses the terminal area.
+
+## Editor splits
+
 Shed opens an interactive shell in a PTY-backed bottom split. `:terminal split side` places a configured-default terminal beside the active pane, while `:terminal split bottom` makes the default placement explicit. `:terminal list` shows that default, detected standard shell profiles, and the resolved execution target for the current file; `:terminal profile <builtin:id>` opens one. After an explicit `:remote use <id>`, new ordinary terminals for files in that connected SSH/Docker/WSL workspace run through that provider; after an explicit `:container connect`, they run through `devcontainer exec`. A selected remote execution session takes precedence when both apply. Terminal session restoration, when enabled, records only a pane's host working directory and starts a fresh local shell. It never restores commands, arguments, scrollback, process state, remote/container connections, or credentials.
 
 On a native Windows host, a local default terminal resolves to the system Windows PowerShell executable when available, then `ComSpec`/`cmd.exe`. Shell-backed local task and command execution use PowerShell's `-NoProfile -Command` or `cmd.exe /d /s /c` direct argument form. SSH, Docker, WSL, and Dev Container defaults remain selected by their remote provider rather than inheriting the host shell.
 
 ## Shell profiles
 
-`terminal.default.profile` defaults to `system`, preserving the host's existing default-shell behavior. `:terminal list` detects locally executable standard profiles without launching them: Bash, Zsh, Fish, and PowerShell 7 on POSIX; PowerShell 7, Windows PowerShell, and Command Prompt on Windows. Select one for future ordinary terminals with a qualified profile id:
+`terminal.default.profile` defaults to `system`. **Default Shell…** in the
+terminal header saves the preference and starts the selected shell in the current
+tab. The new shell starts in the reported local working directory
+when available. Restarting clears the terminal output. Shed asks before
+replacing a terminal with a detected child process. **Settings → Terminal**
+sets the default for future sessions. `:terminal list` shows the available
+profiles and executable paths.
+Shed detects Bash, Zsh, Fish, and PowerShell 7 on POSIX, and PowerShell 7,
+Windows PowerShell, and Command Prompt on Windows. It also detects installed
+Nushell and Elvish, and reads additional interactive shells registered in
+`/etc/shells` on POSIX. Select a profile in TOML with its qualified id:
 
 ```toml
 "terminal.default.profile" = "builtin:bash"
@@ -19,6 +44,8 @@ Settings lists the actual detected profiles for `terminal.default.profile`, incl
 ## Shell integration
 
 For newly opened interactive Bash, Zsh, Fish, PowerShell, and PowerShell 7 terminals, `terminal.shell.integration` defaults to `true`. Shed creates startup files under `~/.shed/shell-integration/` for that terminal process only; it does not edit `.bashrc`, `.zshrc`, `config.fish`, a PowerShell profile, or another user dotfile. The generated hooks emit Jediterm's private custom-command OSC channel with command start, command completion status, and current-directory events. Fish gets an isolated `XDG_CONFIG_HOME`; its existing `config.fish`, when present, is sourced explicitly before Shed's hook. PowerShell starts with `-NoProfile`, explicitly sources its current-user profiles in their normal order, then loads Shed's hook. When the existing Enter binding is the stock PSReadLine `AcceptLine`, the hook emits a command event before submitting input; custom Enter bindings are retained and use a history-based post-execution command-event fallback instead.
+
+Bash loads the first readable login profile and uses `.bashrc` as a fallback when that profile has not already loaded it. This also applies when the profile sources `.bashrc` through a helper or symlink.
 
 Use `:terminal commands` to inspect the retained event history and `:terminal cwd` to show the last reported directory. Turn the feature off with:
 

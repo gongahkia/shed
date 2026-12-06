@@ -206,3 +206,12 @@ Configure. The install confirmation shows the source and verification details.
 These refinements are approved. Browse Mason in Language Services searches
 the published registry's language-server entries. Matching entries can open
 the corresponding Shed catalog page and use its existing install review.
+
+## Terminal
+
+Review Terminal through View → Tool Windows or the command palette. The dock
+and pop-out share a group of live terminal tabs. Use + to open a session and
+the tab close control to end it. The strip reuses the editor tab transitions,
+drag reordering, and Reduce Motion setting. Dock and Pop Out move the group.
+Default Shell switches the selected session in place and saves the selection
+for future sessions. Explicit split commands still open editor-pane terminals.

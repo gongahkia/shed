@@ -20,17 +20,87 @@ final class TerminalController {
     private record DefaultProfile(ProfileChoice profile, String warning) {
     }
 
+    private record TerminalTarget(File directory, RemoteWorkspaceSessionService.Connection remote,
+                                  DevContainerSessionService.Connection container) {
+        boolean local() { return remote == null && container == null; }
+    }
+
+    private record TerminalLaunch(String label, File directory, List<String> command, String message,
+                                  TerminalLinkResolver.SourcePathMapper mapper, Map<String, String> environment) { }
+
+    record WorkbenchSession(PtyTerminalPane terminal, String title, TerminalTarget target, String profile) { }
+
     private final Texteditor editor;
     private final AgentTerminalRequests agentRequests;
+    private final WorkbenchTerminal workbench;
     private EditorPane lastAgentTerminal;
 
     TerminalController(Texteditor editor) {
         this.editor = editor;
+        workbench = new WorkbenchTerminal(editor);
         agentRequests=new AgentTerminalRequests(editor);
     }
 
     public String openTerminal() {
         return openDefaultTerminal(WindowLayoutNode.Orientation.VERTICAL, null);
+    }
+
+    String openWorkbenchTerminal(boolean popup) {
+        if (editor.toolWindowHost == null || editor.closingDown) return "Terminal is available when the workspace is ready";
+        // A launch without an editor split orientation creates the workbench session.
+        String result = workbench.session() == null ? openDefaultTerminal(null, null) : "Terminal shown";
+        if (popup) workbench.showPopup();
+        else workbench.showDock();
+        return result;
+    }
+
+    WorkbenchTerminal workbench() { return workbench; }
+
+    String newWorkbenchTerminal() {
+        if (editor.toolWindowHost == null || editor.closingDown) return "Terminal is available when the workspace is ready";
+        var previous = workbench.activeTab();
+        String result = openDefaultTerminal(null, null);
+        if (previous != workbench.activeTab()) {
+            if (workbench.popup() == null) workbench.showDock();
+            else workbench.showPopup();
+        }
+        return result;
+    }
+
+    String changeWorkbenchShell(String value, BuiltInTerminalProfiles.Profile selected) {
+        var tab = workbench.activeTab();
+        if (tab == null || editor.closingDown) return "Terminal is closed";
+        var session = tab.session();
+        if (value.equalsIgnoreCase(session.profile())) {
+            return editor.settingsApplication.update("terminal.default.profile", value);
+        }
+        if (session.terminal().hasChildProcesses() && !workbench.confirmShellSwitch()) return "Terminal shell switch cancelled";
+        if (tab != workbench.activeTab() || editor.closingDown) return "Terminal changed before the shell could be switched";
+        ProfileChoice profile = selected == null ? null : new ProfileChoice(value, selected.displayName(), selected.command());
+        TerminalTarget target = session.target();
+        if (target.local()) {
+            target = new TerminalTarget(session.terminal().currentWorkingDirectory().toFile(), null, null);
+        } else if (!target.equals(terminalTarget(target.directory()))) {
+            return "Terminal shell switch requires its original workspace connection";
+        }
+        PtyTerminalPane replacement;
+        TerminalLaunch launch;
+        try {
+            launch = terminalLaunch(profile, null, target);
+            replacement = startPty(launch.directory(), launch.command(), launch.mapper(), launch.environment());
+        } catch (IOException failure) {
+            return "Could not switch terminal shell: " + safeMessage(failure);
+        }
+        String saved = editor.settingsApplication.update("terminal.default.profile", value);
+        if (saved.startsWith("Error")) {
+            replacement.close();
+            return saved;
+        }
+        if (!workbench.replaceSession(tab, new WorkbenchSession(replacement, workbenchTitle(launch), target, value))) {
+            replacement.close();
+            return "Terminal changed before the shell could be switched";
+        }
+        return "Terminal switched to " + (profile == null ? ShellCommand.displayName(launch.command().getFirst()) : profile.displayName());
     }
 
     String openDirect(String label, File workingDirectory, List<String> command) {
@@ -74,6 +144,9 @@ final class TerminalController {
     String handle(String argument) {
         String value = argument == null ? "" : argument.trim();
         if (value.isEmpty()) return openTerminal();
+        if ("dock".equalsIgnoreCase(value)) return openWorkbenchTerminal(false);
+        if ("popout".equalsIgnoreCase(value)) return openWorkbenchTerminal(true);
+        if ("new".equalsIgnoreCase(value)) return newWorkbenchTerminal();
         if ("list".equalsIgnoreCase(value) || "profiles".equalsIgnoreCase(value) || "status".equalsIgnoreCase(value)) return showProfiles();
         if ("commands".equalsIgnoreCase(value) || "history".equalsIgnoreCase(value)) return showShellEvents();
         if ("cwd".equalsIgnoreCase(value)) return showDetectedDirectory();
@@ -107,28 +180,50 @@ final class TerminalController {
         return openSelectedTerminal(profile,orientation,defaultMessage,resolveTerminalStartDirectory());
     }
     private String openSelectedTerminal(ProfileChoice profile,WindowLayoutNode.Orientation orientation,String defaultMessage,File startDirectory){
+        TerminalTarget target = terminalTarget(startDirectory);
+        try {
+            TerminalLaunch launch = terminalLaunch(profile, defaultMessage, target);
+            if (orientation == null) {
+                PtyTerminalPane terminal = startPty(launch.directory(), launch.command(), launch.mapper(), launch.environment());
+                workbench.addSession(new WorkbenchSession(terminal, workbenchTitle(launch), target,
+                    profile == null ? "system" : profile.id()));
+                return launch.message();
+            }
+            return openTerminal(launch.label(), launch.directory(), launch.command(), launch.message(),
+                launch.mapper(), orientation, launch.environment());
+        } catch (IOException error) {
+            return error.getMessage();
+        }
+    }
+
+    private TerminalTarget terminalTarget(File directory) {
+        var remote = editor.remoteWorkspaceSessions == null ? null : editor.remoteWorkspaceSessions.connectionFor(directory.toPath());
+        var container = remote != null || editor.devContainerSessions == null ? null : editor.devContainerSessions.connectionFor(directory.toPath());
+        return new TerminalTarget(directory, remote, container);
+    }
+
+    private TerminalLaunch terminalLaunch(ProfileChoice profile, String defaultMessage, TerminalTarget target) throws IOException {
+        File startDirectory = target.directory();
         String label = profile == null ? "Terminal" : profile.displayName();
         List<String> command = profile == null ? ShellCommand.interactiveCommand() : profile.command();
         String message = profile == null ? (defaultMessage == null ? "Terminal opened" : defaultMessage)
             : "Terminal opened with " + profile.id();
-        RemoteWorkspaceSessionService.Connection remoteConnection = editor.remoteWorkspaceSessions == null
-            ? null : editor.remoteWorkspaceSessions.connectionFor(startDirectory.toPath());
+        var remoteConnection = target.remote();
         if (remoteConnection != null) {
             try {
                 List<String> invocation = remoteConnection.terminalInvocation(startDirectory.toPath(), profile == null ? List.of() : command);
                 String remoteLabel = "Remote " + remoteConnection.id() + " — " + label;
                 String remoteMessage = profile == null ? "Remote terminal opened: " + remoteConnection.id()
                     : "Remote terminal opened with " + profile.id();
-                return openTerminal(remoteLabel, remoteConnection.localRoot().toFile(), invocation, remoteMessage,
-                    remoteConnection.sourcePathMapper(startDirectory.toPath()), orientation);
+                return new TerminalLaunch(remoteLabel, remoteConnection.localRoot().toFile(), invocation, remoteMessage,
+                    remoteConnection.sourcePathMapper(startDirectory.toPath()), Map.of());
             } catch (Exception error) {
-                return "Remote terminal unavailable: " + safeMessage(error);
+                throw new IOException("Remote terminal unavailable: " + safeMessage(error), error);
             }
         }
-        DevContainerSessionService.Connection connection = editor.devContainerSessions == null
-            ? null : editor.devContainerSessions.connectionFor(startDirectory.toPath());
+        var connection = target.container();
         if (connection == null) {
-            return openTerminal(label, startDirectory, command, message, null, orientation,
+            return new TerminalLaunch(label, startDirectory, command, message, null,
                 editor.toolchainService.environment(startDirectory.toPath()));
         }
         try {
@@ -137,11 +232,21 @@ final class TerminalController {
             String containerLabel = "Dev Container — " + label;
             String containerMessage = profile == null ? "Dev Container terminal opened" : "Dev Container terminal opened with "
                 + profile.id();
-            return openTerminal(containerLabel, connection.workspace().toFile(), invocation, containerMessage,
-                connection.sourcePathMapper(), orientation);
+            return new TerminalLaunch(containerLabel, connection.workspace().toFile(), invocation, containerMessage,
+                connection.sourcePathMapper(), Map.of());
         } catch (IOException error) {
-            return "Dev Container terminal unavailable: " + error.getMessage();
+            throw new IOException("Dev Container terminal unavailable: " + error.getMessage(), error);
         }
+    }
+
+    private PtyTerminalPane startPty(File directory, List<String> command, TerminalLinkResolver.SourcePathMapper mapper,
+                                     Map<String, String> environment) throws IOException {
+        return PtyTerminalPane.open(directory, editor.configManager, editor.resolveTerminalFont(), command, this::openTerminalLink,
+            mapper, environment);
+    }
+
+    private static String workbenchTitle(TerminalLaunch launch) {
+        return "Terminal".equals(launch.label()) ? ShellCommand.displayName(launch.command().getFirst()) : launch.label();
     }
 
     private String openTerminal(String label, File startDirectory, List<String> command, String successMessage) {
@@ -165,8 +270,7 @@ final class TerminalController {
         String title = nextTerminalTitle("Terminal".equals(label) ? ShellCommand.displayName(actualCommand.getFirst()) : label);
         PtyTerminalPane terminalPane;
         try {
-            terminalPane = PtyTerminalPane.open(startDirectory, editor.configManager, editor.resolveTerminalFont(), actualCommand, this::openTerminalLink,
-                sourcePathMapper, toolchainEnvironment);
+            terminalPane = startPty(startDirectory, actualCommand, sourcePathMapper, toolchainEnvironment);
         } catch (IOException e) {
             return "Terminal failed: " + e.getMessage();
         }
@@ -188,8 +292,7 @@ final class TerminalController {
         if (editor.windowLayoutRoot == null) {
             editor.windowLayoutRoot = WindowLayoutNode.leaf(activePane);
         }
-        editor.windowLayoutRoot.splitLeaf(activePane, terminalEditorPane,
-            orientation == null ? WindowLayoutNode.Orientation.VERTICAL : orientation, false, 0.5);
+        editor.windowLayoutRoot.splitLeaf(activePane, terminalEditorPane, orientation, false, 0.5);
         editor.ptyTerminalPanes.put(termBuffer, terminalPane);
         terminalPane.onExit(() -> SwingUtilities.invokeLater(() -> closeExitedTerminal(termBuffer)));
         editor.renderWindowLayout();
@@ -236,6 +339,7 @@ final class TerminalController {
 
     void closeAllTerminalSessions() {
         agentRequests.close();lastAgentTerminal=null;
+        workbench.close();
         for (PtyTerminalPane terminalPane : new ArrayList<>(editor.ptyTerminalPanes.values())) {
             terminalPane.close();
         }
@@ -392,7 +496,8 @@ final class TerminalController {
 
     private PtyTerminalPane currentTerminal() {
         FileBuffer buffer = editor.getCurrentBuffer();
-        return buffer == null ? null : editor.ptyTerminalPanes.get(buffer);
+        PtyTerminalPane split = buffer == null ? null : editor.ptyTerminalPanes.get(buffer);
+        return split != null ? split : workbench.session();
     }
 
     private void openTerminalLink(TerminalLinkResolver.Link link) {

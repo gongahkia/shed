@@ -19,6 +19,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
 
     private final Texteditor editor;
     private final JTabbedPane tabs = new JTabbedPane();
+    private final javax.swing.JLayeredPane bottomBody;
     private JPanel headerPanel;
     private final JPanel chatDock=new JPanel(new BorderLayout());
     private final JTabbedPane rightTabs=new JTabbedPane();
@@ -50,7 +51,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         setMinimumSize(new Dimension(0, 160));
         headerPanel = header();
         // Put dock actions in the tab strip, reserving their space in TabsUI.
-        var bottomBody = new javax.swing.JLayeredPane() {
+        bottomBody = new javax.swing.JLayeredPane() {
             @Override public Dimension getPreferredSize() { return tabs.getPreferredSize(); }
             @Override public void doLayout() {
                 tabs.setBounds(0, 0, getWidth(), getHeight());
@@ -90,6 +91,12 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         return value instanceof LazyToolSurface lazy ? lazy.get() : value;
     }
 
+    void installTerminalDock(JPanel terminal) {
+        remove(bottomBody);
+        add(terminal, BorderLayout.CENTER);
+        revalidate();
+        repaint();
+    }
     private ToolSurface existingSurface(Tab tab) {
         var value=surfaces.get(tab);
         return value instanceof LazyToolSurface lazy ? lazy.peek() : value;
@@ -312,15 +319,20 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         }
     }
 
-    record FocusState(Map<String,Object> dockState) { }
+    record FocusState(Map<String,Object> dockState, JDialog terminalPopup) { }
     FocusState hideForFocusMode(){
-        var state = new FocusState(captureDockState());
+        var terminal = editor.terminalController.workbench().popup();
+        var state = new FocusState(captureDockState(), terminal != null && terminal.isVisible() ? terminal : null);
+        if (state.terminalPopup() != null) state.terminalPopup().setVisible(false);
         hiddenDetachedForFocusMode.clear();
         for(var entry:detached.entrySet())if(entry.getValue().isVisible()){hiddenDetachedForFocusMode.add(entry.getKey());entry.getValue().setVisible(false);}
         editor.hideToolWindow();return state;
     }
     void restoreAfterFocusMode(FocusState state){
         restoreDockSelections(state.dockState(),false);
+        if (state.terminalPopup() != null && state.terminalPopup() == editor.terminalController.workbench().popup()) {
+            state.terminalPopup().setVisible(true);
+        }
         for(Tab tab:EnumSet.copyOf(hiddenDetachedForFocusMode)){var dialog=detached.get(tab);if(dialog!=null&&dialog.isDisplayable())dialog.setVisible(true);}hiddenDetachedForFocusMode.clear();
     }
 
@@ -471,6 +483,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         closed = true;
         java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().removePropertyChangeListener("permanentFocusOwner", toolFocus);
         for (ToolSurface surface : surfaces.values()) surface.close();
+        editor.terminalController.workbench().close();
         for (JDialog dialog : java.util.List.copyOf(detached.values())) dialog.dispose();
         detached.clear(); dockTransitions.clear(); hiddenDetachedForFocusMode.clear();
     }
@@ -491,7 +504,8 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
     private void restoreDockSelections(Map<String,Object> dock,boolean startup){
         if(dock==null)return;
         var state=new java.util.HashMap<String,Object>(dock);
-        state.put("bottomVisible", false);
+        var terminal = editor.terminalController.workbench();
+        if (startup || terminal.session() == null || terminal.popup() != null) state.put("bottomVisible", false);
         try {
             Tab selected = Tab.valueOf(String.valueOf(dock.get("selected")));
             if (selected == Tab.AGENT || selected == Tab.GIT) {

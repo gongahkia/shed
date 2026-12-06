@@ -1138,6 +1138,7 @@ final class EditorUiController {
         if (comparison != null) comparison.appearance(editor.resolveEditorFont());
         if (editor.workbenchHeader != null) editor.workbenchHeader.refreshDensity();
         if (editor.openEditorsBar != null) editor.openEditorsBar.refreshDensity();
+        if (editor.terminalController != null) editor.terminalController.workbench().refreshDensity();
         if (editor.explorerSidebar != null) editor.explorerSidebar.dividerSize(UiZoom.scale(6, editor.configManager.getUiZoom()));
         if (editor.fileExplorer != null) editor.fileExplorer.refreshDensity();
         if (editor.outlineDialog != null) editor.outlineDialog.refreshDensity();

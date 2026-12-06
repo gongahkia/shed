@@ -373,7 +373,6 @@ final class SettingsEditorDialog extends JDialog {
             return box;
         }
         var profiles = descriptor.key().equals("terminal.default.profile") ? BuiltInTerminalProfiles.detect() : List.<BuiltInTerminalProfiles.Profile>of();
-        String systemShell = descriptor.key().equals("terminal.default.profile") ? ShellCommand.displayName(ShellCommand.interactiveCommand().getFirst()) : "";
         String[] choices = descriptor.key().equals("terminal.default.profile")
             ? BuiltInTerminalProfiles.settingChoices(descriptor.currentValue(), profiles).toArray(String[]::new) : choices(descriptor.allowedValues());
         if (choices != null) {
@@ -384,8 +383,8 @@ final class SettingsEditorDialog extends JDialog {
                 String title=value==null?"":value;
                 if(descriptor.key().equals("terminal.default.profile") && value!=null) {
                     var profile=BuiltInTerminalProfiles.resolve(value,profiles);
-                    title="system".equals(value)?"System shell ("+systemShell+")"
-                        : profile==null?value+" (unavailable)":profile.displayName()+" — "+profile.command().getFirst();
+                    title = BuiltInTerminalProfiles.settingLabel(value, profiles);
+                    if (profile != null) title += " — " + profile.command().getFirst();
                 }
                 if (descriptor.key().equals(DiffStyle.KEY)) {
                     var style = DiffStyle.parse(value);

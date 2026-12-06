@@ -3703,6 +3703,7 @@ public class Texteditor extends JFrame implements KeyListener {
         if (backupScheduler != null) {
             backupScheduler.close();
         }
+        if (terminalController != null) terminalController.workbench().close();
         if (ptyTerminalPanes != null) {
             for (PtyTerminalPane terminalPane : new ArrayList<>(ptyTerminalPanes.values())) {
                 terminalPane.close();

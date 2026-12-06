@@ -113,10 +113,9 @@ final class ShedMenuBar {
         for (ToolWindowHost.Tab tab : ToolWindowHost.Tab.values()) {
             item(tools, ToolWindowHost.title(tab), -1, 0, () -> editor.showToolWindow(tab));
         }
-        item(tools, "Hide docked tools", -1, 0, () -> { editor.hideToolWindow(); editor.requestActivePaneFocus(); });
-        item(tools, "Return detached tools to dock", -1, 0, () -> {
-            if (editor.toolWindowHost != null) editor.toolWindowHost.reattachAll();
-        });
+        item(tools, "Terminal", -1, 0, () -> show(editor.terminalController.openWorkbenchTerminal(false)));
+        item(tools, "Terminal Pop-out", -1, 0, () -> show(editor.terminalController.openWorkbenchTerminal(true)));
+        item(tools, "New Terminal", -1, 0, () -> show(editor.terminalController.newWorkbenchTerminal()));
         view.add(tools);
         view.addSeparator();
         item(view, "Problems", -1, 0, () -> editor.showToolWindow(ToolWindowHost.Tab.PROBLEMS));

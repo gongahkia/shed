@@ -202,3 +202,7 @@ and rerun actions when they apply. Tasks starts with New Task and Run, and
 keeps Dry Run and Refresh under More. Language Services identifies languages
 with PNGs and keeps executable settings and maintenance actions under
 Configure. The install confirmation shows the source and verification details.
+
+These refinements are approved. Browse Mason in Language Services searches
+the published registry's language-server entries. Matching entries can open
+the corresponding Shed catalog page and use its existing install review.

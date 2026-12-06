@@ -1,6 +1,7 @@
 package shed;
 
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Image;
@@ -50,6 +51,8 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
     private final JButton cancel = FlatWorkbenchControls.button("Cancel");
     private final JButton configure = FlatWorkbenchControls.button("Configure…");
     private final Map<ManagedLanguageCatalog.Entry, String> feedback = new HashMap<>();
+    private final JPanel cards = new JPanel(new CardLayout());
+    private MasonLanguageBrowser browser;
     private JPanel configuration;
     private int activeJobId = -1;
 
@@ -66,10 +69,14 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
         liveStatus.setName("language.status");liveStatus.putClientProperty("html.disable",true);
         var top = new JPanel(new BorderLayout());top.setBorder(BorderFactory.createEmptyBorder(8,8,0,8));
         top.add(liveStatus,BorderLayout.CENTER);
+        var browse = FlatWorkbenchControls.button("Browse Mason…");
+        browse.addActionListener(event -> showMason());
+        top.add(browse, BorderLayout.EAST);
         local.add(top,BorderLayout.NORTH);
         local.add(content(), BorderLayout.CENTER);
         local.add(actions(), BorderLayout.SOUTH);
-        add(local, BorderLayout.CENTER);
+        cards.add(local, "catalog");
+        add(cards, BorderLayout.CENTER);
         services.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         services.setModel(new javax.swing.DefaultListModel<>());
         javax.swing.DefaultListModel<ManagedLanguageCatalog.Entry> model = (javax.swing.DefaultListModel<ManagedLanguageCatalog.Entry>) services.getModel();
@@ -107,10 +114,33 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
     }
 
     @Override public JPanel component() { return this; }
-    @Override public void focus() { services.requestFocusInWindow(); }
+    @Override public void focus() {
+        if (browser != null && browser.isVisible()) browser.open();
+        else services.requestFocusInWindow();
+    }
 
     void selectService(ManagedLanguageCatalog.Entry entry) {
+        showCatalog();
         services.setSelectedValue(entry, true);
+    }
+
+    private void showMason() {
+        if (browser == null) {
+            browser = new MasonLanguageBrowser(host.jobs(), this::selectService, this::showCatalog);
+            cards.add(browser, "mason");
+            var owner = javax.swing.SwingUtilities.getWindowAncestor(this);
+            if (owner instanceof javax.swing.JDialog dialog && dialog.getOwner() instanceof Texteditor editor) {
+                editor.editorUiController.applyUiTheme(browser);
+                editor.editorUiController.applyUiFont(browser);
+            }
+        }
+        ((CardLayout) cards.getLayout()).show(cards, "mason");
+        browser.open();
+    }
+
+    private void showCatalog() {
+        ((CardLayout) cards.getLayout()).show(cards, "catalog");
+        services.requestFocusInWindow();
     }
 
     @Override public void refresh() {
@@ -126,7 +156,7 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
     }
     @Override public void addNotify() { super.addNotify(); refresh(); refreshTimer.start(); }
     @Override public void removeNotify() { refreshTimer.stop(); super.removeNotify(); }
-    @Override public void close() { closed=true;refreshTimer.stop(); cancel(); }
+    @Override public void close() { closed=true;refreshTimer.stop(); cancel(); if (browser != null) browser.close(); }
 
     private void loadConfiguration() {
         if(selected()==null)return;

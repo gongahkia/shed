@@ -562,6 +562,10 @@ final class OpenEditorsBar extends JPanel {
         var current = documents.documents().stream().filter(document -> document.id().equals(selected.id()))
             .findFirst().orElse(null);
         if (current == null) return;
+        if (editor.shouldReplaceSingleUntitledBuffer()) {
+            editor.handleQuit(false);
+            return;
+        }
         boolean discard = !current.modified() || DocumentLifecycle.discardConfirmed(
             editor.confirmDiscardChanges("Discard unsaved changes to " + current.name() + " and close it?"));
         closeDocument(selected.id(), discard);

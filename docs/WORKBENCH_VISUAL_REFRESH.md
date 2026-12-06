@@ -56,6 +56,7 @@ vertically. The command palette, Find, and file picker use 75 ms entrances.
   and move immediately with Reduce Motion enabled.
 - The selected tab follows split focus. When the same file is visible in
   multiple panes, its selected tab shows the focused pane number.
+- Closing the last empty, untitled tab quits Shed.
 - The bottom command row appears for active command and search prompts.
   Notifications and diagnostic previews use the existing status line. Git
   blame no longer opens a row while navigating source.

@@ -81,6 +81,7 @@ final class ShedMenuBar {
             (nativeMac ? commandMask : 0) | InputEvent.SHIFT_DOWN_MASK, () -> action(PlainKeymap.Action.FIND_PREVIOUS));
         item(edit, "Replace…", nativeMac ? KeyEvent.VK_F : KeyEvent.VK_H,
             nativeMac ? commandMask | InputEvent.ALT_DOWN_MASK : commandMask, () -> action(PlainKeymap.Action.REPLACE));
+        item(edit, "Replace in Files…", -1, 0, () -> editor.showToolWindow(ToolWindowHost.Tab.REPLACE));
 
         JMenu view = menu("View");
         item(view, "Command Palette…", KeyEvent.VK_P, commandMask | InputEvent.SHIFT_DOWN_MASK,

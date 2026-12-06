@@ -400,7 +400,7 @@ final class LspController {
     private String lspManage(String argument) {
         String trimmed = argument == null ? "" : argument.trim();
         if (trimmed.isEmpty() || "ui".equalsIgnoreCase(trimmed) || "gui".equalsIgnoreCase(trimmed)) {
-            ManagedLanguageServicesDialog.showFor(editor, managedLanguageSupport());
+            editor.showToolWindow(ToolWindowHost.Tab.LANGUAGE);
             return "Opened language services";
         }
         if ("status".equalsIgnoreCase(trimmed) || "list".equalsIgnoreCase(trimmed)) {
@@ -417,7 +417,8 @@ final class LspController {
         return switch (action) {
             case "detect", "retry" -> startManagedLspDetection(entry);
             case "install", "update" -> {
-                ManagedLanguageServicesDialog.showFor(editor, managedLanguageSupport(), entry);
+                editor.showToolWindow(ToolWindowHost.Tab.LANGUAGE);
+                if (editor.toolWindowHost != null) editor.toolWindowHost.selectLanguageService(entry);
                 yield "Opened language services for " + action;
             }
             case "remove", "uninstall" -> managedLanguageSupport().remove(entry).detail();

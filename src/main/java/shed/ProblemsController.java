@@ -69,15 +69,17 @@ final class ProblemsController {
 
     String open(ProblemsService.Problem problem) {
         if (problem == null) return "No problem selected";
+        editor.editorUiController.clearRevealedProblem();
         if (!problem.filePath().isBlank()) {
-            return editor.openFileAtAsync(new File(problem.filePath()), problem.line(), problem.column(), "Opened problem");
+            return editor.openFileAtAsync(new File(problem.filePath()), problem.line(), problem.column(), "Opened problem",
+                offset -> editor.editorUiController.revealProblem(problem, offset));
         }
         String lineResult = editor.gotoLine(problem.line());
         if (lineResult.startsWith("Error") || lineResult.startsWith("Invalid")) return lineResult;
         try {
-            int lineStart = editor.writingArea.getLineStartOffset(Math.max(0, problem.line() - 1));
-            int target = Math.min(lineStart + Math.max(0, problem.column() - 1), editor.writingArea.getText().length());
+            int target = EditorLocation.offset(editor.writingArea, problem.line(), problem.column());
             editor.writingArea.setCaretPosition(target);
+            editor.editorUiController.revealProblem(problem, target);
         } catch (BadLocationException ignored) {
         }
         return "Opened problem";

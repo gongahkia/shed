@@ -8,8 +8,11 @@ import java.util.*;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 final class JobQuickfixController {
+    private static final Pattern DIAGNOSTIC_SEVERITY = Pattern.compile("(?i)^(fatal error|error|warning|info|note|hint):");
+    private static final Pattern DIAGNOSTIC_CARET = Pattern.compile("^[\t ]*\\^~*\\s*$");
     private record VsCodeTaskReports(VsCodeTaskImporter.Report folder, VsCodeTaskImporter.Report workspace) {
         VsCodeTaskReports {
             folder = folder == null ? new VsCodeTaskImporter.Report(null, Map.of(), Map.of(), List.of(), List.of(), "") : folder;
@@ -1548,8 +1551,7 @@ final class JobQuickfixController {
 
     public String closeQuickfixList() {
         if (editor.toolWindowHost != null && editor.toolWindowHost.isSelected(ToolWindowHost.Tab.QUICKFIX)) {
-            editor.workbenchDocks.showBottom(false);
-            editor.requestActivePaneFocus();
+            editor.toolWindowHost.dismissPopup(ToolWindowHost.Tab.QUICKFIX);
             return "Quickfix closed";
         }
         if (editor.quickfixBuffer == null || !editor.buffers.contains(editor.quickfixBuffer)) {
@@ -1646,6 +1648,9 @@ final class JobQuickfixController {
         }
         editor.quickfixService.setEntries(title, entries);
         editor.problemsController.recordQuickfixEntries(entries);
+        if (editor.toolWindowHost != null && editor.toolWindowHost.isSelected(ToolWindowHost.Tab.QUICKFIX)) {
+            editor.toolWindowHost.refresh(ToolWindowHost.Tab.QUICKFIX);
+        }
         if (editor.quickfixBuffer != null && editor.buffers.contains(editor.quickfixBuffer)) {
             editor.quickfixBuffer.setContent(editor.quickfixService.render(), false);
             if (editor.getCurrentBuffer() == editor.quickfixBuffer) {
@@ -1661,27 +1666,44 @@ final class JobQuickfixController {
             return entries;
         }
         String source = defaultSource == null ? "" : defaultSource;
-        for (String line : output.split("\n")) {
-            Matcher matcher = editor.QUICKFIX_PATTERN.matcher(line);
+        String[] lines = output.split("\n");
+        for (int index = 0; index < lines.length; index++) {
+            Matcher matcher = editor.QUICKFIX_PATTERN.matcher(lines[index]);
             if (!matcher.matches()) {
                 continue;
             }
             String path = matcher.group(1).trim();
+            String column = matcher.group(3);
             int lineNumber;
             int columnNumber = 1;
             try {
                 lineNumber = Integer.parseInt(matcher.group(2));
-                String col = matcher.group(3);
-                if (col != null && !col.isBlank()) {
-                    columnNumber = Integer.parseInt(col);
-                }
+                if (column != null) columnNumber = Integer.parseInt(column);
             } catch (NumberFormatException ignored) {
                 continue;
             }
             String message = matcher.group(4) == null ? "" : matcher.group(4).trim();
-            entries.add(new QuickfixService.Entry(path, lineNumber, columnNumber, message, source));
+            QuickfixService.Severity severity = diagnosticSeverity(message);
+            // javac reports line, source excerpt, and caret on consecutive lines.
+            if (column == null && severity != QuickfixService.Severity.OTHER && index + 2 < lines.length
+                && DIAGNOSTIC_CARET.matcher(lines[index + 2]).matches()) {
+                columnNumber = lines[index + 2].indexOf('^') + 1;
+            }
+            entries.add(new QuickfixService.Entry(path, lineNumber, columnNumber, message, source, severity));
         }
         return entries;
+    }
+
+    private static QuickfixService.Severity diagnosticSeverity(String message) {
+        Matcher severity = DIAGNOSTIC_SEVERITY.matcher(message);
+        if (!severity.find()) return QuickfixService.Severity.OTHER;
+        return switch (severity.group(1).toLowerCase(Locale.ROOT)) {
+            case "error", "fatal error" -> QuickfixService.Severity.ERROR;
+            case "warning" -> QuickfixService.Severity.WARNING;
+            case "info", "note" -> QuickfixService.Severity.INFO;
+            case "hint" -> QuickfixService.Severity.HINT;
+            default -> QuickfixService.Severity.OTHER;
+        };
     }
 
 

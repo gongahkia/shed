@@ -30,7 +30,7 @@ final class TestController {
         List<TestService.AdapterSpec> specs = List.of();
         List<TestService.TestCase> tests = List.of();
         List<String> diagnostics = List.of();
-        String output = "Refresh to discover tests.";
+        String output = "";
         String ctestPreset = "";
         final Map<Integer, String> jobs = new LinkedHashMap<>();
         CoverageService.Report importedCoverage = CoverageService.Report.empty();

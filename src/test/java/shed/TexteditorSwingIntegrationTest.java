@@ -1004,11 +1004,12 @@ public class TexteditorSwingIntegrationTest {
                 editor.configManager.set("project.replace.enabled", "true");
                 editor.showToolWindow(ToolWindowHost.Tab.REPLACE);
                 var panel = editor.toolWindowHost.replacePanel();
-                panel.setSearchQuery(WorkspaceSearchQuery.literal("old"));
-                var fields = descendants(panel.component(), javax.swing.JTextField.class);
-                fields.get(1).setText("new");
+                var query = descendants(editor.toolWindowHost.searchPanel().component(), javax.swing.JTextField.class)
+                    .stream().filter(field -> "workspaceSearch.query".equals(field.getName())).findFirst().orElseThrow();
+                query.setText("old");
+                descendants(panel.component(), javax.swing.JTextField.class).getFirst().setText("new");
                 descendants(panel.component(), javax.swing.JButton.class).stream().filter(b -> b.getText().equals("Preview")).findFirst().orElseThrow().doClick();
-                fields.getFirst().setText("other");
+                query.setText("");
                 return null;
             });
             assertTrue(awaitUiState(() -> editor.asyncJobService.list().stream().noneMatch(job -> job.getStatus() == AsyncJobService.Status.RUNNING)));
@@ -1024,7 +1025,8 @@ public class TexteditorSwingIntegrationTest {
                 assertEquals(1, tables.get(1).getSelectedRow());
                 assertEquals(1, editor.workspaceReplaceCoordinator().planForPanel().selectedMatchCount());
                 editor.writingArea.append(" unsaved");
-                assertTrue(editor.workspaceReplaceCoordinator().applyForPanel().startsWith("Save or close"));
+                var coordinator = editor.workspaceReplaceCoordinator();
+                assertTrue(coordinator.applyForPanel(coordinator.planRevisionForPanel(), false).startsWith("Save or close"));
                 return null;
             });
             assertEquals("prefix old old", Files.readString(file));

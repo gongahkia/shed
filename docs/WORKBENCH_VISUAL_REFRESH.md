@@ -11,9 +11,15 @@ Reduce Motion preference.
 Review one working screen at a time. Record what to keep, change, or drop here
 after each review, then carry those decisions into the next screen.
 
+Move the existing bottom-docked tools into separate, editor-owned popups as
+they are reviewed. Find in Files, Debug, Tasks, Tests, Problems, Replace in
+Files, Results, and Language Services should be available through their menus
+and commands without opening a bottom dock. Terminal can stay docked at the
+bottom or open in a separate window.
+
 After each Shed change, close the running instance and rebuild with JDK 21 and
 Maven. Run `make run .` from the repository root and verify that the new
-instance opens on workspace 2 on the ThinkPad's built-in display.
+instance opens on workspace 4 on the ThinkPad's built-in display for this review.
 
 ## Main workbench
 
@@ -101,7 +107,7 @@ Vim applies across modes and each mode can override it.
 
 ## Shed Help
 
-Shed Help is the next review. Put the FlatLaf search field above the topic
+Shed Help is approved. Put the FlatLaf search field above the topic
 list. Keep topic groups visible and highlight only the selected topic.
 Give the article the main reading area and keep its internal links and
 keyboard navigation. Show a topic count during search and keep Close in a
@@ -139,3 +145,60 @@ scope under an expandable row. Alt+Up and Alt+Down cycle through matching
 declaration lines, opening a group when needed. Keep the existing symbol cache
 and revision check. Expanding and collapsing a group uses Explorer's row slide
 and respects Reduce Motion.
+
+## Find and Replace in Files
+
+Find and Replace in Files is approved. Both modes share
+one editor-owned popup, query field, matching options, and file filters.
+Find in Files opens with replacement controls collapsed. Replace in Files
+opens the same popup with those controls expanded. Use a FlatLaf query field with Search and Cancel
+alongside it. Keep Include and Exclude under Filters and show the number of
+active filters when they are set. At narrow widths, move the buttons below
+the query and stack expanded filters.
+Give each result a file name, line and column, and matching text preview.
+Keep keyboard navigation and streamed results. Close the popup when opening
+a match and retain the query and results for the next visit.
+
+Show files and their matches side by side when replacement is expanded,
+with the replacement preview below. Refresh the preview after a brief pause
+in typing and keep per-file and per-match selection. Require confirmation
+before writing. If project replacement is disabled, confirmation authorizes
+only the reviewed batch.
+
+## Problems
+
+Problems and the diagnostic underlines are approved. Use an editor-owned
+popup with a FlatLaf filter field and severity selector. Give messages the widest column and
+show full paths on hover. The list updates as diagnostics arrive, preserving
+the selected problem when it is still present. Open Source, Enter, and
+double-click close the popup and jump to the diagnostic. Opening a compiler
+or task diagnostic underlines the reported token, or the nonblank part of
+the line when only a line number is available. The underline clears when
+the source is edited or the editor switches away from it. Use a smooth,
+severity-colored underline that scales with the editor text.
+
+## Results
+
+Results is approved. Open quickfix results in an owned popup via
+View → Tool Windows → Results or Open Results in the command palette.
+Filter by path, location, or message and show full file paths on hover.
+Keep the original navigation order as results arrive. Open Source, Enter,
+and double-click close the popup and jump to the selected location.
+
+## Debug, Tasks, Tests, and Language Services
+
+Review these four tools together. Open each in an editor-owned popup from
+View → Tool Windows or the command palette. Keep the editor visible and let
+the popup fit when the editor window shrinks. Keep common Debug and Tests
+actions visible and put specialized operations under More. Keep Tasks'
+explicit Run, job output, and Results access. Use the same Language Services
+popup from Settings and commands, including when choosing a service for
+installation. Review and approve installs from within the popup.
+
+The first review favored fewer controls on the default screens. Debug shows
+session controls as they become usable. The Go and Python presets are debug
+launch configurations. Tests discovers runners separately and shows selection
+and rerun actions when they apply. Tasks starts with New Task and Run, and
+keeps Dry Run and Refresh under More. Language Services identifies languages
+with PNGs and keeps executable settings and maintenance actions under
+Configure. The install confirmation shows the source and verification details.

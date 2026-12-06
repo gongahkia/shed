@@ -9,9 +9,10 @@ final class WorkspaceReplaceCoordinator {
     private WorkspaceReplaceService.Plan plan;
     private WorkspaceReplaceService.ApplyResult lastApplyResult;
     private long activeRequest;
+    private long planRevision;
     private int previewJob = -1;
     record PanelActivity(boolean previewing, boolean applying, String message, boolean failed) { }
-    private PanelActivity activity = new PanelActivity(false, false, "Preview changes before applying. Opening this panel does not edit files.", false);
+    private PanelActivity activity = new PanelActivity(false, false, "", false);
     PanelActivity activityForPanel() { return activity; }
     private void activity(boolean previewing, boolean applying, String message, boolean failed) {
         activity = new PanelActivity(previewing, applying, message, failed);
@@ -50,6 +51,7 @@ final class WorkspaceReplaceCoordinator {
     }
 
     WorkspaceReplaceService.Plan planForPanel() { return plan == null ? null : plan.snapshot(); }
+    long planRevisionForPanel() { return planRevision; }
 
     WorkspaceReplaceService.ApplyResult lastApplyResultForPanel() { return lastApplyResult; }
 
@@ -62,7 +64,7 @@ final class WorkspaceReplaceCoordinator {
 
     String previewForPanel(WorkspaceSearchQuery query, String replacement) {
         ProjectReplacePolicy policy = policy();
-        if (!policy.enabled()) return "Enable project replacement before previewing.";
+        if (activity.applying()) return "Wait for the current replacement to finish";
         java.util.List<Path> roots = editor.workspaceController.roots();
         if (roots.isEmpty()) {
             Path root = workspaceRoot();
@@ -77,8 +79,7 @@ final class WorkspaceReplaceCoordinator {
             }
             if (selected == null) return "Current-file scope requires an open workspace file";
         }
-        cancel();
-        lastApplyResult = null;
+        clearPreview();
         long request = ++activeRequest;
         boolean persistent = editor.configManager.getWorkspaceIndexEnabled();
         var index = workspaceIndexService();
@@ -98,6 +99,7 @@ final class WorkspaceReplaceCoordinator {
         if (plan == null || !plan.selectFile(id, selected ? WorkspaceReplaceService.Selection.ON : WorkspaceReplaceService.Selection.OFF)) {
             return "No project replace preview or file selection.";
         }
+        planRevision++;
         return "File selection updated";
     }
 
@@ -105,12 +107,26 @@ final class WorkspaceReplaceCoordinator {
         if (plan == null || !plan.selectMatch(id, selected ? WorkspaceReplaceService.Selection.ON : WorkspaceReplaceService.Selection.OFF)) {
             return "No project replace preview or match selection.";
         }
+        planRevision++;
         return "Match selection updated";
     }
 
-    String applyForPanel() { return apply(policy().confirmRequired() ? "confirm" : "", false); }
+    String applyForPanel(long expectedRevision, boolean allowThisBatch) {
+        if (expectedRevision != planRevision) return "The preview changed. Review it again before applying.";
+        return apply(policy().confirmRequired() ? "confirm" : "", false, allowThisBatch);
+    }
 
-    String cancelForPanel() { return cancel(); }
+    void invalidateForPanel() {
+        if (plan == null && previewJob < 0 && lastApplyResult == null && activity.message().isEmpty()) return;
+        clearPreview();
+        if (!activity.applying()) activity(false, false, "", false);
+    }
+
+    String cancelForPanel() {
+        clearPreview();
+        if (!activity.applying()) activity(false, false, "Preview cancelled", false);
+        return "Project replace preview cancelled";
+    }
 
     String setForPanel(String key, String value) { return setSetting(key, value); }
 
@@ -226,6 +242,7 @@ final class WorkspaceReplaceCoordinator {
         if (editor.closingDown || request != activeRequest) {
             return;
         }
+        previewJob = -1;
         int jobId = snapshot == null ? -1 : snapshot.getId();
         if (snapshot != null && snapshot.getStatus() == AsyncJobService.Status.CANCELLED
             || preview != null && preview.state() == WorkspaceReplaceService.State.CANCELLED) {
@@ -239,9 +256,9 @@ final class WorkspaceReplaceCoordinator {
             editor.showMessage("Project replace preview job " + jobId + " failed: " + (message == null ? "" : message));
             return;
         }
-        previewJob = -1;
         plan = preview.plan();
-        activity(false, false, "Preview ready · review selected matches before Apply", false);
+        planRevision++;
+        activity(false, false, plan.files().isEmpty() ? "No matches" : "", false);
         if (editor.toolWindowHost != null && editor.toolWindowHost.isSelected(ToolWindowHost.Tab.REPLACE)) {
             editor.toolWindowHost.refresh(ToolWindowHost.Tab.REPLACE);
         } else if (showTextResult) {
@@ -258,6 +275,7 @@ final class WorkspaceReplaceCoordinator {
         if (request == null || !plan.selectFile(request.id(), request.selection())) {
             return "Usage: :projectreplace file <id> [on|off|toggle]";
         }
+        planRevision++;
         return showPlan();
     }
 
@@ -269,16 +287,18 @@ final class WorkspaceReplaceCoordinator {
         if (request == null || !plan.selectMatch(request.id(), request.selection())) {
             return "Usage: :projectreplace match <id> [on|off|toggle]";
         }
+        planRevision++;
         return showPlan();
     }
 
-    private String apply(String argument) { return apply(argument, true); }
+    private String apply(String argument) { return apply(argument, true, false); }
 
-    private String apply(String argument, boolean showTextResult) {
+    private String apply(String argument, boolean showTextResult, boolean allowThisBatch) {
         ProjectReplacePolicy policy = policy();
-        if (!policy.enabled()) {
+        if (!policy.enabled() && !allowThisBatch) {
             return "Project replacement is disabled; run :projectreplace enable";
         }
+        if (activity.applying()) return "A replacement is already in progress";
         if (plan == null) {
             return "No project replace preview";
         }
@@ -308,6 +328,7 @@ final class WorkspaceReplaceCoordinator {
                 return new WorkspaceReplaceService(index).apply(applying, cancellation, options);
             },
             (snapshot, result, error) -> completeApply(snapshot, result, error, showTextResult));
+        if (!showTextResult) clearPreview();
         activity(false, true, "Applying approved replacements…", false);
         return "Started project replace apply job " + jobId;
     }
@@ -347,13 +368,18 @@ final class WorkspaceReplaceCoordinator {
     }
 
     private String cancel() {
+        clearPreview();
+        if (!activity.applying()) activity(false, false, "Preview discarded · previously applied changes are not undone", false);
+        return "Project replace preview discarded";
+    }
+
+    private void clearPreview() {
         if (previewJob >= 0) editor.asyncJobService.cancel(previewJob);
         previewJob = -1;
         plan = null;
         lastApplyResult = null;
         activeRequest++;
-        if (!activity.applying()) activity(false, false, "Preview discarded · previously applied changes are not undone", false);
-        return "Project replace preview discarded";
+        planRevision++;
     }
 
     private String showPlan() {

@@ -1,5 +1,7 @@
 package shed;
 
+import static shed.FlatWorkbenchControls.menuItem;
+
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
@@ -31,6 +33,9 @@ final class DebugToolPanel implements ToolWindowHost.ToolSurface {
     private final JPanel panel = new JPanel(new BorderLayout(6, 6));
     private final JComboBox<String> configurations = new JComboBox<>();
     private final JComboBox<DebugInspection.ThreadInfo> threads = new JComboBox<>();
+    private final JLabel threadLabel = new JLabel("Thread");
+    private JButton start, stop, resume, stepOver, stepIn, stepOut, pause;
+    private JPanel frameActions, variableActions, evaluate;
     private final JLabel state = new JLabel("No debug session selected.");
     private final DefaultListModel<DebugInspection.Frame> frames = new DefaultListModel<>();
     private final JList<DebugInspection.Frame> frameList = new JList<>(frames);
@@ -43,21 +48,21 @@ final class DebugToolPanel implements ToolWindowHost.ToolSurface {
     private final DefaultListModel<DebugSessionController.ExceptionBreakpointView> exceptionBreakpoints = new DefaultListModel<>();
     private final JList<DebugSessionController.ExceptionBreakpointView> exceptionBreakpointList = new JList<>(exceptionBreakpoints);
     private final JCheckBox breakpointEnabled = new JCheckBox("Enabled", true);
-    private final JTextField breakpointCondition = new JTextField();
-    private final JTextField breakpointHitCondition = new JTextField();
-    private final JTextField breakpointLogMessage = new JTextField();
-    private final JTextField functionBreakpointName = new JTextField();
+    private final JTextField breakpointCondition = FlatWorkbenchControls.textField(null);
+    private final JTextField breakpointHitCondition = FlatWorkbenchControls.textField(null);
+    private final JTextField breakpointLogMessage = FlatWorkbenchControls.textField(null);
+    private final JTextField functionBreakpointName = FlatWorkbenchControls.textField(null);
     private final JCheckBox functionBreakpointEnabled = new JCheckBox("Enabled", true);
-    private final JTextField functionBreakpointCondition = new JTextField();
-    private final JTextField functionBreakpointHitCondition = new JTextField();
+    private final JTextField functionBreakpointCondition = FlatWorkbenchControls.textField(null);
+    private final JTextField functionBreakpointHitCondition = FlatWorkbenchControls.textField(null);
     private final JCheckBox exceptionBreakpointEnabled = new JCheckBox("Enabled", true);
     private final DefaultMutableTreeNode variableRoot = new DefaultMutableTreeNode("Variables");
     private final DefaultTreeModel variableModel = new DefaultTreeModel(variableRoot);
     private final JTree variableTree = new JTree(variableModel);
     private final JTextArea console = textArea();
-    private final JTextField watchInput = new JTextField();
-    private final JTextField evaluationInput = new JTextField();
-    private final JTextField variableValue = new JTextField();
+    private final JTextField watchInput = FlatWorkbenchControls.textField("Watch expression");
+    private final JTextField evaluationInput = FlatWorkbenchControls.textField("Expression");
+    private final JTextField variableValue = FlatWorkbenchControls.textField("New value");
     private final Set<Integer> loadingVariableReferences = new HashSet<>();
     private boolean refreshing;
 
@@ -97,40 +102,51 @@ final class DebugToolPanel implements ToolWindowHost.ToolSurface {
             @Override public void treeWillCollapse(TreeExpansionEvent event) { }
         });
         variableTree.addTreeSelectionListener(event -> loadVariableValue());
+        frameList.addListSelectionListener(event -> updateFrameActions());
+        WorkbenchStyle.emptyText(frameList, "Stack frames appear when execution pauses");
     }
 
     @Override public JPanel component() { return panel; }
     @Override public void focus() { configurations.requestFocusInWindow(); }
 
     private JPanel toolbar() {
-        JPanel panel = new JPanel(new BorderLayout(6, 4));
-        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        controls.add(new JLabel("Configuration"));
+        JPanel panel = new JPanel(new BorderLayout(0, 6));
+        JPanel context = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 0));
+        JLabel configurationLabel = new JLabel("Configuration");
+        configurationLabel.setLabelFor(configurations);
+        context.add(configurationLabel);
+        configurations.setPrototypeDisplayValue("Debug configuration");
+        configurations.setToolTipText("Built-in and workspace debug configurations. Tests use their own runners.");
         configurations.addActionListener(event -> {
             if (!refreshing && configurations.getSelectedItem() != null) message(editor.debugSessionController.selectForPanel(String.valueOf(configurations.getSelectedItem())));
         });
-        controls.add(configurations);
-        controls.add(new JLabel("Thread"));
+        context.add(configurations);
+        threadLabel.setLabelFor(threads);
+        context.add(threadLabel);
+        threads.setPrototypeDisplayValue(new DebugInspection.ThreadInfo(0, "Debug thread"));
         threads.addActionListener(event -> {
             DebugInspection.ThreadInfo thread = (DebugInspection.ThreadInfo) threads.getSelectedItem();
             if (!refreshing && thread != null) message(editor.debugSessionController.selectThreadForPanel(thread.id()));
         });
-        controls.add(threads);
-        JButton start = button("Start", () -> message(editor.debugSessionController.startForPanel()));
-        JButton stop = button("Stop", () -> message(editor.debugSessionController.stopForPanel()));
-        JButton restart = button("Restart", () -> message(editor.debugSessionController.restartForPanel()));
-        JButton restartAdapter = button("Restart Adapter", () -> message(editor.debugSessionController.restartRequestForPanel()));
-        JButton resume = button("Continue", () -> message(editor.debugSessionController.continueForPanel()));
-        JButton next = button("Next", () -> message(editor.debugSessionController.nextForPanel()));
-        JButton stepIn = button("Step In", () -> message(editor.debugSessionController.stepInForPanel()));
-        JButton stepOut = button("Step Out", () -> message(editor.debugSessionController.stepOutForPanel()));
-        JButton pause = button("Pause", () -> message(editor.debugSessionController.pauseForPanel()));
-        JButton reverseContinue = button("Reverse Continue", () -> message(editor.debugSessionController.reverseContinueForPanel()));
-        JButton stepBack = button("Step Back", () -> message(editor.debugSessionController.stepBackForPanel()));
-        JButton restartFrame = button("Restart Frame", () -> message(editor.debugSessionController.restartFrameForPanel()));
-        JButton runToCursor = button("Run to Cursor", () -> message(editor.debugSessionController.runToCursorForPanel()));
-        JButton inspect = button("Refresh", () -> message(editor.debugSessionController.refreshInspectionForPanel()));
-        controls.add(start); controls.add(stop); controls.add(restart); controls.add(restartAdapter); controls.add(resume); controls.add(next); controls.add(stepIn); controls.add(stepOut); controls.add(pause); controls.add(reverseContinue); controls.add(stepBack); controls.add(restartFrame); controls.add(runToCursor); controls.add(inspect);
+        context.add(threads);
+        panel.add(context, BorderLayout.NORTH);
+
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 3));
+        controls.add(start = button("Start", () -> message(editor.debugSessionController.startForPanel())));
+        controls.add(stop = button("Stop", () -> message(editor.debugSessionController.stopForPanel())));
+        controls.add(resume = button("Continue", () -> message(editor.debugSessionController.continueForPanel())));
+        controls.add(stepOver = button("Step Over", () -> message(editor.debugSessionController.nextForPanel())));
+        controls.add(stepIn = button("Step In", () -> message(editor.debugSessionController.stepInForPanel())));
+        controls.add(stepOut = button("Step Out", () -> message(editor.debugSessionController.stepOutForPanel())));
+        controls.add(pause = button("Pause", () -> message(editor.debugSessionController.pauseForPanel())));
+        controls.add(FlatWorkbenchControls.more(
+            menuItem("Restart", () -> message(editor.debugSessionController.restartForPanel())),
+            menuItem("Restart Adapter", () -> message(editor.debugSessionController.restartRequestForPanel())),
+            menuItem("Reverse Continue", () -> message(editor.debugSessionController.reverseContinueForPanel())),
+            menuItem("Step Back", () -> message(editor.debugSessionController.stepBackForPanel())),
+            menuItem("Restart Frame", () -> message(editor.debugSessionController.restartFrameForPanel())),
+            menuItem("Run to Cursor", () -> message(editor.debugSessionController.runToCursorForPanel())),
+            menuItem("Refresh", () -> message(editor.debugSessionController.refreshInspectionForPanel()))));
         panel.add(controls, BorderLayout.CENTER);
         panel.add(state, BorderLayout.SOUTH);
         return panel;
@@ -138,11 +154,10 @@ final class DebugToolPanel implements ToolWindowHost.ToolSurface {
 
     private java.awt.Component content() {
         JPanel framesPanel = new JPanel(new BorderLayout(3, 3));
-        framesPanel.setBorder(BorderFactory.createTitledBorder("Call Stack"));
         framesPanel.add(new JScrollPane(frameList), BorderLayout.CENTER);
         JButton selectFrame = button("Inspect Frame", this::selectFrame);
         JButton openFrameSource = button("Open Source", this::openFrameSource);
-        JPanel frameActions = new JPanel(new GridLayout(1, 2, 3, 0));
+        frameActions = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 3));
         frameActions.add(selectFrame);
         frameActions.add(openFrameSource);
         framesPanel.add(frameActions, BorderLayout.SOUTH);
@@ -209,14 +224,14 @@ final class DebugToolPanel implements ToolWindowHost.ToolSurface {
         JPanel variablesPanel = new JPanel(new BorderLayout());
         variablesPanel.setBorder(BorderFactory.createTitledBorder("Variables and Scopes"));
         variablesPanel.add(new JScrollPane(variableTree), BorderLayout.CENTER);
-        JPanel variableActions = new JPanel(new BorderLayout(3, 0));
+        variableActions = new JPanel(new BorderLayout(3, 0));
         variableActions.add(variableValue, BorderLayout.CENTER);
         variableActions.add(button("Set", this::setVariable), BorderLayout.EAST);
         variablesPanel.add(variableActions, BorderLayout.SOUTH);
         JPanel consolePanel = new JPanel(new BorderLayout(3, 3));
         consolePanel.setBorder(BorderFactory.createTitledBorder("Debug Console"));
         consolePanel.add(new JScrollPane(console), BorderLayout.CENTER);
-        JPanel evaluate = new JPanel(new BorderLayout(3, 0));
+        evaluate = new JPanel(new BorderLayout(3, 0));
         evaluate.add(evaluationInput, BorderLayout.CENTER);
         evaluate.add(button("Evaluate", this::evaluate), BorderLayout.EAST);
         consolePanel.add(evaluate, BorderLayout.SOUTH);
@@ -277,9 +292,19 @@ final class DebugToolPanel implements ToolWindowHost.ToolSurface {
             else configurations.setSelectedItem(selected);
             String processSummary = session.processes().isEmpty() ? "" : " — " + session.processes().size() + " announced process"
                 + (session.processes().size() == 1 ? "" : "es");
-            WorkbenchStyle.message(state, session.lifecycle().name().toLowerCase(java.util.Locale.ROOT) + " — " + session.detail() + processSummary,
+            WorkbenchStyle.message(state, session.lifecycle() == DebugSessionService.Lifecycle.IDLE
+                ? "Select a configuration and start debugging." : session.detail() + processSummary,
                 session.lifecycle() == DebugSessionService.Lifecycle.FAILED ? "error" : null);
             DebugInspection.Snapshot snapshot = editor.debugSessionController.inspectionForPanel();
+            boolean running = session.lifecycle() == DebugSessionService.Lifecycle.RUNNING;
+            boolean active = running || session.lifecycle() == DebugSessionService.Lifecycle.STARTING;
+            start.setVisible(!active);
+            stop.setVisible(active);
+            pause.setVisible(running && !snapshot.paused());
+            for (JButton step : List.of(resume, stepOver, stepIn, stepOut)) step.setVisible(snapshot.paused());
+            threadLabel.setVisible(!snapshot.threads().isEmpty());
+            threads.setVisible(threadLabel.isVisible());
+            evaluate.setVisible(running);
             threads.removeAllItems();
             for (DebugInspection.ThreadInfo thread : snapshot.threads()) threads.addItem(thread);
             for (int index = 0; index < threads.getItemCount(); index++) {
@@ -346,6 +371,7 @@ final class DebugToolPanel implements ToolWindowHost.ToolSurface {
             if (exceptionBreakpointList.getSelectedIndex() < 0) loadExceptionBreakpoint(null);
             else if (!java.util.Objects.equals(selectedExceptionBreakpoint, exceptionBreakpointList.getSelectedValue())) loadExceptionBreakpoint(exceptionBreakpointList.getSelectedValue());
             refreshVariableTree(snapshot);
+            updateFrameActions();
             DebugConsole.Snapshot output = editor.debugSessionController.consoleForPanel();
             ToolOutput.update(console, output.output(), false);
         } finally { refreshing = false; }
@@ -407,7 +433,12 @@ final class DebugToolPanel implements ToolWindowHost.ToolSurface {
 
     private void loadVariableValue() {
         VariableNode variable = selectedVariable();
+        variableActions.setVisible(variable != null);
         variableValue.setText(variable == null ? "" : variable.variable().value());
+    }
+
+    private void updateFrameActions() {
+        frameActions.setVisible(frameList.getSelectedValue() != null);
     }
 
     private VariableNode selectedVariable() {
@@ -442,6 +473,7 @@ final class DebugToolPanel implements ToolWindowHost.ToolSurface {
             }
         }
         variableModel.reload();
+        loadVariableValue();
         for (int row = 0; row < scopeCount; row++) variableTree.expandRow(row);
         expandLoadedVariables(variableRoot, snapshot == null ? Map.of() : snapshot.expandedVariables());
     }
@@ -480,6 +512,6 @@ final class DebugToolPanel implements ToolWindowHost.ToolSurface {
     }
 
     private void message(String text) { editor.showMessage(text); refresh(); }
-    private static JButton button(String text, Runnable action) { JButton button = new JButton(text); button.addActionListener(event -> action.run()); return button; }
+    private static JButton button(String text, Runnable action) { JButton button = FlatWorkbenchControls.button(text); button.addActionListener(event -> action.run()); return button; }
     private static JTextArea textArea() { JTextArea area = new JTextArea(); area.setEditable(false); area.setLineWrap(false); return area; }
 }

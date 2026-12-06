@@ -28,15 +28,18 @@ final class TasksToolPanel implements ToolWindowHost.ToolSurface {
     private final DefaultListModel<String> taskNames = new DefaultListModel<>();
     private final JList<String> tasks = new JList<>(taskNames);
     private final Map<String, TaskService.WorkspaceTask> taskByName = new LinkedHashMap<>();
-    private final JTextField name = new JTextField();
-    private final JTextField command = new JTextField();
+    private final JTextField name = FlatWorkbenchControls.textField("Build");
+    private final JTextField command = FlatWorkbenchControls.textField("make build");
     private final DefaultTableModel jobs = new DefaultTableModel(new Object[] {"ID", "Status", "Task", "Duration"}, 0) {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
     private final JTable jobTable = new JTable(jobs);
     private final JTextArea output = new JTextArea(6, 0);
-    private final JLabel state = new JLabel("Select a task to run it. Opening this panel does not run commands.");
+    private final JLabel state = new JLabel();
     private final JButton cancel = button("Cancel", this::cancelJob);
+    private JButton run, edit;
+    private JPanel form;
+    private boolean addingTask;
     private final java.util.Set<Integer> cancelling = new java.util.HashSet<>();
     private Integer displayedJob;
     private boolean refreshing;
@@ -44,7 +47,9 @@ final class TasksToolPanel implements ToolWindowHost.ToolSurface {
     TasksToolPanel(Texteditor editor, ToolWindowHost host) {
         this.editor = editor;
         panel.setBorder(BorderFactory.createEmptyBorder(5, 7, 7, 7));
-        panel.add(toolbar(), BorderLayout.NORTH);
+        form = toolbar();
+        form.setVisible(false);
+        panel.add(form, BorderLayout.NORTH);
         panel.add(content(), BorderLayout.CENTER);
         panel.add(state, BorderLayout.SOUTH);
         AccessibilitySupport.describe(state, "Task status", "Saved task count, background progress, completion and cancellation.");
@@ -54,10 +59,14 @@ final class TasksToolPanel implements ToolWindowHost.ToolSurface {
         AccessibilitySupport.describe(cancel, "Cancel selected task job", "Stop the selected running task and its tracked child processes.");
         cancel.setEnabled(false);
         output.setEditable(false);
-        WorkbenchStyle.emptyText(tasks, "Save a task above to get started");
+        WorkbenchStyle.emptyText(tasks, "No saved tasks");
         WorkbenchStyle.emptyText(jobTable, "Run a task to see its progress");
         jobTable.getSelectionModel().addListSelectionListener(event -> { if (!refreshing && !event.getValueIsAdjusting()) { showOutput(); updateCancellation(); } });
-        tasks.addListSelectionListener(event -> { if (!refreshing && !event.getValueIsAdjusting()) loadTask(); });
+        tasks.addListSelectionListener(event -> {
+            if (refreshing || event.getValueIsAdjusting()) return;
+            if (!addingTask) loadTask();
+            updateTaskActions();
+        });
     }
 
     @Override public JPanel component() { return panel; }
@@ -70,7 +79,7 @@ final class TasksToolPanel implements ToolWindowHost.ToolSurface {
         panel.add(fields, BorderLayout.CENTER);
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         actions.add(button("Save Task", this::saveTask));
-        actions.add(button("Remove", this::removeTask));
+        actions.add(button("Cancel Edit", () -> { form.setVisible(false); addingTask = false; }));
         panel.add(actions, BorderLayout.EAST);
         return panel;
     }
@@ -86,10 +95,14 @@ final class TasksToolPanel implements ToolWindowHost.ToolSurface {
         JPanel left = new JPanel(new BorderLayout(3, 3));
         left.setBorder(BorderFactory.createTitledBorder("Workspace Tasks"));
         left.add(new JScrollPane(tasks), BorderLayout.CENTER);
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        actions.add(button("Run", this::runTask));
-        actions.add(button("Dry Run", this::dryRun));
-        actions.add(button("Refresh", this::refresh));
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 3));
+        actions.add(run = button("Run", this::runTask));
+        actions.add(button("New Task…", () -> showForm(true)));
+        actions.add(edit = button("Edit…", () -> showForm(false)));
+        actions.add(FlatWorkbenchControls.more(
+            FlatWorkbenchControls.menuItem("Dry Run", this::dryRun),
+            FlatWorkbenchControls.menuItem("Remove", this::removeTask),
+            FlatWorkbenchControls.menuItem("Refresh", this::refresh)));
         left.add(actions, BorderLayout.SOUTH);
 
         JPanel rightTop = new JPanel(new BorderLayout(3, 3));
@@ -97,9 +110,9 @@ final class TasksToolPanel implements ToolWindowHost.ToolSurface {
         JScrollPane jobScroll = readableScroll(jobTable, () -> Math.max(WorkbenchStyle.px(80),
             jobTable.getTableHeader().getPreferredSize().height + jobTable.getRowHeight()));
         rightTop.add(jobScroll, BorderLayout.CENTER);
-        JPanel jobActions = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        JPanel jobActions = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 3));
         jobActions.add(cancel);
-        jobActions.add(button("Quickfix", () -> message(editor.openQuickfixList())));
+        jobActions.add(button("Open Results", () -> message(editor.openQuickfixList())));
         rightTop.add(jobActions, BorderLayout.SOUTH);
         output.setBorder(BorderFactory.createTitledBorder("Selected Task Output"));
         JScrollPane outputScroll = readableScroll(output, () -> Math.max(WorkbenchStyle.px(100),
@@ -160,9 +173,30 @@ final class TasksToolPanel implements ToolWindowHost.ToolSurface {
                 if (java.util.Objects.equals(selectedJob, job.getId())) jobTable.setRowSelectionInterval(jobs.getRowCount() - 1, jobs.getRowCount() - 1);
             }
             if (!loaded.isValid()) WorkbenchStyle.message(state, "Task file error: " + String.join("; ", loaded.diagnostics()), "error");
-            else WorkbenchStyle.message(state, taskNames.size() + " saved tasks · " + running + " running · " + failed + " failed", failed > 0 ? "error" : null);
+            else WorkbenchStyle.message(state, taskNames.isEmpty()
+                ? "Save a workspace command, then select Run. Use jobs to review output."
+                : taskNames.size() + " saved tasks · " + running + " running · " + failed + " failed", failed > 0 ? "error" : null);
         } finally { refreshing = false; }
-        showOutput(); updateCancellation();
+        updateTaskActions(); showOutput(); updateCancellation();
+    }
+
+    private void updateTaskActions() {
+        boolean selected = tasks.getSelectedValue() != null;
+        run.setEnabled(selected);
+        edit.setVisible(selected && !selectedImportedTask());
+    }
+
+    private void showForm(boolean create) {
+        addingTask = create;
+        if (create) {
+            name.setText("");
+            command.setText("");
+            name.setEditable(true);
+            command.setEditable(true);
+        } else loadTask();
+        form.setVisible(true);
+        if (create) name.requestFocusInWindow();
+        else command.requestFocusInWindow();
     }
 
     private Integer selectedJob() {
@@ -185,8 +219,15 @@ final class TasksToolPanel implements ToolWindowHost.ToolSurface {
     }
 
     private void saveTask() {
-        if (selectedImportedTask()) { message("Imported VS Code tasks are session-only; edit tasks.json or create a separate Shed task."); return; }
-        message(editor.saveProjectTask(editor.resolveTaskProjectRoot(), name.getText(), command.getText()));
+        if (!addingTask && selectedImportedTask()) { message("Imported VS Code tasks are session-only; edit tasks.json or create a separate Shed task."); return; }
+        String taskName = name.getText().trim();
+        String result = editor.saveProjectTask(editor.resolveTaskProjectRoot(), taskName, command.getText());
+        message(result);
+        if (result.startsWith("Saved task '")) {
+            addingTask = false;
+            form.setVisible(false);
+            tasks.setSelectedValue(taskName, true);
+        } else WorkbenchStyle.message(state, result, "error");
     }
 
     private void removeTask() {
@@ -241,5 +282,5 @@ final class TasksToolPanel implements ToolWindowHost.ToolSurface {
         TaskService.WorkspaceTask task = taskByName.get(tasks.getSelectedValue());
         return task != null && task.hasDirectArguments();
     }
-    private static JButton button(String text, Runnable action) { JButton button = new JButton(text); button.setName("tasks." + text.toLowerCase(java.util.Locale.ROOT).replace(' ', '.')); button.addActionListener(event -> action.run()); return button; }
+    private static JButton button(String text, Runnable action) { JButton button = FlatWorkbenchControls.button(text); button.setName("tasks." + text.toLowerCase(java.util.Locale.ROOT).replace(' ', '.')); button.addActionListener(event -> action.run()); return button; }
 }

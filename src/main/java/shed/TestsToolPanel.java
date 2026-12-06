@@ -1,5 +1,7 @@
 package shed;
 
+import static shed.FlatWorkbenchControls.menuItem;
+
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.event.MouseAdapter;
@@ -39,8 +41,10 @@ final class TestsToolPanel implements ToolWindowHost.ToolSurface {
         }
     };
     private final JComboBox<String> status = new JComboBox<>(new String[] {"All", "Unknown", "Passed", "Failed", "Skipped", "Errored"});
-    private final JTextField filter = new JTextField(16);
-    private final JLabel state = new JLabel("Refresh to discover tests.");
+    private final JTextField filter = FlatWorkbenchControls.search("Filter tests");
+    private final JLabel rootLabel = new JLabel("Root");
+    private JButton runSelection, rerunFailed, cancel;
+    private final JLabel state = new JLabel();
     private final JTree tree = new JTree(new DefaultMutableTreeNode("Tests"));
     private final JTextArea output = new JTextArea();
     private boolean refreshing, renderingTree;
@@ -51,6 +55,7 @@ final class TestsToolPanel implements ToolWindowHost.ToolSurface {
 
     TestsToolPanel(Texteditor editor, ToolWindowHost host) {
         this.editor = editor;
+        filter.setColumns(16);
         panel.setBorder(BorderFactory.createEmptyBorder(5, 7, 7, 7));
         panel.add(toolbar(), BorderLayout.NORTH);
         output.setEditable(false);
@@ -77,21 +82,33 @@ final class TestsToolPanel implements ToolWindowHost.ToolSurface {
 
     private JPanel toolbar() {
         JPanel panel = new JPanel(new BorderLayout(6, 4));
-        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        controls.add(new JLabel("Root")); controls.add(roots);
-        controls.add(button("Refresh", () -> message(editor.testController.refresh(editor.testController.selectedRoot()).message())));
+        JPanel filters = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 0));
+        rootLabel.setLabelFor(roots);
+        filters.add(rootLabel);
+        filters.add(roots);
+        JLabel statusLabel = new JLabel("Show");
+        statusLabel.setLabelFor(status);
+        filters.add(statusLabel);
+        filters.add(status);
+        filters.add(filter);
+        panel.add(filters, BorderLayout.NORTH);
+
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 3));
+        var discover = button("Discover Tests", () -> message(editor.testController.refresh(editor.testController.selectedRoot()).message()));
+        discover.setToolTipText("Discover tests with the workspace’s test runner.");
+        controls.add(discover);
         controls.add(button("Run All", () -> message(editor.testController.runAll(editor.testController.selectedRoot()))));
-        controls.add(button("Watch", () -> message(editor.testController.handle("watch"))));
-        controls.add(button("Stop Watch", () -> message(editor.testController.handle("unwatch"))));
-        controls.add(button("Run Selection", () -> message(editor.testController.runSelection(editor.testController.selectedRoot(), selectedTest()))));
-        controls.add(button("Debug Selection", () -> message(editor.testController.debugSelection(editor.testController.selectedRoot(), selectedTest()))));
-        controls.add(button("Rerun Failed", () -> message(editor.testController.rerunFailed(editor.testController.selectedRoot()))));
-        controls.add(button("Cancel", () -> message(editor.testController.cancel(editor.testController.selectedRoot()))));
-        controls.add(button("List CTest Presets", () -> message(editor.testController.handle("ctest list"))));
-        controls.add(button("CTest Preset…", this::selectCtestPreset));
-        controls.add(button("Import Coverage…", this::importCoverage));
-        controls.add(button("Clear Coverage", () -> message(editor.testController.clearCoverage(editor.testController.selectedRoot()))));
-        controls.add(new JLabel("Show")); controls.add(status); controls.add(filter);
+        controls.add(runSelection = button("Run Selection", () -> message(editor.testController.runSelection(editor.testController.selectedRoot(), selectedTest()))));
+        controls.add(rerunFailed = button("Rerun Failed", () -> message(editor.testController.rerunFailed(editor.testController.selectedRoot()))));
+        controls.add(cancel = button("Cancel", () -> message(editor.testController.cancel(editor.testController.selectedRoot()))));
+        controls.add(FlatWorkbenchControls.more(
+            menuItem("Debug Selection", () -> message(editor.testController.debugSelection(editor.testController.selectedRoot(), selectedTest()))),
+            menuItem("Watch", () -> message(editor.testController.handle("watch"))),
+            menuItem("Stop Watch", () -> message(editor.testController.handle("unwatch"))),
+            menuItem("List CTest Presets", () -> message(editor.testController.handle("ctest list"))),
+            menuItem("CTest Preset…", this::selectCtestPreset),
+            menuItem("Import Coverage…", this::importCoverage),
+            menuItem("Clear Coverage", () -> message(editor.testController.clearCoverage(editor.testController.selectedRoot())))));
         panel.add(controls, BorderLayout.CENTER);
         panel.add(state, BorderLayout.SOUTH);
         return panel;
@@ -107,9 +124,13 @@ final class TestsToolPanel implements ToolWindowHost.ToolSurface {
             for (Path root : editor.testController.rootsForPanel()) roots.addItem(root.toString());
             roots.setSelectedItem(selected.toString());
             if (roots.getSelectedIndex() < 0 && !previous.isBlank()) roots.setSelectedItem(previous);
+            roots.setVisible(roots.getItemCount() > 1);
+            rootLabel.setVisible(roots.isVisible());
             roots.setToolTipText(String.valueOf(roots.getSelectedItem()));
             TestController.Snapshot snapshot = editor.testController.snapshot(selected);
             boolean failed = snapshot.tests().stream().anyMatch(test -> test.status().failed());
+            rerunFailed.setVisible(failed);
+            cancel.setVisible(snapshot.runningJobs() > 0);
             WorkbenchStyle.message(state, (snapshot.runningJobs() > 0 ? "running " + snapshot.runningJobs() + " — " : "")
                 + (snapshot.diagnostics().isEmpty() ? summary(snapshot) : snapshot.diagnostics().getFirst()),
                 !snapshot.diagnostics().isEmpty() || failed ? "error" : null);
@@ -135,7 +156,7 @@ final class TestsToolPanel implements ToolWindowHost.ToolSurface {
                 if (!node.isLeaf() && tree.isExpanded(path)) expanded.add(groupKey(path));
             }
             DefaultMutableTreeNode root = new DefaultMutableTreeNode(snapshot.tests().isEmpty()
-                ? "No tests discovered · use Refresh" : "Tests — " + snapshot.tests().size());
+                ? "No tests discovered yet" : "Tests — " + snapshot.tests().size());
             Map<String, DefaultMutableTreeNode> groups = new LinkedHashMap<>();
             for (TestService.TestCase test : snapshot.tests()) {
                 if (!matches(test)) continue;
@@ -186,6 +207,7 @@ final class TestsToolPanel implements ToolWindowHost.ToolSurface {
     private void selected(TreeSelectionEvent event) {
         if (renderingTree) return;
         TestService.TestCase test = selectedTest();
+        runSelection.setVisible(test != null);
         if (test == null) { ToolOutput.update(output, summaryOutput, displayedTest != null); displayedTest = null; return; }
         String details = test.label() + "\nstatus: " + test.status().name().toLowerCase(Locale.ROOT) + "\nduration: " + test.durationMillis() + "ms\n";
         String key = testKey(test);
@@ -202,14 +224,14 @@ final class TestsToolPanel implements ToolWindowHost.ToolSurface {
             message(editor.testController.importCoverage(editor.testController.selectedRoot(), chooser.getSelectedFile().toPath()));
         }
     }
-    private static JButton button(String label, Runnable action) { JButton button = new JButton(label); button.addActionListener(event -> action.run()); return button; }
+    private static JButton button(String label, Runnable action) { JButton button = FlatWorkbenchControls.button(label); button.addActionListener(event -> action.run()); return button; }
     private static String marker(TestService.Status value) { return switch (value) { case PASSED -> "✓"; case FAILED -> "✗"; case ERRORED -> "!"; case SKIPPED -> "–"; case UNKNOWN -> "·"; }; }
     private static String summary(TestController.Snapshot value) {
         long failed = value.tests().stream().filter(test -> test.status().failed()).count();
         String coverage = value.coverage().lines() == 0 ? "" : " — coverage " + value.coverage().display();
         String preset = value.ctestPreset().isBlank() ? "" : " — CTest preset " + value.ctestPreset();
         String watch = value.continuous() ? " — continuous" : "";
-        return (value.tests().isEmpty() ? "Refresh to discover tests." : value.tests().size() + " tests" + (failed == 0 ? "" : ", " + failed + " failing")) + coverage + preset + watch;
+        return (value.tests().isEmpty() ? "Discover tests in the selected workspace." : value.tests().size() + " tests" + (failed == 0 ? "" : ", " + failed + " failing")) + coverage + preset + watch;
     }
 
     private void selectCtestPreset() {

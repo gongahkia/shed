@@ -3061,6 +3061,10 @@ public class Texteditor extends JFrame implements KeyListener {
     }
 
     String openFileAtAsync(File file, int line, int column, String successMessage) {
+        return openFileAtAsync(file, line, column, successMessage, null);
+    }
+
+    String openFileAtAsync(File file, int line, int column, String successMessage, java.util.function.IntConsumer onRevealed) {
         if (file == null) return "File path is unavailable";
         recordJumpPosition();
         openFileAsync(file, error -> {
@@ -3076,7 +3080,9 @@ public class Texteditor extends JFrame implements KeyListener {
                 return;
             }
             try {
-                writingArea.setCaretPosition(EditorLocation.offset(writingArea, line, column));
+                int offset = EditorLocation.offset(writingArea, line, column);
+                writingArea.setCaretPosition(offset);
+                if (onRevealed != null) onRevealed.accept(offset);
                 showMessage(successMessage);
             } catch (javax.swing.text.BadLocationException errorAtPosition) {
                 showMessage("File opened, but its requested position is unavailable");

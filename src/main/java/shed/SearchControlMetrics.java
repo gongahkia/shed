@@ -21,6 +21,7 @@ final class SearchControlMetrics {
             int height = Math.max(UiZoom.scale(40, zoom), child.getFont() == null ? 0
                 : child.getFontMetrics(child.getFont()).getHeight() + Math.max(UiZoom.scale(10, zoom), insets.top + insets.bottom));
             if (child instanceof AbstractButton button) {
+                if (button.getUI() instanceof com.formdev.flatlaf.ui.FlatButtonUI) continue;
                 if (button instanceof javax.swing.JButton push) styleButton(push, editor.configManager);
                 int width = button.getFontMetrics(button.getFont()).stringWidth(button.getText() == null ? "" : button.getText())
                     + UiZoom.scale(button instanceof JCheckBox ? 34 : 24, zoom);

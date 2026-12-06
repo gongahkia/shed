@@ -3,9 +3,12 @@ package shed;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.util.List;
+import java.awt.Image;
+import java.util.HashMap;
+import java.util.Map;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
+import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -15,6 +18,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
+import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 
 /** Explicit local detection and consent-gated language-service installation. */
@@ -31,8 +35,8 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
     }
     private final Host host;
     private final JLabel liveStatus = new JLabel();
-    private final javax.swing.JTextField command = new javax.swing.JTextField();
-    private final javax.swing.JTextField arguments = new javax.swing.JTextField();
+    private final JTextField command = FlatWorkbenchControls.textField(null);
+    private final JTextField arguments = FlatWorkbenchControls.textField(null);
     private String lastExtension;
     private final javax.swing.Timer refreshTimer = new javax.swing.Timer(1000, event -> { if(isShowing())refresh(); });
     private boolean closed;
@@ -40,10 +44,13 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
     private final JList<ManagedLanguageCatalog.Entry> services = new JList<>();
     private final JTextArea details = new JTextArea();
     private final JLabel status = new JLabel("Select a language service.");
-    private final JButton detect = new JButton("Detect Local");
-    private final JButton install = new JButton("Install / Update");
-    private final JButton remove = new JButton("Remove Managed");
-    private final JButton cancel = new JButton("Cancel");
+    private final JButton detect = FlatWorkbenchControls.button("Detect Local");
+    private final JButton install = FlatWorkbenchControls.button("Install / Update");
+    private final JButton remove = FlatWorkbenchControls.button("Remove Managed");
+    private final JButton cancel = FlatWorkbenchControls.button("Cancel");
+    private final JButton configure = FlatWorkbenchControls.button("Configure…");
+    private final Map<ManagedLanguageCatalog.Entry, String> feedback = new HashMap<>();
+    private JPanel configuration;
     private int activeJobId = -1;
 
     ManagedLanguageServicesPanel(Host host, ManagedLanguageSupportService service, ManagedLanguageCatalog.Entry selected) {
@@ -55,25 +62,36 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
             control.putClientProperty("shed.agent.disabled",true);
         }
         setName("language.services");
+        var local = new JPanel(new BorderLayout(8, 8));
         liveStatus.setName("language.status");liveStatus.putClientProperty("html.disable",true);
         var top = new JPanel(new BorderLayout());top.setBorder(BorderFactory.createEmptyBorder(8,8,0,8));
         top.add(liveStatus,BorderLayout.CENTER);
-        var restart = new JButton("Restart server");restart.setName("language.restart");
-        restart.addActionListener(event -> {if(selected()!=null&&activeJobId<0){host.restart(selected());refresh();}});
-        var controls=new JPanel(new FlowLayout(FlowLayout.RIGHT));controls.add(restart);
-        var logs=new JButton("Logs");logs.addActionListener(event->host.logs());controls.add(logs);
-        top.add(controls,BorderLayout.EAST);add(top,BorderLayout.NORTH);
-        add(content(), BorderLayout.CENTER);
-        add(actions(), BorderLayout.SOUTH);
+        local.add(top,BorderLayout.NORTH);
+        local.add(content(), BorderLayout.CENTER);
+        local.add(actions(), BorderLayout.SOUTH);
+        add(local, BorderLayout.CENTER);
         services.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         services.setModel(new javax.swing.DefaultListModel<>());
         javax.swing.DefaultListModel<ManagedLanguageCatalog.Entry> model = (javax.swing.DefaultListModel<ManagedLanguageCatalog.Entry>) services.getModel();
-        for (ManagedLanguageCatalog.Entry entry : ManagedLanguageCatalog.entries()) model.addElement(entry);
+        Map<String, ImageIcon> icons = new HashMap<>();
+        for (ManagedLanguageCatalog.Entry entry : ManagedLanguageCatalog.entries()) {
+            model.addElement(entry);
+            var resource = getClass().getResource("/assets/languages/" + entry.languageId() + ".png");
+            if (resource != null) {
+                Image image = new ImageIcon(resource).getImage();
+                int size = WorkbenchStyle.px(20);
+                icons.put(entry.languageId(), new ImageIcon(image.getScaledInstance(size, size, Image.SCALE_SMOOTH)));
+            }
+        }
         services.setCellRenderer(new DefaultListCellRenderer() {
             @Override public java.awt.Component getListCellRendererComponent(JList<?> list, Object value, int index,
                 boolean selected, boolean focused) {
                 super.getListCellRendererComponent(list, value, index, selected, focused);
-                setText(value instanceof ManagedLanguageCatalog.Entry entry ? entry.displayName() : "");
+                if (value instanceof ManagedLanguageCatalog.Entry entry) {
+                    setText(languageName(entry));
+                    setIcon(icons.get(entry.languageId()));
+                    setIconTextGap(WorkbenchStyle.px(8));
+                }
                 return this;
             }
         });
@@ -89,8 +107,16 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
     }
 
     @Override public JPanel component() { return this; }
+    @Override public void focus() { services.requestFocusInWindow(); }
+
+    void selectService(ManagedLanguageCatalog.Entry entry) {
+        services.setSelectedValue(entry, true);
+    }
+
     @Override public void refresh() {
-        liveStatus.setText(host.summary());
+        String summary = host.summary();
+        liveStatus.setText(summary);
+        liveStatus.setToolTipText(summary);
         String extension = host.activeExtension();
         if (!java.util.Objects.equals(lastExtension, extension)) {
             lastExtension = extension;
@@ -111,21 +137,28 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
         JScrollPane list = new JScrollPane(services);
         list.setBorder(BorderFactory.createTitledBorder("Language services"));
         details.setEditable(false);
+        details.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
         details.setLineWrap(true);
         details.setWrapStyleWord(true);
         JScrollPane detailScroll = new JScrollPane(details);
-        detailScroll.setBorder(BorderFactory.createTitledBorder("Status and install review"));
+        detailScroll.setBorder(BorderFactory.createTitledBorder("Server"));
+        detailScroll.setMinimumSize(new Dimension(0, WorkbenchStyle.px(120)));
         JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, list, detailScroll);
         split.setResizeWeight(0.30);
         JPanel panel = new JPanel(new BorderLayout(8, 8));
         panel.setBorder(BorderFactory.createEmptyBorder(8, 8, 0, 8));
         panel.add(split, BorderLayout.CENTER);
-        var configuration = new JPanel(new java.awt.GridLayout(0,2,8,4));
+        configuration = new JPanel(new BorderLayout(4, 4));
         configuration.setBorder(BorderFactory.createTitledBorder("Server configuration"));
+        var fields = new JPanel(new java.awt.GridLayout(2, 2, 8, 4));
         command.setName("language.command");arguments.setName("language.arguments");
-        configuration.add(new JLabel("Executable"));configuration.add(command);
-        configuration.add(new JLabel("Arguments"));configuration.add(arguments);
-        var save = new JButton("Save and start");save.setName("language.configure");
+        var executableLabel = new JLabel("Executable");
+        executableLabel.setLabelFor(command);
+        fields.add(executableLabel);fields.add(command);
+        var argumentsLabel = new JLabel("Arguments");
+        argumentsLabel.setLabelFor(arguments);
+        fields.add(argumentsLabel);fields.add(arguments);
+        var save = FlatWorkbenchControls.button("Save and Start");save.setName("language.configure");
         save.putClientProperty("shed.agent.disabled",true);
         save.addActionListener(event -> {
             if(selected()==null||activeJobId>=0)return;
@@ -133,10 +166,23 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
                 if(command.getText().isBlank())throw new IllegalArgumentException("Choose a server executable.");
                 if(!arguments.getText().isBlank())ShellCommand.directCommand(arguments.getText());
                 host.configure(selected(),command.getText().trim(),arguments.getText().trim());
-                status.setText("Configuration saved; starting the server for open files.");refresh();
-            } catch(Exception error){status.setText(error.getMessage());}
+                setFeedback(selected(), "Configuration saved. Starting the server for open files.");
+                refresh();
+            } catch(Exception error){setFeedback(selected(), error.getMessage());}
         });
-        configuration.add(new JLabel("Custom servers and existing installations"));configuration.add(save);
+        var restart = FlatWorkbenchControls.button("Restart Server");
+        restart.setName("language.restart");
+        restart.addActionListener(event -> {if(selected()!=null&&activeJobId<0){host.restart(selected());refresh();}});
+        var logs = FlatWorkbenchControls.button("Logs");
+        logs.addActionListener(event -> host.logs());
+        var advanced = new JPanel(new FlowLayout(FlowLayout.LEADING));
+        advanced.add(save);
+        advanced.add(restart);
+        advanced.add(logs);
+        advanced.add(remove);
+        configuration.add(fields, BorderLayout.CENTER);
+        configuration.add(advanced, BorderLayout.SOUTH);
+        configuration.setVisible(false);
         panel.add(configuration,BorderLayout.SOUTH);
         return panel;
     }
@@ -145,11 +191,16 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
         JPanel panel = new JPanel(new BorderLayout());
         panel.setBorder(BorderFactory.createEmptyBorder(0, 8, 8, 8));
         panel.add(status, BorderLayout.NORTH);
-        JPanel buttons = new JPanel(new WrappingFlowLayout(new FlowLayout(FlowLayout.LEADING)));
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEADING));
         buttons.add(detect);
         buttons.add(install);
-        buttons.add(remove);
-        cancel.setEnabled(false);
+        configure.addActionListener(event -> {
+            boolean show = !configuration.isVisible();
+            configuration.setVisible(show);
+            configure.setText(show ? "Hide Configuration" : "Configure…");
+        });
+        buttons.add(configure);
+        cancel.setVisible(false);
         buttons.add(cancel);
         panel.add(buttons, BorderLayout.SOUTH);
         return panel;
@@ -163,31 +214,48 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
             return;
         }
         ManagedLanguageDistributionCatalog.Distribution distribution = service.distributionFor(entry);
-        StringBuilder text = new StringBuilder(entry.displayName()).append("\n\n");
-        text.append("Extensions: ").append(String.join(", ", entry.extensions())).append("\n");
-        text.append("Runtime: ").append(entry.installMetadata().runtimeName()).append(" ")
-            .append(entry.installMetadata().minimumRuntimeVersion()).append("+\n");
-        text.append("Servers installed locally start automatically when you open a matching file.\n");
-        text.append("Use Install / Update if the server is missing, or enter an existing executable below.\n\n");
-        if (distribution == null) {
-            text.append("Managed install is unavailable on this platform. Install the server with your package manager, then choose its executable below and select Save and start.\n");
-        } else {
-            text.append("Managed install: available only after you approve this exact action.\n");
-            if (distribution.usesPinnedArchive()) {
-                text.append("Source: ").append(distribution.artifact().source()).append("\n");
-                text.append("SHA-256: ").append(distribution.artifact().sha256()).append("\n");
-            } else {
-                text.append("Installer: npm (local cache only; no global install)\n");
-                text.append("Packages: ").append(String.join(", ", distribution.npmPackages())).append("\n");
-                text.append("Source: https://registry.npmjs.org\n");
-            }
-            text.append("License: ").append(entry.installMetadata().licenseName()).append("\n");
-            text.append("Verification: ").append(distribution.verificationNotice()).append("\n");
-        }
-        details.setText(text.toString());
+        var metadata = entry.installMetadata();
+        String requirement = metadata.runtimeName() + switch (metadata.runtimeRequirementKind()) {
+            case MINIMUM_VERSION -> " " + metadata.minimumRuntimeVersion() + "+";
+            case LATEST_STABLE -> " (latest stable)";
+            case NONE -> "";
+        };
+        details.setText(entry.displayName() + "\n\nFiles: " + String.join(", ", entry.extensions().stream().sorted().toList())
+            + "\nRequires: " + requirement + "\n\n" + (distribution == null
+                ? "Use Detect Local to find an existing server, or Configure to set its executable."
+                : "Use Detect Local to find an existing server, or Install / Update to review a managed install."));
         details.setCaretPosition(0);
         install.setEnabled(distribution != null && activeJobId < 0);
+        install.setVisible(distribution != null);
+        detect.setEnabled(activeJobId < 0);
         remove.setEnabled(activeJobId < 0);
+        status.setText(feedback.getOrDefault(entry, ""));
+    }
+
+    static String languageName(ManagedLanguageCatalog.Entry entry) {
+        return switch (entry.languageId()) {
+            case "java" -> "Java";
+            case "python" -> "Python";
+            case "typescript-javascript" -> "TypeScript / JavaScript";
+            case "go" -> "Go";
+            case "rust" -> "Rust";
+            case "c-cpp" -> "C / C++";
+            case "json" -> "JSON";
+            case "html" -> "HTML";
+            case "css" -> "CSS";
+            case "markdown" -> "Markdown";
+            case "kotlin" -> "Kotlin";
+            case "csharp" -> "C#";
+            case "php" -> "PHP";
+            case "ruby" -> "Ruby";
+            case "swift" -> "Swift";
+            default -> entry.displayName();
+        };
+    }
+
+    private void setFeedback(ManagedLanguageCatalog.Entry entry, String message) {
+        feedback.put(entry, message == null ? "" : message);
+        if (entry.equals(selected())) status.setText(feedback.get(entry));
     }
 
     private void detect() {
@@ -198,7 +266,7 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
             (snapshot, result, error) -> {
                 if(closed)return;
                 activeJobId = -1;
-                status.setText(error == null && result != null ? result.status().detail() : failure(error, snapshot));
+                setFeedback(entry, error == null && result != null ? result.status().detail() : failure(error, snapshot));
                 setIdle();
             });
     }
@@ -217,15 +285,16 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
                 if(closed)return;
                 activeJobId = -1;
                 if (error != null || result == null || !result.installed()) {
-                    status.setText(error == null ? result == null ? "Install failed" : result.detail() : failure(error, snapshot));
+                    setFeedback(entry, error == null ? result == null ? "Install failed" : result.detail() : failure(error, snapshot));
                     setIdle();
                     return;
                 }
                 try {
                     configureManagedLsp(entry, result);
-                    status.setText(result.detail() + "; configured and restarted " + extensionList(entry) + " LSP");
+                    if (entry.equals(selected())) loadConfiguration();
+                    setFeedback(entry, result.detail() + "; configured and restarted " + extensionList(entry) + " LSP");
                 } catch (Exception configurationError) {
-                    status.setText(result.detail() + "; could not save configuration: " + configurationError.getMessage());
+                    setFeedback(entry, result.detail() + "; could not save configuration: " + configurationError.getMessage());
                 }
                 setIdle();
             });
@@ -236,7 +305,7 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
         if (entry == null || activeJobId >= 0) return;
         if (JOptionPane.showConfirmDialog(this, "Remove only Shed-managed files for " + entry.displayName() + "?",
             "Remove managed language service", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) return;
-        status.setText(service.remove(entry).detail());
+        setFeedback(entry, service.remove(entry).detail());
         refreshDetails();
     }
 
@@ -245,16 +314,16 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
     }
 
     private void setBusy(String message) {
-        status.setText(message);
+        setFeedback(selected(), message);
         detect.setEnabled(false);
         install.setEnabled(false);
         remove.setEnabled(false);
-        cancel.setEnabled(true);
+        cancel.setVisible(true);
     }
 
     private void setIdle() {
-        cancel.setEnabled(false);
-        loadConfiguration();refreshDetails();refresh();
+        cancel.setVisible(false);
+        refreshDetails();refresh();
     }
 
     private ManagedLanguageCatalog.Entry selected() { return services.getSelectedValue(); }

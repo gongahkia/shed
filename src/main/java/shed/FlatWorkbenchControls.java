@@ -10,6 +10,8 @@ import java.awt.Insets;
 import javax.swing.AbstractButton;
 import javax.swing.Icon;
 import javax.swing.JButton;
+import javax.swing.JMenuItem;
+import javax.swing.JPopupMenu;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
 import javax.swing.UIManager;
@@ -19,6 +21,20 @@ final class FlatWorkbenchControls {
     private FlatWorkbenchControls() { }
 
     static JButton button(String text) { return button(text, null); }
+
+    static JButton more(JMenuItem... items) {
+        JButton button = button("More…");
+        JPopupMenu menu = new JPopupMenu();
+        for (JMenuItem item : items) menu.add(item);
+        button.addActionListener(event -> menu.show(button, 0, button.getHeight()));
+        return button;
+    }
+
+    static JMenuItem menuItem(String text, Runnable action) {
+        JMenuItem item = new JMenuItem(text);
+        item.addActionListener(event -> action.run());
+        return item;
+    }
 
     static JButton button(String text, Icon icon) {
         return new JButton(text, icon) {

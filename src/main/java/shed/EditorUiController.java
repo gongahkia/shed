@@ -23,6 +23,7 @@ import java.awt.event.ComponentEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowEvent;
+import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.Transferable;
@@ -823,6 +824,7 @@ final class EditorUiController {
         editor.cancelLspDefinition();
         editor.dismissCompletionPopupForCaretMove();
         clearDiagnosticPresentation();
+        clearRevealedProblem();
         editor.writingArea = pane.getTextArea();
         editor.lineNumberPanel = pane.getLineNumberPanel();
         editor.editorScrollPane = pane.getScrollPane();
@@ -869,6 +871,7 @@ final class EditorUiController {
 
     void releasePanePresentation(EditorPane pane) {
         JTextArea area = pane.getTextArea();
+        if (revealedProblem != null && revealedProblem.area() == area) clearRevealedProblem();
         if (editor.activeMinimapPanel != null && editor.activeMinimapPanel.shows(area)) editor.activeMinimapPanel = null;
         if (pendingPaintArea == area) {
             pendingInputNanos = pendingPaintNanos = pendingDocumentNanos = 0L;
@@ -2060,6 +2063,61 @@ final class EditorUiController {
     private java.util.NavigableMap<Integer, List<int[]>> diagnosticPaintLines = Collections.emptyNavigableMap();
     private DiagnosticRequest installedDiagnostics;
     private int diagnosticMappingJob = -1;
+    private record RevealedProblem(JTextArea area, FileBuffer buffer, VersionedTextSnapshot text, int[] range) { }
+    private RevealedProblem revealedProblem;
+
+    void clearRevealedProblem() {
+        if (revealedProblem == null) return;
+        var area = revealedProblem.area();
+        revealedProblem = null;
+        area.repaint();
+    }
+
+    void revealProblem(ProblemsService.Problem problem, int offset) {
+        FileBuffer buffer = editor.getCurrentBuffer();
+        JTextArea area = editor.writingArea;
+        if (buffer == null || buffer.isLargeFile() || area.getDocument() != buffer.getDocument()) return;
+        Rectangle visible = area.getVisibleRect();
+        try {
+            var position = area.modelToView2D(offset);
+            if (position != null && visible.height > 0) {
+                int center = (int) position.getCenterY() - visible.height / 2;
+                visible.y = Math.max(0, Math.min(center, area.getHeight() - visible.height));
+                area.scrollRectToVisible(visible);
+            }
+        } catch (BadLocationException ignored) { }
+        // Language servers already supply decorations that follow the document revision.
+        if ("lsp".equals(problem.source())) return;
+        var text = buffer.textSnapshot();
+        int line = problem.line() - 1;
+        if (line >= text.lineCount()) return;
+        int lineStart = text.lineStartOffset(line);
+        String source = text.line(line);
+        int start = offset - lineStart;
+        int end;
+        if (problem.column() > 1 && start >= 0 && start < source.length() && !Character.isWhitespace(source.codePointAt(start))) {
+            start = GraphemeBoundary.floor(source, start);
+            end = GraphemeBoundary.next(source, start);
+            if (Character.isJavaIdentifierPart(source.codePointAt(start))) {
+                while (end < source.length() && Character.isJavaIdentifierPart(source.codePointAt(end))) {
+                    end += Character.charCount(source.codePointAt(end));
+                }
+            }
+        } else {
+            String unindented = source.stripLeading();
+            start = source.length() - unindented.length();
+            end = start + unindented.stripTrailing().length();
+        }
+        if (start >= end) return;
+        int severity = switch (problem.severity()) {
+            case ERROR -> 1;
+            case WARNING -> 2;
+            case INFO -> 3;
+            case HINT, OTHER -> 4;
+        };
+        revealedProblem = new RevealedProblem(area, buffer, text, new int[]{lineStart + start, lineStart + end, severity});
+        area.repaint();
+    }
 
     void clearDiagnosticPresentation() {
         if (installedDiagnostics == null) return;
@@ -2073,16 +2131,27 @@ final class EditorUiController {
 
     void paintDiagnosticOverlay(Graphics g, JTextArea area) {
         long started = System.nanoTime();
+        Graphics2D overlay = null;
         try {
-            if (installedDiagnostics == null || area != installedDiagnostics.pane().getTextArea()
-                || area.getDocument() != installedDiagnostics.buffer().getDocument()
-                || installedDiagnostics.text() != installedDiagnostics.buffer().textSnapshot()
-                || editor.diagnosticRanges.isEmpty()) return;
-            Graphics2D g2 = (Graphics2D) g;
-            FontMetrics fm = g2.getFontMetrics(area.getFont());
-            int ascent = fm.getAscent();
-            int descent = fm.getDescent();
+            boolean paintReveal = revealedProblem != null && revealedProblem.area() == area;
+            if (paintReveal && (area.getDocument() != revealedProblem.buffer().getDocument()
+                || revealedProblem.text() != revealedProblem.buffer().textSnapshot())) {
+                revealedProblem = null;
+                paintReveal = false;
+            }
+            boolean paintLsp = installedDiagnostics != null && area == installedDiagnostics.pane().getTextArea()
+                && area.getDocument() == installedDiagnostics.buffer().getDocument()
+                && installedDiagnostics.text() == installedDiagnostics.buffer().textSnapshot() && !editor.diagnosticRanges.isEmpty();
+            if (!paintReveal && !paintLsp) return;
+            overlay = (Graphics2D) g.create();
+            overlay.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            overlay.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+            float thickness = Math.clamp(area.getFont().getSize2D() / 14f, 0.9f, 1.6f);
+            overlay.setStroke(new BasicStroke(thickness, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            FontMetrics fm = overlay.getFontMetrics(area.getFont());
             int docLen = area.getDocument().getLength();
+            if (paintReveal) paintDiagnosticRange(overlay, area, fm, docLen, revealedProblem.range());
+            if (!paintLsp) return;
             Rectangle clip = g.getClipBounds();
             if (clip == null) clip = area.getVisibleRect();
             var lines = area.getDocument().getDefaultRootElement();
@@ -2091,44 +2160,53 @@ final class EditorUiController {
             int last = lines.getElementIndex(area.viewToModel2D(new Point(clip.x, clip.y + clip.height))) + 1;
             for (var ranges : diagnosticPaintLines.subMap(first, true, Math.max(first, last), true).values()) {
                 for (int[] dr : ranges) {
-                    paintDiagnosticRange(g2, area, ascent, descent, docLen, dr);
+                    paintDiagnosticRange(overlay, area, fm, docLen, dr);
                 }
             }
         } finally {
+            if (overlay != null) overlay.dispose();
             if (editor.perfService != null) {
                 editor.perfService.recordDuration("diagnostic.paint", started, "ranges=" + editor.diagnosticRanges.size());
             }
         }
     }
 
-    private static void paintDiagnosticRange(Graphics2D g2, JTextArea area, int ascent, int descent, int docLen, int[] dr) {
+    private static void paintDiagnosticRange(Graphics2D g2, JTextArea area, FontMetrics metrics, int docLen, int[] dr) {
         int start = dr[0], end = dr[1], severity = dr[2];
         if (start >= docLen || end > docLen || start >= end) return;
-        Color c;
-        switch (severity) {
-            case 1: c = new Color(0xFF, 0x44, 0x44, 0xCC); break; // error
-            case 2: c = new Color(0xFF, 0xCC, 0x00, 0xCC); break; // warning
-            case 3: c = new Color(0x55, 0x99, 0xFF, 0xCC); break; // info
-            default: c = new Color(0x99, 0x99, 0x99, 0xCC); break; // hint
-        }
-        g2.setColor(c);
         try {
             Rectangle2D r1 = area.modelToView2D(start);
             Rectangle2D r2 = area.modelToView2D(end);
             if (r1 == null || r2 == null) return;
-            int y = (int) (r1.getY() + ascent + descent);
-            int x1 = (int) r1.getX();
-            int x2 = (int) r2.getX();
-            if ((int) r1.getY() != (int) r2.getY()) {
-                // multiline: just underline first line to EOL
-                x2 = area.getWidth();
+            double left = r1.getX();
+            double right = r1.getY() == r2.getY() ? r2.getX() : area.getWidth();
+            if (right <= left) return;
+
+            float fontSize = area.getFont().getSize2D();
+            double amplitude = Math.clamp(fontSize * 0.055, 0.65, 1.35);
+            double y = r1.getY() + metrics.getAscent() + Math.max(1.5, metrics.getDescent() * 0.55);
+            int count = Math.max(1, (int) Math.round((right - left) / Math.clamp(fontSize * 0.25, 2.5, 5.0)));
+            double step = (right - left) / count;
+            // Keep the wave anchored to the diagnostic while limiting work to the paint region.
+            var clip = g2.getClipBounds();
+            int first = clip == null ? 0 : Math.max(0, (int) Math.floor((clip.getMinX() - 1 - left) / step));
+            int last = clip == null ? count : Math.min(count, (int) Math.ceil((clip.getMaxX() + 1 - left) / step));
+            if (first >= last) return;
+            var wave = new Path2D.Float();
+            wave.moveTo(left + first * step, y);
+            for (int half = first; half < last; half++) {
+                double x = left + half * step;
+                double controlY = y + (half % 2 == 0 ? -amplitude : amplitude) * 4.0 / 3.0;
+                wave.curveTo(x + step / 3, controlY, x + 2 * step / 3, controlY, x + step, y);
             }
-            // draw wavy underline
-            for (int x = x1; x < x2; x += 4) {
-                int amp = (x / 4 % 2 == 0) ? 0 : 2;
-                int nextAmp = ((x + 4) / 4 % 2 == 0) ? 0 : 2;
-                g2.drawLine(x, y + amp, Math.min(x + 4, x2), y + nextAmp);
-            }
+            Color color = UIManager.getColor(switch (severity) {
+                case 1 -> "shed.error";
+                case 2 -> "shed.warning";
+                case 3 -> "shed.info";
+                default -> "shed.muted";
+            });
+            g2.setColor(color == null ? area.getForeground() : color);
+            g2.draw(wave);
         } catch (BadLocationException ignored) {}
     }
 

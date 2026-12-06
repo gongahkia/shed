@@ -236,7 +236,7 @@ final class TypedSettings {
         if (key.startsWith("updates.")) {
             return "Updates";
         }
-        if (key.startsWith("git.")) {
+        if (key.startsWith("git.") || key.equals(DiffStyle.KEY)) {
             return "Git";
         }
         if (key.startsWith("recovery.")) {
@@ -282,6 +282,7 @@ final class TypedSettings {
             case "ui.font.size" -> "integer >= 0";
             case "ui.zoom" -> "number " + UiZoom.MINIMUM + ".." + UiZoom.MAXIMUM;
             case "ui.density" -> "compact | default | comfortable";
+            case DiffStyle.KEY -> "amp | git";
             case "line.numbers" -> "none | absolute | relative | relativeabsolute | hybrid";
             case "multi.selection.max.cursors" -> "integer " + MultiSelectionPolicy.MIN_MAX_CURSORS + ".." + MultiSelectionPolicy.MAX_MAX_CURSORS;
             case "minimap.width" -> "integer >= 40";
@@ -379,6 +380,7 @@ final class TypedSettings {
         if (key.equals("git.diffs.enabled")) {
             return "Live: used when loading graphical Git diffs and hunks";
         }
+        if (key.equals(DiffStyle.KEY)) return "Live: used the next time a diff loads";
         if (key.equals("git.remote.actions.enabled")) {
             return "Live: checked before each graphical remote action";
         }
@@ -479,6 +481,9 @@ final class TypedSettings {
         }
         if ("ui.density".equals(key) && (!(value instanceof String) || UiDensity.parse((String) value) == null)) {
             return "ui.density must be compact, default, or comfortable";
+        }
+        if (DiffStyle.KEY.equals(key) && (!(value instanceof String style) || DiffStyle.parse(style) == null)) {
+            return "diff.style must be amp or git";
         }
         if ("line.numbers".equals(key) && value instanceof String) {
             String mode = ((String) value).trim().toLowerCase(Locale.ROOT);

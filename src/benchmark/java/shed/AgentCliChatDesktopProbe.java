@@ -54,7 +54,7 @@ public final class AgentCliChatDesktopProbe {
         }finally{ui(()->{auditDocument.removeDocumentListener(audit);return null;});}
     }
     static void syntheticGit()throws Exception{
-        ui(()->{
+        var comparison=ui(()->{
             var git=editor.toolWindowHost.gitPanel();var type=GitChangesToolPanel.class;
             var loading=type.getDeclaredField("statusLoading");loading.setAccessible(true);loading.set(git,true);editor.toolWindowHost.showTab(ToolWindowHost.Tab.GIT);
             var snapshot=new GitChangesWorkbenchModel.Snapshot(GitChangesWorkbenchModel.State.READY,project.toString(),"fixture",List.of(new GitChangesWorkbenchModel.Change("","Modified","Demo.txt","")),"Synthetic Git presentation; no Git process launched");
@@ -64,13 +64,17 @@ public final class AgentCliChatDesktopProbe {
             var diff=type.getDeclaredField("selectedDiff");diff.setAccessible(true);diff.set(git,new GitChangesWorkbenchModel.Diff(GitChangesWorkbenchModel.State.READY,"@@ -1 +1 @@\n-Initial source.\n+Updated source.\n",List.of(),"Synthetic patch",""));
             var preview=type.getDeclaredField("diff");preview.setAccessible(true);((ChangeDiffView)preview.get(git)).showPatch(((GitChangesWorkbenchModel.Diff)diff.get(git)).content(),editor.resolveEditorFont());
             var buffer=editor.getCurrentBuffer();int count=editor.buffers.size();button(git.component(),"Open Diff").doClick();
-            if(find(editor.getRootPane(),"comparison.text")==null||editor.getCurrentBuffer()!=buffer||editor.buffers.size()!=count)throw new AssertionError("Git comparison changed document ownership");return null;
-        });picture("00c-git-sidebar-comparison");
+            var popup=Arrays.stream(editor.getOwnedWindows()).filter(GitDiffDialog.class::isInstance)
+                .map(GitDiffDialog.class::cast).filter(Window::isShowing).findFirst().orElseThrow();
+            if(find(popup,"git.diff.preview")==null||find(editor.getRootPane(),"comparison.text")!=null
+                ||editor.getCurrentBuffer()!=buffer||editor.buffers.size()!=count)throw new AssertionError("Git comparison changed document ownership");
+            return popup;
+        });picture("00c-git-sidebar-comparison",comparison.getRootPane());
         String historySetting=ui(()->{String previous=editor.configManager.get("git.history.enabled","true");editor.configManager.set("git.history.enabled","false");editor.toolWindowHost.gitPanel().showHistory();return previous;});
         await(()->{try{var field=GitChangesToolPanel.class.getDeclaredField("historySnapshot");field.setAccessible(true);var snapshot=(GitHistoryModel.Snapshot)field.get(editor.toolWindowHost.gitPanel());return snapshot!=null&&snapshot.detail().contains("disabled");}catch(ReflectiveOperationException failure){throw new IllegalStateException(failure);}});
-        ui(()->{editor.configManager.set("git.history.enabled",historySetting);String diffs=editor.configManager.get("git.diffs.enabled","true");editor.configManager.set("git.diffs.enabled","false");try{editor.treeGitController.loadGitCommitComparison(project.toFile(),"abcdef0",null);throw new AssertionError("Disabled diffs reached the Git backend");}catch(IllegalStateException expected){if(!expected.getMessage().contains("disabled"))throw expected;}finally{editor.configManager.set("git.diffs.enabled",diffs);}return null;});
+        ui(()->{editor.configManager.set("git.history.enabled",historySetting);String diffs=editor.configManager.get("git.diffs.enabled","true");editor.configManager.set("git.diffs.enabled","false");try{editor.treeGitController.gitDiffPatch(project.toFile(),"abcdef0",false,null,null);throw new AssertionError("Disabled diffs reached the Git backend");}catch(IllegalStateException expected){if(!expected.getMessage().contains("disabled"))throw expected;}finally{editor.configManager.set("git.diffs.enabled",diffs);}return null;});
         ui(()->{
-            ((JButton)find(editor.getRootPane(),"comparison.close")).doClick();var git=editor.toolWindowHost.gitPanel();editor.workspaceController.activateFolder(project.resolveSibling("alternate-project"),true);editor.workspaceController.activateFolder(project,true);
+            comparison.dispose();var git=editor.toolWindowHost.gitPanel();editor.workspaceController.activateFolder(project.resolveSibling("alternate-project"),true);editor.workspaceController.activateFolder(project,true);
             var root=GitChangesToolPanel.class.getDeclaredMethod("root");root.setAccessible(true);if(root.invoke(git)!=null)throw new AssertionError("Old Git action context survived workspace replacement");editor.toolWindowHost.showAgentChat();return null;
         });
     }
@@ -112,8 +116,16 @@ public final class AgentCliChatDesktopProbe {
         var comparisonHistory=ui(()->(LocalHistoryDialog)Arrays.stream(editor.getOwnedWindows()).filter(w->w instanceof LocalHistoryDialog&&w.isShowing()).findFirst().orElseThrow());
         await(()->((JList<?>)find(comparisonHistory,"history.versions")).getModel().getSize()==2);
         ui(()->{((JList<?>)find(comparisonHistory,"history.versions")).setSelectedIndex(1);return null;});await(()->button(comparisonHistory,"Compare with buffer").isEnabled());
-        ui(()->{button(comparisonHistory,"Compare with buffer").doClick();return null;});await(()->!comparisonHistory.isDisplayable());
-        ui(()->{if(find(editor.getRootPane(),"comparison.text")==null||!source.getContent().equals(disk))throw new AssertionError("History comparison changed source or failed to open");((JButton)find(editor.getRootPane(),"comparison.close")).doClick();return null;});
+        ui(()->{button(comparisonHistory,"Compare with buffer").doClick();return null;});
+        await(()->find(comparisonHistory,"history.diff").isShowing());
+        ui(()->{
+            if(find(editor.getRootPane(),"comparison.text")!=null||!source.getContent().equals(disk))
+                throw new AssertionError("History comparison replaced the editor or changed source");
+            button(comparisonHistory,"Show Saved Version").doClick();
+            if(!find(comparisonHistory,"history.preview").isShowing()) throw new AssertionError("History preview did not return");
+            comparisonHistory.dispose();
+            return null;
+        });
         ui(()->{KeymapInspectorDialog.showFor(editor);return null;});
         var shortcuts=ui(()->(JDialog)Arrays.stream(editor.getOwnedWindows()).filter(w->w instanceof KeymapInspectorDialog&&w.isShowing()).findFirst().orElseThrow());
         ui(()->{var record=(JToggleButton)find(shortcuts,"shortcuts.record");var key=(JTextField)find(shortcuts,"shortcuts.key");record.doClick();var event=new java.awt.event.KeyEvent(key,java.awt.event.KeyEvent.KEY_PRESSED,System.currentTimeMillis(),ShortcutKey.primaryMask()|java.awt.event.InputEvent.SHIFT_DOWN_MASK,java.awt.event.KeyEvent.VK_F11,java.awt.event.KeyEvent.CHAR_UNDEFINED);for(var listener:key.getKeyListeners())listener.keyPressed(event);if(!key.getText().equals("<mod-s-f11>"))throw new AssertionError("Shortcut recorder lost modifiers");((JTextField)find(shortcuts,"shortcuts.mapping")).setText("action:save");button(shortcuts,"Save Overlay").doClick();if(!editor.configManager.get("keybind.plain.<mod-s-f11>","").equals("action:save"))throw new AssertionError("Shortcut overlay did not persist");return null;});

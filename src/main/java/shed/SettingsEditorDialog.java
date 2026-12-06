@@ -387,6 +387,10 @@ final class SettingsEditorDialog extends JDialog {
                     title="system".equals(value)?"System shell ("+systemShell+")"
                         : profile==null?value+" (unavailable)":profile.displayName()+" — "+profile.command().getFirst();
                 }
+                if (descriptor.key().equals(DiffStyle.KEY)) {
+                    var style = DiffStyle.parse(value);
+                    if (style != null) title = style.label;
+                }
                 JLabel item = new JLabel(title);
                 item.setOpaque(true);
                 item.setBorder(BorderFactory.createEmptyBorder(uiPixels(2), uiPixels(7), uiPixels(2), uiPixels(7)));
@@ -457,6 +461,7 @@ final class SettingsEditorDialog extends JDialog {
             case "ui.reduce.motion" -> "Reduce motion";
             case "ui.density" -> "Interface density";
             case "keymap.profile" -> "Keyboard profile";
+            case DiffStyle.KEY -> "Diff style";
             default -> {
                 String words = key.replace('.', ' ').replace('_', ' ');
                 yield words.isEmpty() ? key : Character.toUpperCase(words.charAt(0)) + words.substring(1);

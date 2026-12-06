@@ -53,6 +53,7 @@ final class ShedMenuBar {
         });
         file.add(workspace);
         item(file, "Local History…", -1, 0, () -> LocalHistoryDialog.showFor(editor));
+        item(file, "Git Diff…", -1, 0, () -> command("git diff"));
         item(file, "Recent Files…", -1, 0, () -> show(editor.showRecentFiles()));
         file.addSeparator();
         item(file, "Save", KeyEvent.VK_S, commandMask, () -> action(PlainKeymap.Action.SAVE));

@@ -108,3 +108,22 @@ compact footer.
 Give topic group headings more room above their first topic. Every Help topic
 uses the active palette, starts with a practical workflow or worked example,
 and links to related guides. Use command tables for reference material.
+
+## Local History
+
+Local History and Git Diff are approved. Show saved versions newest first with
+readable timestamps and open the latest preview by default. Give the saved
+text most of the space. Use FlatLaf controls for Compare, Restore, and Close,
+and put deletion under More.
+Compare the selected version with the current draft in the dialog's preview
+pane, with saved versions still visible. Show Saved Version returns to the
+saved text. Copy Diff is available under More while comparing. Compare works
+in Vim Normal mode. Keep the revision check through Restore confirmation.
+
+Default to Amp-style histogram alignment for Local History, Live Changes, and
+Git diff views. Settings offers conventional Git alignment as an alternative.
+Keep the existing patch application and staging logic.
+
+Open Git diffs in a popup with searchable revisions and a changed-file picker.
+Provide command-palette and File menu entries. Open comparisons from the Git
+dock and explicit Git diff commands in the same popup.

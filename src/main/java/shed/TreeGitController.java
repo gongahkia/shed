@@ -833,13 +833,6 @@ final class TreeGitController {
         return output.isBlank() ? fallback : output;
     }
 
-    String loadGitCommitComparison(File root,String hash,AsyncJobService.JobToken token){
-        if(!editor.configManager.getGitDiffsEnabled())throw new IllegalStateException("Git diffs disabled by git.diffs.enabled=false");
-        if(root==null||hash==null||!hash.matches("[0-9a-fA-F]{7,64}"))throw new IllegalArgumentException("Commit unavailable");
-        var result=runCommand(root,List.of("git","show","--no-ext-diff","--no-textconv","--format=fuller","--stat","--patch",hash),token);
-        if(result.exitCode!=0)throw new IllegalStateException(gitError(result));return result.stdout;
-    }
-
     GitHistoryModel.Snapshot loadGitHistory(AsyncJobService.JobToken token) {return loadGitHistory(token,100);}
     GitHistoryModel.Snapshot loadGitHistory(AsyncJobService.JobToken token,int count) {
         if(!editor.configManager.getGitHistoryEnabled()||!editor.configManager.getGitPanelPresentationEnabled())return GitHistoryModel.unavailable("Git history disabled by current settings.");
@@ -973,7 +966,7 @@ final class TreeGitController {
         if (target == null) return workbenchDiffFailure("Changed path escapes the current repository.");
         File root = new File(snapshot.root());
         if (gitHeadExists(root)) {
-            CommandResult result = runCommand(root, List.of("git", "diff", "HEAD", "--no-ext-diff", "--unified=3", "--", change.path()));
+            CommandResult result = runCommand(root, visualGitCommand("diff", "HEAD", "--no-ext-diff", "--unified=3", "--", change.path()));
             if (result.exitCode != 0) return workbenchDiffFailure(gitError(result));
             if (result.stdout.isBlank()) {
                 return new GitChangesWorkbenchModel.Diff(GitChangesWorkbenchModel.State.UNAVAILABLE, "", List.of(),
@@ -1004,8 +997,8 @@ final class TreeGitController {
     private String appendGitDiff(StringBuilder content, File root, String path, String status, boolean cached) {
         if (status == null || status.isBlank() || "Untracked".equals(status)) return null;
         List<String> command = cached
-            ? List.of("git", "diff", "--cached", "--no-ext-diff", "--unified=3", "--", path)
-            : List.of("git", "diff", "--no-ext-diff", "--unified=3", "--", path);
+            ? visualGitCommand("diff", "--cached", "--no-ext-diff", "--unified=3", "--", path)
+            : visualGitCommand("diff", "--no-ext-diff", "--unified=3", "--", path);
         CommandResult result = runCommand(root, command);
         if (result.exitCode != 0) return gitError(result);
         if (!result.stdout.isBlank()) {
@@ -1118,21 +1111,66 @@ final class TreeGitController {
     }
 
 
+    private List<String> visualGitCommand(String subcommand, String... args) {
+        List<String> command = new ArrayList<>(List.of("git", subcommand));
+        editor.configManager.getDiffStyle().addGitOptions(command);
+        command.addAll(List.of(args));
+        return command;
+    }
+
     String showGitDiff(File gitRoot, String args) {
-        List<String> command = new ArrayList<>();
-        command.add("git");
-        command.add("diff");
-        command.addAll(splitWhitespaceArgs(args));
-        CommandResult result = runCommand(gitRoot, command);
-        if (result.exitCode != 0) {
-            return gitError(result);
+        if (!editor.configManager.getGitDiffsEnabled()) return "Git diffs disabled by git.diffs.enabled=false";
+        var options = splitWhitespaceArgs(args);
+        if (options.isEmpty()) GitDiffDialog.browse(editor, gitRoot, null);
+        else GitDiffDialog.showPatch(editor, "Git Diff", gitRoot.getAbsolutePath(), token -> {
+            List<String> command = visualGitCommand("diff");
+            command.addAll(options);
+            return requireGitDiffOutput(runCommand(gitRoot, command, token));
+        });
+        return "Git Diff opened";
+    }
+
+    List<GitHistoryModel.Commit> gitDiffRevisions(File root, int skip, int limit, AsyncJobService.JobToken token) {
+        var result = runCommand(root, List.of("git", "log", "-z", "--format=%H%x00%D%x00%s%x00%an%x00%aI",
+            "--skip=" + skip, "-n", Integer.toString(limit)), token);
+        if (result.exitCode != 0 && !token.isCancelled()) {
+            var head = runCommand(root, List.of("git", "rev-parse", "--verify", "--quiet", "HEAD"), token);
+            if (head.exitCode == 1) return List.of();
         }
-        String body = result.stdout.strip();
-        if (body.isEmpty()) {
-            body = "(no diff)";
-        }
-        editor.showComparison("Git diff", "repo: " + gitRoot.getAbsolutePath() + "\n\n" + body + "\n");
-        return "Showing git diff";
+        return GitHistoryModel.parseHistory(requireGitDiffListing(result));
+    }
+
+    List<String> gitDiffFiles(File root, String commit, boolean staged, AsyncJobService.JobToken token) {
+        var command = gitDiffPreviewCommand(commit, staged);
+        command.addAll(List.of("--name-only", "--no-renames", "-z", "--"));
+        return nulSeparated(requireGitDiffListing(runCommand(root, command, token))).stream()
+            .filter(path -> !path.isEmpty())
+            .toList();
+    }
+
+    String gitDiffPatch(File root, String commit, boolean staged, String path, AsyncJobService.JobToken token) {
+        var command = gitDiffPreviewCommand(commit, staged);
+        command.addAll(List.of("--patch", "--color=never", "--no-ext-diff", "--no-textconv", "--"));
+        if (path != null) command.add(":(literal)" + path);
+        return requireGitDiffOutput(runCommand(root, command, token));
+    }
+
+    private List<String> gitDiffPreviewCommand(String commit, boolean staged) {
+        if (!editor.configManager.getGitDiffsEnabled()) throw new IllegalStateException("Git diffs disabled by git.diffs.enabled=false");
+        if (commit == null) return staged ? visualGitCommand("diff", "--cached") : visualGitCommand("diff");
+        if (!commit.matches("[0-9a-fA-F]{7,64}")) throw new IllegalArgumentException("Commit unavailable");
+        return visualGitCommand("show", "--format=", "--root", "--diff-merges=first-parent", commit);
+    }
+
+    private String requireGitDiffListing(CommandResult result) {
+        String output = requireGitDiffOutput(result);
+        if (output.endsWith("\n[shed: output truncated]")) throw new IllegalStateException("Git listing exceeds the output limit.");
+        return output;
+    }
+
+    private String requireGitDiffOutput(CommandResult result) {
+        if (result.exitCode != 0) throw new IllegalStateException(gitError(result));
+        return result.stdout;
     }
 
 
@@ -1408,7 +1446,7 @@ final class TreeGitController {
             return gitError(result);
         }
         String body = result.stdout.strip();
-        editor.showComparison("Commit " + hash, body.isEmpty() ? "(no commit details)\n" : body + "\n");
+        GitDiffDialog.showText(editor, "Commit " + hash, gitRoot.getAbsolutePath(), body);
         interactiveGitBuffer = null;
         interactiveGitRoot = null;
         interactiveGitView = null;
@@ -1806,7 +1844,7 @@ final class TreeGitController {
                 + ":git conflict         Open graphical conflict-resolution document\n"
                 + ":git history          Open graphical local history and explicit remote controls\n"
                 + ":git worktrees|stash  Open graphical worktree and stash controls\n"
-                + ":git diff [args]      Show diff\n"
+                + ":git diff [args]      Browse Git diffs or show an explicit comparison in a popup\n"
                 + ":git log [count]      Show compact history\n"
                 + ":git branch           Show branch list\n"
                 + ":git add|stage <paths...> Stage paths\n"

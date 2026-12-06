@@ -7,23 +7,14 @@ import javax.swing.text.*;
 final class ChangeDiffView extends JTextPane {
     ChangeDiffView(){setEditable(false);setName("agent.liveDiff");AccessibilitySupport.describe(this,"Live file diff","Added and removed source lines. Select a file, then navigate between changes.");}
     void showChange(ExternalChangeSnapshot.Change change,Font font){showPatch(format(change),font);}
-    static String format(ExternalChangeSnapshot.Change change){
+    static String format(ExternalChangeSnapshot.Change change){return format(change,DiffStyle.AMP);}
+    static String format(ExternalChangeSnapshot.Change change,DiffStyle style){
         StringBuilder patch=new StringBuilder();
         patch.append(change.previous()==null?change.path():change.previous()+" → "+change.path()).append('\n');
         if(change.kind().equals("R?"))patch.append("[Possible move: similar text, not confirmed filesystem identity]\n");
         if(change.hunks().isEmpty()&&(change.after().startsWith("[Binary or unsupported")||change.before().startsWith("[Binary or unsupported")))patch.append("[Binary or unsupported encoding; textual comparison unavailable]\n");
         else if(change.hunks().isEmpty())patch.append(change.before().equals(change.after())?"Contents unchanged\n":change.after().isEmpty()?change.before():change.after());
-        for(var h:change.hunks()){
-            int line=1+(int)change.before().substring(0,h.start()).chars().filter(c->c=='\n').count();
-            patch.append("@@ line ").append(line).append(" @@\n");
-            String prefix=change.before().substring(0,h.start());var context=prefix.split("\n",-1);
-            for(int i=Math.max(0,context.length-4);i<context.length-1;i++)patch.append(' ').append(context[i]).append('\n');
-            var display=change.display(h);
-            append(patch,'-',display.before());append(patch,'+',display.after());
-            String suffix=change.before().substring(display.end());int end=0;
-            for(int i=0;i<3&&end<suffix.length();i++){int n=suffix.indexOf('\n',end);int stop=n<0?suffix.length():n+1;patch.append(' ').append(suffix,end,stop);end=stop;}
-            if(patch.length()>100000)break;
-        }
+        else patch.append(style.format(change.before(),change.after()));
         return bounded(patch.toString());
     }
     void refreshAppearance(Font font){
@@ -41,7 +32,6 @@ final class ChangeDiffView extends JTextPane {
         int index=direction>0?text.indexOf("\n@@",Math.max(0,caret)):text.lastIndexOf("\n@@",Math.max(-1,caret-2));
         return index<0?-1:index+1;
     }
-    private static void append(StringBuilder out,char sign,String text){if(text.isEmpty())return;String[] lines=text.split("\n",-1);int count=lines.length-(text.endsWith("\n")?1:0);for(int i=0;i<count;i++){out.append(sign).append(lines[i]).append('\n');}}
     private SimpleAttributeSet lineAttributes(Color color){
         Color background=getBackground(),tint=new Color((color.getRed()+background.getRed()*7)/8,(color.getGreen()+background.getGreen()*7)/8,(color.getBlue()+background.getBlue()*7)/8);
         var attributes=new SimpleAttributeSet();StyleConstants.setForeground(attributes,AccessibilitySupport.readableText(color,tint));StyleConstants.setBackground(attributes,tint);return attributes;

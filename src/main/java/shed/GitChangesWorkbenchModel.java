@@ -116,7 +116,7 @@ final class GitChangesWorkbenchModel {
         return values;
     }
 
-    private static String safePath(String value) {
+    static String safePath(String value) {
         return value.replace("\n", "⏎").replace("\r", "␍").replace("\t", "⇥");
     }
 

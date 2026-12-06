@@ -246,13 +246,12 @@ final class GitChangesToolPanel implements ToolWindowHost.ToolSurface {
     static boolean usableHistory(GitHistoryModel.Snapshot snapshot,long expectedWorkspace,long currentWorkspace){return snapshot!=null&&snapshot.available()&&!snapshot.root().isBlank()&&expectedWorkspace==currentWorkspace;}
     private void openGraph(){if(editor.configManager.getGitHistoryEnabled()&&editor.configManager.getGitPanelPresentationEnabled()&&usableHistory(historySnapshot,historyWorkspace,editor.workspaceRoots.generation()))editor.treeGitController.showGitGraph(new File(historySnapshot.root()),Integer.toString(historyLimit));else state.setText("Refresh available history for this project before opening its graph.");}
     private void openCommit(){
-        int row=historyTable.getSelectedRow();if(row<0||row>=history.size()||!usableHistory(historySnapshot,historyWorkspace,editor.workspaceRoots.generation()))return;var entry=history.get(row);var root=historySnapshot.root();var project=editor.treeRoot;var pane=editor.getActivePane();var source=editor.getCurrentBuffer();long revision=source==null?-1:source.documentRevision(),input=editor.inputController.lastKeyPressNanos();long request=++historyGeneration,workspace=editor.workspaceRoots.generation();
-        if(historyJob>=0)editor.asyncJobService.cancel(historyJob);
-        historyJob=editor.asyncJobService.submit("Git commit comparison",token->editor.treeGitController.loadGitCommitComparison(new File(root),entry.hash(),token),(job,text,error)->{
-            if(closed||request!=historyGeneration||workspace!=editor.workspaceRoots.generation()||!Objects.equals(project,editor.treeRoot))return;historyJob=-1;if(error!=null){state.setText("Commit comparison failed: "+error.getMessage());return;}if(editor.getActivePane()!=pane||editor.getCurrentBuffer()!=source||(source!=null&&source.documentRevision()!=revision)||editor.inputController.lastKeyPressNanos()!=input){state.setText("Editor context changed; select the commit again to open its comparison.");return;}editor.showComparison("Commit "+entry.hash().substring(0,Math.min(12,entry.hash().length())),text);
-        });
+        int row=historyTable.getSelectedRow();
+        if(row<0||row>=history.size()||!usableHistory(historySnapshot,historyWorkspace,editor.workspaceRoots.generation()))return;
+        if(!editor.configManager.getGitDiffsEnabled()){state.setText("Git diffs disabled by git.diffs.enabled=false");return;}
+        GitDiffDialog.browse(editor,new File(historySnapshot.root()),history.get(row));
     }
-    private void openComparison(){var change=selected();if(change==null||selectedDiff==null||!selectedDiff.available()||snapshotWorkspace!=editor.workspaceRoots.generation()){state.setText("Select a file and wait for its diff.");return;}editor.showComparison("Diff · "+change.path(),selectedDiff.content());}
+    private void openComparison(){var change=selected();if(change==null||selectedDiff==null||!selectedDiff.available()||snapshotWorkspace!=editor.workspaceRoots.generation()){state.setText("Select a file and wait for its diff.");return;}GitDiffDialog.showText(editor,"Git Diff · "+change.displayPath(),snapshot.root(),selectedDiff.content());}
 
     private GitChangesWorkbenchModel.Change selected() {
         int row = changeTable.getSelectedRow();

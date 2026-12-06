@@ -170,7 +170,8 @@ final class LiveChangesPanel implements ToolWindowHost.ToolSurface {
         long expected=generation,selection=++selectionGeneration;int mode=baseline.getSelectedIndex();
         if(diffJob>=0)editor.asyncJobService.cancel(diffJob);
         diff.showPatch("Loading diff for "+change.path()+"…",editor.resolveEditorFont());
-        diffJob=editor.asyncJobService.submit("Format visual diff",token->ChangeDiffView.format(change),(job,result,error)->{
+        DiffStyle style=editor.configManager.getDiffStyle();
+        diffJob=editor.asyncJobService.submit("Format visual diff",token->ChangeDiffView.format(change,style),(job,result,error)->{
             if(closed||expected!=generation||selection!=selectionGeneration||mode!=baseline.getSelectedIndex()||!Objects.equals(selectedPath,change.path()))return;
             diffJob=-1;
             diff.showPatch(error==null&&result!=null?result:"Diff unavailable; refresh changes to try again.",editor.resolveEditorFont());

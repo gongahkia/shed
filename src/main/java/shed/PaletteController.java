@@ -151,6 +151,7 @@ final class PaletteController {
         action("Debug", "debug open", "Open the Debug tool panel."),
         action("Toolchain Status", "toolchain status", "Show selected local toolchains and advisory candidates."),
         action("Git Changes", "git workbench", "Open the docked Git Changes workbench."),
+        action("Git Diff", "git diff", "Compare working changes, staged changes, or a commit in a popup."),
         action("Git Status", "git status", "Show the active repository's Git status."),
         action("Git Branches", "git branches", "Show the active repository's branches."),
         action("Git Conflict Resolution", "git conflict", "Open the graphical conflict-resolution view."),

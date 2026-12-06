@@ -421,6 +421,7 @@ public class ConfigManager {
         defineDefault("git.workbench.enabled", DEFAULT_GIT_WORKBENCH_ENABLED);
         defineDefault("git.changes.enabled", DEFAULT_GIT_CHANGES_ENABLED);
         defineDefault("git.diffs.enabled", DEFAULT_GIT_DIFFS_ENABLED);
+        defineDefault(DiffStyle.KEY, DiffStyle.AMP.value);
         defineDefault("git.staging.enabled", DEFAULT_GIT_STAGING_ENABLED);
         defineDefault("git.conflict.resolution.enabled", DEFAULT_GIT_CONFLICT_RESOLUTION_ENABLED);
         defineDefault("git.history.enabled", DEFAULT_GIT_HISTORY_ENABLED);
@@ -564,6 +565,7 @@ public class ConfigManager {
             case "git.workbench.enabled" -> "Enable the graphical read-only Git changes workbench";
             case "git.changes.enabled" -> "Enable the graphical Git changes document";
             case "git.diffs.enabled" -> "Enable graphical Git diff and hunk navigation";
+            case DiffStyle.KEY -> "Choose how Local History, Live Changes, and Git diffs align repeated lines";
             case "git.staging.enabled" -> "Enable Git index staging and unstaging commands";
             case "git.conflict.resolution.enabled" -> "Enable the graphical Git conflict-resolution document";
             case "git.history.enabled" -> "Enable the graphical Git history document";
@@ -1457,6 +1459,11 @@ public class ConfigManager {
 
     public boolean getGitDiffsEnabled() {
         return getBoolean("git.diffs.enabled", DEFAULT_GIT_DIFFS_ENABLED);
+    }
+
+    DiffStyle getDiffStyle() {
+        var style = DiffStyle.parse(getString(DiffStyle.KEY, DiffStyle.AMP.value));
+        return style == null ? DiffStyle.AMP : style;
     }
 
     public boolean getGitStagingEnabled() {

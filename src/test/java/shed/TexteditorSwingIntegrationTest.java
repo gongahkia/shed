@@ -1983,6 +1983,62 @@ public class TexteditorSwingIntegrationTest {
     }
 
     @Test
+    void localHistoryComparesTheLiveDraftInVimNormalMode() throws Exception {
+        assumeSwingAvailable();
+        Path file = Files.writeString(tempDir.resolve("History.txt"), "saved text\n");
+        Texteditor editor = createEditor(tempDir.resolve("history-vim-home"), file);
+        try {
+            assertTrue(awaitUiState(() -> !editor.stagedStartupPending));
+            assertTrue(awaitCurrentFile(editor, file));
+            onEdt(editor::localHistoryStore).record(file, "");
+            onEdt(editor::localHistoryStore).record(file, "historic text\n");
+            var dialog = onEdt(() -> {
+                editor.configManager.set("keymap.profile", "vim");
+                editor.setMode(EditorMode.NORMAL);
+                assertFalse(editor.getActivePane().surface().editable());
+                LocalHistoryDialog.showFor(editor);
+                return Arrays.stream(editor.getOwnedWindows()).filter(LocalHistoryDialog.class::isInstance)
+                    .map(LocalHistoryDialog.class::cast).filter(Window::isShowing).findFirst().orElseThrow();
+            });
+            var compare = onEdt(() -> descendants(dialog, javax.swing.JButton.class).stream()
+                .filter(button -> "Compare with Buffer".equals(button.getText())).findFirst().orElseThrow());
+            var diff = onEdt(() -> descendants(dialog, ChangeDiffView.class).getFirst());
+            var preview = onEdt(() -> descendants(dialog, javax.swing.JTextArea.class).getFirst());
+            var versions = onEdt(() -> descendants(dialog, javax.swing.JList.class).getFirst());
+            assertTrue(awaitUiState(compare::isEnabled));
+            var sourceLayout = onEdt(() -> editor.renderedLayoutComponent);
+            onEdt(() -> {
+                editor.getCurrentBuffer().replaceContentUndoably("saved text\nlive draft\n");
+                compare.doClick();
+                return null;
+            });
+            assertTrue(awaitUiState(diff::isShowing));
+            onEdt(() -> {
+                assertTrue(dialog.isShowing());
+                assertTrue(versions.isShowing());
+                assertTrue(diff.getText().contains("+live draft"));
+                assertSame(sourceLayout, editor.renderedLayoutComponent);
+                compare.doClick();
+                assertTrue(preview.isShowing());
+                assertEquals("historic text\n", preview.getText());
+                compare.doClick();
+                return null;
+            });
+            assertTrue(awaitUiState(diff::isShowing));
+            onEdt(() -> {
+                versions.setSelectedIndex(1);
+                assertFalse(diff.isShowing());
+                return null;
+            });
+            assertTrue(awaitUiState(compare::isEnabled));
+            assertEquals("", onEdt(preview::getText));
+            assertEquals("saved text\n", Files.readString(file));
+        } finally {
+            disposeEditor(editor);
+        }
+    }
+
+    @Test
     void startupRestoresThePreviousWindowSizeAndPosition() throws Exception {
         assumeSwingAvailable();
         Path home = tempDir.resolve("home-window-placement");

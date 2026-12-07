@@ -624,6 +624,7 @@ final class EditorUiController {
             var pane=editor.editorPanes.stream().filter(candidate->candidate.getTextArea()==textArea).findFirst().orElse(null);
             if(editor.toolWindowHost!=null)editor.toolWindowHost.addSelectionToChat(pane);
         });chatSelection.setName("editor.addSelectionToChat");
+        var hierarchy = new HierarchyMenuItems(textArea, menu);
         menu.addPopupMenuListener(new PopupMenuListener() {
             @Override public void popupMenuWillBecomeVisible(PopupMenuEvent event) {
                 EditorPane pane = editor.editorPanes.stream().filter(candidate -> candidate.getTextArea() == textArea)
@@ -640,11 +641,66 @@ final class EditorUiController {
                 paste.setEnabled(editable && (agent||clipboardContainsText()));
                 selectAll.setEnabled(textArea.getDocument().getLength() > 0);
                 chatSelection.setEnabled(pane!=null&&!pane.isDisposed()&&pane.getBuffer()!=null&&!pane.getBuffer().isLargeFile()&&textArea.getSelectionEnd()>textArea.getSelectionStart()&&textArea.getSelectionEnd()-textArea.getSelectionStart()<=8192&&!editor.agentOwnsEditor());
+                hierarchy.update(pane);
                 applyUiTheme(menu);
             }
             @Override public void popupMenuWillBecomeInvisible(PopupMenuEvent event) { textArea.putClientProperty("shed.agent.context",null); }
             @Override public void popupMenuCanceled(PopupMenuEvent event) { textArea.putClientProperty("shed.agent.context",null); }
         });
+    }
+
+    private final class HierarchyMenuItems {
+        private final JTextArea textArea;
+        private final JSeparator separator;
+        private final List<JMenuItem> calls;
+        private final List<JMenuItem> types;
+        private EditorPane pane;
+        private FileBuffer buffer;
+        private long revision;
+        private int offset;
+
+        HierarchyMenuItems(JTextArea textArea, JPopupMenu menu) {
+            this.textArea = textArea;
+            separator = new JPopupMenu.Separator();
+            menu.add(separator);
+            var call = LspController.HierarchyKind.CALL;
+            var type = LspController.HierarchyKind.TYPE;
+            calls = List.of(
+                editorContextItem(menu, "Incoming Call Hierarchy", () -> open(call, "lsp calls incoming")),
+                editorContextItem(menu, "Outgoing Call Hierarchy", () -> open(call, "lsp calls outgoing")));
+            types = List.of(
+                editorContextItem(menu, "Type Supertypes", () -> open(type, "lsp typehierarchy supertypes")),
+                editorContextItem(menu, "Type Subtypes", () -> open(type, "lsp typehierarchy subtypes")));
+        }
+
+        void update(EditorPane activePane) {
+            pane = activePane;
+            buffer = pane == null ? null : pane.getBuffer();
+            revision = buffer == null ? -1 : buffer.documentRevision();
+            offset = EventQueue.getCurrentEvent() instanceof java.awt.event.MouseEvent mouse && mouse.getComponent() == textArea
+                ? textArea.viewToModel2D(mouse.getPoint()) : textArea.getCaretPosition();
+            var kind = editor.agentOwnsEditor() || offset < 0 ? null : editor.lspController.hierarchyAt(buffer, offset);
+            String unavailable = kind == null ? null : editor.lspController.hierarchyUnavailable(buffer, kind);
+            separator.setVisible(kind != null);
+            update(calls, kind == LspController.HierarchyKind.CALL, unavailable);
+            update(types, kind == LspController.HierarchyKind.TYPE, unavailable);
+        }
+
+        private void update(List<JMenuItem> items, boolean visible, String unavailable) {
+            for (var item : items) {
+                item.setVisible(visible);
+                item.setEnabled(visible && unavailable == null);
+                item.setToolTipText(visible ? unavailable : null);
+            }
+        }
+
+        private void open(LspController.HierarchyKind kind, String command) {
+            if (editor.agentOwnsEditor() || pane != editor.getActivePane() || buffer == null
+                || pane.getBuffer() != buffer || buffer.documentRevision() != revision
+                || editor.lspController.hierarchyUnavailable(buffer, kind) != null) return;
+            textArea.setCaretPosition(offset);
+            editor.showMessage(editor.commandHandler.execute(command));
+        }
     }
 
     private static JMenuItem editorContextItem(JPopupMenu menu, String label, Runnable action) {

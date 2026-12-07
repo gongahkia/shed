@@ -249,3 +249,17 @@ details and a single action row below. Performance Diagnostics puts timings,
 slow edits, and the local diagnostic log in one popup. Timing units are visible
 above the table. Selecting a log entry shows its cause and remediation. Run
 workspace benchmark appears in Timings when a workspace is available.
+
+## Editor navigation popups
+
+Find, Replace, and Go to Line open as compact editor-owned palettes. Markdown
+Table of Contents shows the current document and indents headings by level.
+Call and type hierarchies group the filter above the symbol tree and keep
+details and source navigation visible as branches load. Expanding and collapsing
+branches uses the file tree's row slide and respects Reduce Motion.
+
+The command palette includes Find in Current File, Replace in Current File,
+and Go to Line. Markdown files show a preview button beside the split control.
+The source context menu shows call or type hierarchy actions for the symbol
+under the pointer. Actions are disabled when its language server is unavailable
+or lacks the required capability.

@@ -282,6 +282,24 @@ final class SyntaxUiController {
         editor.outlineDialog.update(buffer,text,buffer==cachedSymbolBuffer&&text==cachedSymbolText?cachedSymbols:List.of());
     }
 
+    String declarationKindAt(FileBuffer buffer, int offset) {
+        var text = buffer.textSnapshot();
+        if (buffer != cachedSymbolBuffer || text != cachedSymbolText) return "";
+        var position = text.positionAt(offset);
+        int start = offset;
+        int end = offset;
+        int lineStart = text.lineStartOffset(position.line());
+        int lineEnd = text.lineEndOffset(position.line());
+        while (start > lineStart && Character.isJavaIdentifierPart(text.charAt(start - 1))) start--;
+        while (end < lineEnd && Character.isJavaIdentifierPart(text.charAt(end))) end++;
+        if (start == end) return "";
+        String name = text.substring(start, end - start);
+        for (var symbol : cachedSymbols) {
+            if (symbol.getLine() == position.line() + 1 && symbol.getName().equals(name)) return symbol.getKind();
+        }
+        return "";
+    }
+
     void scheduleSymbolRefresh() {
         publishOutline();
         FileBuffer buffer = editor.getCurrentBuffer();

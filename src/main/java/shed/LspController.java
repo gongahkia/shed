@@ -33,6 +33,7 @@ final class LspController {
     private Timer lspDecorationTimer;
     private FileBuffer pendingLspDecoration;
     private int lspDecorationJobId = -1;
+    private LspDecorationResult currentLspDecorations;
     private int documentHighlightJobId = -1;
     private long documentHighlightGeneration;
     private int workspaceSymbolQueryGeneration;
@@ -597,6 +598,44 @@ final class LspController {
         String direction = argument == null ? "" : argument.trim().toLowerCase(Locale.ROOT);
         if (!"supertypes".equals(direction) && !"subtypes".equals(direction)) return "Usage: :lsp typehierarchy supertypes|subtypes";
         return requestHierarchy(false, direction);
+    }
+
+    enum HierarchyKind {
+        CALL(LspCapability.CALL_HIERARCHY), TYPE(LspCapability.TYPE_HIERARCHY);
+
+        final LspCapability capability;
+        HierarchyKind(LspCapability capability) { this.capability = capability; }
+
+        static HierarchyKind forSymbol(String kind) {
+            return switch (kind) {
+                case "function", "method", "constructor" -> CALL;
+                case "type", "class", "enum", "interface", "struct", "trait", "record", "annotation" -> TYPE;
+                default -> null;
+            };
+        }
+    }
+
+    HierarchyKind hierarchyAt(FileBuffer buffer, int offset) {
+        if (buffer == null || !buffer.hasFilePath() || buffer.isLargeFile()) return null;
+        var text = buffer.textSnapshot();
+        var decorations = currentLspDecorations;
+        if (decorations != null && decorations.request().buffer() == buffer && decorations.request().text() == text
+            && existingLspClient(buffer) == decorations.request().client()) {
+            var position = text.positionAt(offset);
+            for (var token : decorations.semanticTokens()) {
+                if (token.line() > position.line()) break;
+                if (token.line() == position.line() && position.character() >= token.character()
+                    && position.character() < (long) token.character() + token.length()) {
+                    return HierarchyKind.forSymbol(decorations.request().client().semanticTokenTypeName(token.type()));
+                }
+            }
+        }
+        return HierarchyKind.forSymbol(editor.syntaxUiController.declarationKindAt(buffer, offset));
+    }
+
+    String hierarchyUnavailable(FileBuffer buffer, HierarchyKind kind) {
+        LspClient client = existingLspClient(buffer);
+        return client == null || !client.isAlive() ? "LSP unavailable" : capabilityUnavailable(client, kind.capability);
     }
 
     private String requestHierarchy(boolean callHierarchy, String direction) {
@@ -2730,6 +2769,7 @@ final class LspController {
             || !Objects.equals(request.version(), editor.lspDocumentVersions.get(request.uri())) || existingLspClient(request.buffer()) != request.client()) {
             return;
         }
+        currentLspDecorations = result;
         editor.lspSemanticSpans.clear();
         if (request.semanticEnabled()) {
             for (LspClient.SemanticToken token : result.semanticTokens()) {
@@ -2761,6 +2801,7 @@ final class LspController {
     }
 
     void clearLspDecorations() {
+        currentLspDecorations = null;
         if (editor.lspSemanticSpans.isEmpty() && editor.lspInlayHintOverlays.isEmpty() && editor.lspDocumentHighlightTags.isEmpty()
             && documentHighlightJobId < 0) return;
         editor.lspSemanticSpans.clear();

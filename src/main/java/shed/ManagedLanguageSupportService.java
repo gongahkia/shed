@@ -114,7 +114,10 @@ final class ManagedLanguageSupportService {
         text.append("=".repeat(40)).append("\n\n");
         text.append("This view performs no detection, download, update, or network request.\n");
         text.append("Run :lsp manage detect <ext> for an explicit local-only version probe.\n\n");
-        for (ManagedLanguageCatalog.Entry entry : ManagedLanguageCatalog.entries()) appendEntry(text, entry);
+        for (ManagedLanguageCatalog.Entry entry : ManagedLanguageCatalog.entries()) {
+            text.append(entry.displayName()).append(" (").append(String.join(", ", extensions(entry))).append(")\n");
+            text.append(entrySummary(entry)).append("\n\n");
+        }
         text.append("Actions\n");
         text.append("  :lsp manage detect <ext>  explicit local probe; runs in a background job\n");
         text.append("  :lsp manage retry <ext>   repeat an explicit local probe\n");
@@ -176,8 +179,8 @@ final class ManagedLanguageSupportService {
         return null;
     }
 
-    private void appendEntry(StringBuilder text, ManagedLanguageCatalog.Entry entry) {
-        text.append(entry.displayName()).append(" (").append(String.join(", ", extensions(entry))).append(")\n");
+    String entrySummary(ManagedLanguageCatalog.Entry entry) {
+        var text = new StringBuilder();
         LanguageServerDetector.Result detection = detections.get(entry.languageId());
         if (detection == null) {
             text.append("  Local status: not checked\n");
@@ -200,7 +203,8 @@ final class ManagedLanguageSupportService {
             text.append("  Managed status: GUI approval required — exact npm packages install only after review\n");
             text.append("  Managed download: available after explicit review; npm scripts are disabled\n");
         }
-        text.append("  Manual: :lsp manage manual ").append(primaryExtension(entry)).append("\n\n");
+        text.append("  Manual: :lsp manage manual ").append(primaryExtension(entry));
+        return text.toString();
     }
 
     private static InputStream openOfficialArtifact(ManagedLanguageSupportTrust.CatalogArtifact artifact,
@@ -275,7 +279,7 @@ final class ManagedLanguageSupportService {
         });
     }
 
-    private static List<String> extensions(ManagedLanguageCatalog.Entry entry) {
+    static List<String> extensions(ManagedLanguageCatalog.Entry entry) {
         return entry.extensions().stream().sorted(Comparator.naturalOrder()).map(extension -> "." + extension).toList();
     }
 

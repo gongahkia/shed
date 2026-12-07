@@ -244,45 +244,58 @@ final class LspController {
 
 
     public String lspStatus() {
-        StringBuilder sb = new StringBuilder();
-        sb.append("LSP Server Status\n");
-        sb.append("=".repeat(40)).append("\n\n");
-        if (editor.lspClients.isEmpty() && editor.lspErrors.isEmpty()) {
-            sb.append("No LSP servers active.\n");
-            sb.append("Open a file with a configured language to start a server.\n");
-        }
-        for (Map.Entry<LspServerKey, LspClient> entry : editor.lspClients.entrySet()) {
-            LspServerKey key = entry.getKey();
-            LspClient client = entry.getValue();
-            sb.append("  ").append(key.displayName()).append("  ");
-            sb.append(client.isAlive() ? "running" : "stopped");
-            Path root = key.workspaceRoot();
-            if (root != null) {
-                sb.append("  ").append(root);
-            }
-            sb.append("\n");
-            for (LspCapability capability : LspCapability.values()) {
-                if (client.capabilityAvailability(capability) != LspCapabilityModel.Availability.AVAILABLE) {
-                    sb.append("    ").append(client.capabilityUnavailableReason(capability)).append("\n");
-                }
-            }
-        }
-        if (!editor.lspErrors.isEmpty()) {
-            sb.append("\nErrors:\n");
-            for (Map.Entry<LspServerKey, String> entry : editor.lspErrors.entrySet()) {
-                LspServerKey key = entry.getKey();
-                sb.append("  ").append(key.displayName());
-                if (key.workspaceRoot() != null) sb.append("  ").append(key.workspaceRoot());
-                sb.append(": ").append(entry.getValue()).append("\n");
-            }
-        }
-        sb.append("\nManaged support: :lsp manage (detect/install/update/remove/retry/manual)\n");
-        editor.showToolReport(ToolWindowHost.Tab.LANGUAGE, "[lsp status]", sb.toString());
+        showLanguageSection(LanguageServicesPanel.Section.STATUS);
         return "Showing LSP status";
     }
 
-    ManagedLanguageServicesPanel languageServicesPanel() {
-        return new ManagedLanguageServicesPanel(languageServicesHost(), managedLanguageSupport(), null);
+    WorkbenchTablePanel languageStatusPage(LanguageServicesPanel.Section section,
+                                          java.util.function.Consumer<ManagedLanguageCatalog.Entry> manage) {
+        return switch (section) {
+            case STATUS -> serverStatusPage();
+            case MAPPINGS -> serverMappingsPage();
+            case ERRORS -> serverErrorsPage();
+            case MANAGED -> managedStatusPage(manage);
+            case CATALOG -> throw new IllegalArgumentException("Catalog is a separate component");
+        };
+    }
+
+    private void showLanguageSection(LanguageServicesPanel.Section section) {
+        if (editor.toolWindowHost != null) editor.toolWindowHost.showLanguagePage(section);
+    }
+
+    private WorkbenchTablePanel serverStatusPage() {
+        var keys = new HashSet<>(editor.lspClients.keySet());
+        keys.addAll(editor.lspErrors.keySet());
+        var rows = new ArrayList<String[]>();
+        var details = new ArrayList<String>();
+        for (LspServerKey key : keys.stream().sorted(serverOrder()).toList()) {
+            LspClient client = editor.lspClients.get(key);
+            String error = editor.lspErrors.get(key);
+            String state = client == null ? "Error" : client.isAlive() ? "Running" : "Stopped";
+            rows.add(new String[] {key.displayName(), state, Objects.toString(key.workspaceRoot(), "")});
+            var lines = new ArrayList<String>();
+            if (error != null) lines.add(error);
+            if (client != null) {
+                for (LspCapability capability : LspCapability.values()) {
+                    if (!client.supports(capability)) lines.add(client.capabilityUnavailableReason(capability));
+                }
+            }
+            details.add(lines.isEmpty() ? "All listed capabilities are available." : String.join("\n", lines));
+        }
+        var page = new WorkbenchTablePanel("Language Server Status", "",
+            "Open a file with a configured language to start its server.", rows,
+            new String[] {"Extension", "State", "Workspace"}, 105, 110, 525);
+        if (!rows.isEmpty()) page.preview("Server details", details::get);
+        return page;
+    }
+
+    private static Comparator<LspServerKey> serverOrder() {
+        return Comparator.comparing(LspServerKey::extension).thenComparing(key -> Objects.toString(key.workspaceRoot(), ""));
+    }
+
+    LanguageServicesPanel languageServicesPanel() {
+        var catalog = new ManagedLanguageServicesPanel(languageServicesHost(), managedLanguageSupport(), null);
+        return new LanguageServicesPanel(editor, catalog);
     }
 
     ManagedLanguageServicesPanel.Host languageServicesHost() {
@@ -385,28 +398,27 @@ final class LspController {
 
 
     public String lspServers() {
-        StringBuilder sb = new StringBuilder();
-        sb.append("LSP Servers\n");
-        sb.append("=".repeat(40)).append("\n\n");
-        Map<String, String> configured = editor.configManager.getConfiguredLspServers();
-        sb.append("Configured (config.toml):\n");
-        if (configured.isEmpty()) {
-            sb.append("  (none)\n");
-        } else {
-            for (Map.Entry<String, String> entry : configured.entrySet()) {
-                sb.append("  .").append(entry.getKey()).append(" -> ").append(entry.getValue()).append("\n");
-            }
-        }
-        sb.append("\nBuiltin:\n");
-        for (String ext : editor.lspService.getBuiltinExtensions()) {
-            if (configured.containsKey(ext)) continue;
-            String[] cmd = editor.lspService.builtinCommand(ext);
-            if (cmd != null) {
-                sb.append("  .").append(ext).append(" -> ").append(String.join(" ", cmd)).append("\n");
-            }
-        }
-        editor.showToolReport(ToolWindowHost.Tab.LANGUAGE, "[lsp servers]", sb.toString());
+        showLanguageSection(LanguageServicesPanel.Section.MAPPINGS);
         return "Showing LSP servers";
+    }
+
+    private WorkbenchTablePanel serverMappingsPage() {
+        Map<String, String> configured = editor.configManager.getConfiguredLspServers();
+        var extensions = new TreeSet<>(configured.keySet());
+        extensions.addAll(editor.lspService.getBuiltinExtensions());
+        var rows = new ArrayList<String[]>();
+        for (String ext : extensions) {
+            if (configured.containsKey(ext)) {
+                rows.add(new String[] {"." + ext, "Config file", configured.get(ext)});
+            } else {
+                String[] command = editor.lspService.builtinCommand(ext);
+                if (command != null) rows.add(new String[] {"." + ext, "Built-in", String.join(" ", command)});
+            }
+        }
+        var page = new WorkbenchTablePanel("Language Server Mappings", "", "No server mappings", rows,
+            new String[] {"Extension", "Source", "Command"}, 110, 120, 510);
+        if (!rows.isEmpty()) page.preview("Launch command", row -> rows.get(row)[2]);
+        return page;
     }
 
     private String lspManage(String argument) {
@@ -416,7 +428,7 @@ final class LspController {
             return "Opened language services";
         }
         if ("status".equalsIgnoreCase(trimmed) || "list".equalsIgnoreCase(trimmed)) {
-            editor.showToolReport(ToolWindowHost.Tab.LANGUAGE, "[lsp manage]", managedLanguageSupport().overview());
+            showLanguageSection(LanguageServicesPanel.Section.MANAGED);
             return "Showing managed LSP support";
         }
         int split = trimmed.indexOf(' ');
@@ -429,8 +441,8 @@ final class LspController {
         return switch (action) {
             case "detect", "retry" -> startManagedLspDetection(entry);
             case "install", "update" -> {
-                editor.showToolWindow(ToolWindowHost.Tab.LANGUAGE);
-                if (editor.toolWindowHost != null) editor.toolWindowHost.selectLanguageService(entry);
+                if (editor.toolWindowHost != null) editor.toolWindowHost.showLanguageService(entry);
+                else editor.showToolWindow(ToolWindowHost.Tab.LANGUAGE);
                 yield "Opened language services for " + action;
             }
             case "remove", "uninstall" -> managedLanguageSupport().remove(entry).detail();
@@ -438,6 +450,24 @@ final class LspController {
                 managedLanguageSupport().manualInstructions(entry), "Showing manual LSP setup");
             default -> "Unknown :lsp manage action: " + action;
         };
+    }
+
+    private WorkbenchTablePanel managedStatusPage(java.util.function.Consumer<ManagedLanguageCatalog.Entry> manage) {
+        var service = managedLanguageSupport();
+        var entries = ManagedLanguageCatalog.entries();
+        var rows = entries.stream().map(entry -> new String[] {
+            entry.displayName(), String.join(", ", ManagedLanguageSupportService.extensions(entry))
+        }).toList();
+        var details = entries.stream().map(service::entrySummary).toList();
+        var page = new WorkbenchTablePanel("Managed Language Status", "",
+            "No managed language servers", rows, new String[] {"Language Server", "Extensions"}, 420, 285);
+        page.preview("Installation details", details::get);
+        var button = FlatWorkbenchControls.button("Manage Server");
+        page.onSelection(button, row -> true, row -> manage.accept(entries.get(row)));
+        var actions = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.TRAILING, 0, 0));
+        actions.add(button);
+        page.add(actions, java.awt.BorderLayout.SOUTH);
+        return page;
     }
 
     private String startManagedLspDetection(ManagedLanguageCatalog.Entry entry) {
@@ -459,18 +489,18 @@ final class LspController {
 
 
     public String lspLog() {
-        if (editor.lspErrors.isEmpty()) return "No LSP errors";
-        StringBuilder sb = new StringBuilder();
-        sb.append("LSP Error Log\n");
-        sb.append("=".repeat(40)).append("\n\n");
-        for (Map.Entry<LspServerKey, String> entry : editor.lspErrors.entrySet()) {
-            LspServerKey key = entry.getKey();
-            sb.append(key.displayName());
-            if (key.workspaceRoot() != null) sb.append("  ").append(key.workspaceRoot());
-            sb.append(": ").append(entry.getValue()).append("\n");
-        }
-        editor.showToolReport(ToolWindowHost.Tab.LANGUAGE, "[lsp log]", sb.toString());
-        return "Showing LSP log";
+        showLanguageSection(LanguageServicesPanel.Section.ERRORS);
+        return editor.lspErrors.isEmpty() ? "No LSP errors" : "Showing LSP log";
+    }
+
+    private WorkbenchTablePanel serverErrorsPage() {
+        var rows = editor.lspErrors.entrySet().stream().sorted(Map.Entry.comparingByKey(serverOrder()))
+            .map(entry -> new String[] {entry.getKey().displayName(), Objects.toString(entry.getKey().workspaceRoot(), ""),
+                entry.getValue()}).toList();
+        var page = new WorkbenchTablePanel("Language Server Errors", "", "No language server errors", rows,
+            new String[] {"Extension", "Workspace", "Error"}, 105, 240, 395);
+        if (!rows.isEmpty()) page.preview("Error details", row -> rows.get(row)[2]);
+        return page;
     }
 
 

@@ -143,6 +143,10 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
             showSearchPopup(tab);
             return;
         }
+        if (tab == Tab.LANGUAGE) {
+            showLanguagePage(LanguageServicesPanel.Section.CATALOG);
+            return;
+        }
         ToolSurface surface = surface(tab);
         if (surface == null) return;
         if (popupOnly(tab)) {
@@ -154,7 +158,6 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
                     case DEBUG -> createToolPopup(tab, title(tab), "debug.dialog", 1080, 720);
                     case TASKS -> createToolPopup(tab, title(tab), "tasks.dialog", 980, 650);
                     case TESTS -> createToolPopup(tab, title(tab), "tests.dialog", 980, 650);
-                    case LANGUAGE -> createToolPopup(tab, title(tab), "language.dialog", 940, 650);
                     case PROBLEMS -> createToolPopup(tab, title(tab), "problems.dialog", 940, 540);
                     case QUICKFIX -> createToolPopup(tab, title(tab), "quickfix.dialog", 940, 540);
                     default -> throw new IllegalArgumentException("No popup for " + tab);
@@ -187,7 +190,20 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
     void toggleRight(Tab tab){if(isSelected(tab)&&tab==Tab.AGENT)editor.workbenchDocks.showRight(false);else showTab(tab);}
     JPanel rightDock(){return chatDock;}
     boolean rightVisible(){return editor.workbenchDocks!=null&&editor.workbenchDocks.rightVisible();}
-    void showReport(Tab tab,String title,String text){showTab(tab);var report=reports.get(tab);if(report!=null){if(report.show(title,text)){editor.editorUiController.applyUiTheme(report);editor.editorUiController.applyUiFont(report);}report.appearance(editor.resolveUiFont(),editor.resolveEditorFont());}}
+    void showReport(Tab tab, String title, String text) {
+        if (closed) return;
+        if (tab == Tab.LANGUAGE) surface(tab);
+        else showTab(tab);
+        var report = reports.get(tab);
+        if (report != null) {
+            if (report.show(title, text)) {
+                editor.editorUiController.applyUiTheme(report);
+                editor.editorUiController.applyUiFont(report);
+            }
+            report.appearance(editor.resolveUiFont(), editor.resolveEditorFont());
+        }
+        if (tab == Tab.LANGUAGE) showLanguagePopup();
+    }
     void addSelectionToChat(EditorPane pane){
         if(pane==null||pane.isDisposed()||!editor.editorPanes.contains(pane)||pane.getBuffer()==null||pane.getBuffer().isLargeFile()||pane.getAlternateComponent()!=null||pane.isMarkdownPreview()||pane.getTerminalPane()!=null||editor.agentOwnsEditor())return;
         var area=pane.getTextArea();int start=area.getSelectionStart(),end=area.getSelectionEnd();
@@ -342,8 +358,37 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         return tab != Tab.AGENT;
     }
 
-    void selectLanguageService(ManagedLanguageCatalog.Entry entry) {
-        if (surface(Tab.LANGUAGE) instanceof ManagedLanguageServicesPanel language) language.selectService(entry);
+    void showLanguagePage(LanguageServicesPanel.Section page) {
+        if (closed) return;
+        var language = (LanguageServicesPanel) surface(Tab.LANGUAGE);
+        reports.get(Tab.LANGUAGE).primary();
+        language.select(page);
+        showLanguagePopup();
+    }
+
+    void showLanguageService(ManagedLanguageCatalog.Entry entry) {
+        if (closed) return;
+        var language = (LanguageServicesPanel) surface(Tab.LANGUAGE);
+        reports.get(Tab.LANGUAGE).primary();
+        language.selectService(entry);
+        showLanguagePopup();
+    }
+
+    private void showLanguagePopup() {
+        var existing = detached.get(Tab.LANGUAGE);
+        var popup = existing == null || !existing.isDisplayable()
+            ? createToolPopup(Tab.LANGUAGE, title(Tab.LANGUAGE), "language.dialog", 960, 680) : existing;
+        if (popup.isVisible()) {
+            popup.toFront();
+            focus(Tab.LANGUAGE);
+            return;
+        }
+        // Complete palette/command dispatch before entering the document-modal event loop.
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            if (closed || detached.get(Tab.LANGUAGE) != popup || popup.isVisible()) return;
+            focus(Tab.LANGUAGE);
+            popup.setVisible(true);
+        });
     }
 
     private static boolean searchMode(Tab tab) {
@@ -374,6 +419,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
 
     private JDialog createToolPopup(Tab tab, String title, String name, int width, int height) {
         var dialog = new JDialog(editor, title, false);
+        if (tab == Tab.LANGUAGE) dialog.setModalityType(java.awt.Dialog.ModalityType.DOCUMENT_MODAL);
         dialog.setName(name);
         dialog.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
         dialog.setContentPane(PopupMotion.panel(editor.getRootPane(), new BorderLayout()));

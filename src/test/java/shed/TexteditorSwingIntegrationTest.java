@@ -4730,7 +4730,14 @@ public class TexteditorSwingIntegrationTest {
         try {
             String result = onEdt(() -> editor.handleLspCommand("status"));
             assertEquals("Showing LSP status", result);
-            assertTrue(onEdt(() -> currentToolReport(editor)).contains("LSP Server Status"));
+            onEdt(() -> {
+                var popup = languageServicesDialog(editor);
+                assertEquals(java.awt.Dialog.ModalityType.DOCUMENT_MODAL, popup.getModalityType());
+                var tabs = descendants(popup, javax.swing.JTabbedPane.class).getFirst();
+                assertEquals("Server Status", tabs.getTitleAt(tabs.getSelectedIndex()));
+                editor.toolWindowHost.dismissPopup(ToolWindowHost.Tab.LANGUAGE);
+                return null;
+            });
         } finally {
             disposeEditor(editor);
         }
@@ -5195,16 +5202,38 @@ public class TexteditorSwingIntegrationTest {
         Texteditor editor = createEditor(home, file);
         try {
             assertEquals("Showing managed LSP support", onEdt(() -> editor.handleLspCommand("manage status")));
-            assertTrue(onEdt(() -> currentToolReport(editor)).contains("Managed LSP Support"));
-            assertTrue(onEdt(() -> currentToolReport(editor)).contains(":lsp manage detect <ext>"));
+            var popup = onEdt(() -> languageServicesDialog(editor));
+            onEdt(() -> {
+                var tabs = descendants(popup, javax.swing.JTabbedPane.class).getFirst();
+                assertEquals("Managed Status", tabs.getTitleAt(tabs.getSelectedIndex()));
+                var page = tabs.getSelectedComponent();
+                var filter = descendants(page, javax.swing.JTextField.class).getFirst();
+                filter.setText("Pyright");
+                var table = descendants(page, javax.swing.JTable.class).getFirst();
+                assertEquals(1, table.getRowCount());
+                assertTrue(descendants(page, javax.swing.JTextArea.class).getFirst().getText().contains(":lsp manage manual py"));
+                return null;
+            });
 
             assertEquals("Opened language services for install", onEdt(() -> editor.handleLspCommand("manage install py")));
-
+            assertSame(popup, onEdt(() -> languageServicesDialog(editor)));
+            assertEquals("Catalog", onEdt(() -> {
+                var tabs = descendants(popup, javax.swing.JTabbedPane.class).getFirst();
+                return tabs.getTitleAt(tabs.getSelectedIndex());
+            }));
             assertEquals("Showing manual LSP setup", onEdt(() -> editor.handleLspCommand("manage manual py")));
-            assertTrue(onEdt(() -> currentToolReport(editor)).contains("\"lsp.py.command\""));
+            assertSame(popup, onEdt(() -> languageServicesDialog(editor)));
+            assertTrue(onEdt(() -> descendants(popup, javax.swing.JTextArea.class).stream()
+                .anyMatch(area -> area.isShowing() && area.getText().contains("\"lsp.py.command\""))));
         } finally {
             disposeEditor(editor);
         }
+    }
+
+    private static javax.swing.JDialog languageServicesDialog(Texteditor editor) {
+        return Arrays.stream(editor.getOwnedWindows()).filter(javax.swing.JDialog.class::isInstance)
+            .map(javax.swing.JDialog.class::cast)
+            .filter(dialog -> "language.dialog".equals(dialog.getName()) && dialog.isShowing()).findFirst().orElseThrow();
     }
 
     @Test

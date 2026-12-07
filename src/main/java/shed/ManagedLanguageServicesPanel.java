@@ -165,7 +165,7 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
 
     private JPanel content() {
         JScrollPane list = new JScrollPane(services);
-        list.setBorder(BorderFactory.createTitledBorder("Language services"));
+        list.setBorder(BorderFactory.createTitledBorder("Languages"));
         details.setEditable(false);
         details.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
         details.setLineWrap(true);

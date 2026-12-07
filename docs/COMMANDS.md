@@ -302,40 +302,40 @@ The API is disabled until explicitly started. From a terminal, use `shed --works
 | `:lsp calls incoming\|outgoing` | Open searchable lazy LSP call hierarchy |
 | `:lsp typehierarchy supertypes\|subtypes` | Open searchable lazy LSP type hierarchy |
 | `:lsp hover` | Show hover info |
-| `:lsp semantic`, `:lsp semantictokens` | Show current-document semantic tokens when supported; supported tokens also render inline by default |
-| `:lsp inlay`, `:lsp inlayhints` | Show current-document inlay hints when supported; supported hints also render inline by default |
-| `:lsp codelens [index]`, `:lsp code-lens [index]` | List current-document CodeLens commands; an explicit index executes one resolved lens only when the server advertises command execution |
+| `:lsp semantic`, `:lsp semantictokens` | Browse named token types and jump to their source. Supported tokens also render inline by default |
+| `:lsp inlay`, `:lsp inlayhints` | Browse current-document hints and jump to their source. Supported hints also render inline by default |
+| `:lsp codelens [index]`, `:lsp code-lens [index]` | Browse actions in the Code Lenses popup. Run Action or pass an explicit index to run an available lens |
 | `:lsp selection`, `:lsp selection expand` | Expand the active selection to the next larger LSP selection range at the caret |
-| `:lsp links [index]`, `:lsp documentlinks [index]` | List current-document links; an explicit index opens a resolved local-file, HTTP(S), or mail link |
-| `:lsp colors`, `:lsp documentcolors` | List current-document LSP colors as RGBA hex values without editing the buffer |
+| `:lsp links [index]`, `:lsp documentlinks [index]` | Review targets in Document Links. Open Link or pass an explicit index to open a resolved local-file, HTTP(S), or mail link |
+| `:lsp colors`, `:lsp documentcolors` | Browse RGBA swatches in Document Colors and jump to their source |
 | `:lsp pulldiagnostics`, `:lsp pulldiag` | Explicitly refresh a current-document pull-diagnostic provider and open its results in quickfix |
 | `:lsp workspacediagnostics`, `:lsp workspacediag` | Explicitly request bounded direct workspace diagnostics from active compatible servers and open local-file results in quickfix |
-| `:lsp folding`, `:lsp foldingranges` | List current-document LSP folding ranges without altering the Markdown-heading fold model |
+| `:lsp folding`, `:lsp foldingranges` | Browse current-document folding ranges and jump to a range start |
 | `:lsp format` | Apply server formatting edits to the current document when supported |
 | `:format current`, `:format`, `:fmt` | Format with the current extension's selected formatter policy |
 | `:format policy`, `:formatter`, `:formatpolicy` | Edit the current extension's formatter mode, direct command, args, and format-on-save policy |
 | `:lsp references`, `:lsp refs` | Find references and open quickfix |
-| `:lsp rename <newName>` | Prepare rename preview |
+| `:lsp rename [newName]` | Enter a new name in the Rename Symbol popup or pass it directly to prepare the review |
 | `:lsp renameapply`, `:lsp rename!` | Apply pending rename edits |
 | `:lsp renamecancel`, `:lsp renameclear` | Discard pending rename |
-| `:lsp codeaction [index]`, `:lsp codeactions [index]`, `:lsp actions [index]`, `:lsp ca [index]` | Asynchronously show diagnostic-anchored actions at the caret; index prepares that action's preview |
+| `:lsp codeaction [index]`, `:lsp codeactions [index]`, `:lsp actions [index]`, `:lsp ca [index]` | Review the diagnostic-anchored actions at the caret. An index opens that action's preview directly |
 | `:lsp codeaction apply` | Apply the reviewed code-action preview |
 | `:lsp diagnostics`, `:lsp diag` | Same as `:diagnostics` |
-| `:lsp status` | Show running servers + errors |
+| `:lsp status` | Inspect server state, capability availability, and errors by workspace |
 | `:lsp restart [ext]` | Restart LSP for extension (defaults to current buffer extension) |
 | `:lsp stop [ext]` | Stop LSP for extension |
-| `:lsp servers` | List configured + built-in server mappings |
+| `:lsp servers` | Filter configured and built-in server mappings and inspect launch commands |
 | `:lsp manage`, `:lsp manage ui` | Open the local Language Services panel; each install/update requires a fresh GUI confirmation |
 | `:languageservices`, `:language-services`, `:lspmanage` | Direct-command aliases that open Language Services; the command palette uses `:lsp manage` |
-| `:lsp manage status` | Show managed-LSP status without probing or network access |
-| `:lsp log` | Show LSP error log |
+| `:lsp manage status` | Inspect managed install availability and cached local detection |
+| `:lsp log` | Filter language-server errors and inspect their details |
 
 ### Symbol and location helpers
 
 | Command | Action |
 | :--- | :--- |
 | `:document symbols [query]`, `:symbols [query]`, `:sym [query]` | Asynchronous LSP document-symbol picker for the current file; falls back to a local Java AST declaration scan or lexical outlines when unavailable |
-| `:workspace symbols <query>`, `:workspace sym <query>` | Explicit asynchronous LSP workspace-symbol query; when no usable LSP result is available, searches ignored-filtered local files with bounded Java declaration parsing and lexical outlines. It never builds a background symbol index or resolves project types. |
+| `:workspace symbols [query]`, `:workspace sym [query]` | Open workspace symbol search, optionally with an initial query. It uses available language servers and falls back to bounded local declaration search. |
 | `:45` | Go to line 45 (any numeric command) |
 
 ## Git Commands

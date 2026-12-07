@@ -115,13 +115,25 @@ Each action is unique by visible label and normalized command. The application r
 | Go to Implementation | `:lsp implementation` | Go to the implementation at the caret. |
 | Highlight Symbol Occurrences | `:lsp highlights` | Highlight server-reported occurrences for the symbol at the caret. |
 | Show Hover Information | `:lsp hover` | Show language-service hover information at the caret. |
+| Code Lenses | `:lsp codelens` | Browse and run available language-server actions in the current file. |
+| Document Links | `:lsp links` | Review and open language-server links in the current file. |
+| Document Colors | `:lsp colors` | Browse color swatches and jump to their source in the current file. |
+| Folding Ranges | `:lsp folding` | Browse ranges and jump to a range start in the current file. |
+| Inlay Hints | `:lsp inlay` | Browse language-server hints and jump to their source in the current file. |
+| Semantic Tokens | `:lsp semantic` | Browse token types and jump to a token in the current file. |
+| Language Server Status | `:lsp status` | Open Server Status in Language Services. |
+| Language Server Mappings | `:lsp servers` | Open Mappings in Language Services. |
+| Language Server Errors | `:lsp log` | Open Errors in Language Services. |
+| Managed Language Status | `:lsp manage status` | Open Managed Status in Language Services. |
 | Find References | `:lsp references` | Find references for the symbol at the caret. |
 | Code Actions | `:lsp codeaction` | Show diagnostic-anchored code actions at the caret. |
+| Rename Symbol | `:lsp rename` | Enter a new name for the symbol at the caret and review the proposed edits. |
 | Incoming Call Hierarchy | `:lsp calls incoming` | Open the incoming-call hierarchy for the symbol at the caret. |
 | Outgoing Call Hierarchy | `:lsp calls outgoing` | Open the outgoing-call hierarchy for the symbol at the caret. |
 | Type Supertypes | `:lsp typehierarchy supertypes` | Open the supertype hierarchy for the symbol at the caret. |
 | Type Subtypes | `:lsp typehierarchy subtypes` | Open the subtype hierarchy for the symbol at the caret. |
 | Document Symbols | `:document symbols` | Open the document-symbol picker, with a local fallback. |
+| Workspace Symbols | `:workspace symbols` | Search for declarations across the workspace. |
 
 ## Workspace and tools
 

@@ -8,8 +8,8 @@ spacing and visual hierarchy. Keep the source and the next action easy to
 find. Use a short transition for deliberate panel actions and honor the existing
 Reduce Motion preference.
 
-Review one working screen at a time. Record what to keep, change, or drop here
-after each review, then carry those decisions into the next screen.
+Batch related screen changes for review. Record what to keep, change, or drop
+here, then carry those decisions into the next batch.
 
 Move the existing bottom-docked tools into separate, editor-owned popups as
 they are reviewed. Find in Files, Debug, Tasks, Tests, Problems, Replace in
@@ -271,3 +271,55 @@ file's type. Pick another language or extension to load its settings without
 opening a file. Choose Language server, External formatter, or Off. Executable
 and arguments appear for External formatter. Edits stay in the popup when you
 switch languages. Save Policy validates and saves the selected language's policy.
+
+## File confirmations
+
+Discard and overwrite prompts name the affected file and default to Cancel.
+When disk changes conflict with unsaved edits, the prompt opens an aligned,
+color-coded comparison. It offers Save a Copy, Reload from Disk, and Keep My
+Edits as applicable.
+
+## Markdown links and editor history
+
+Backlinks and Outgoing Links show the file, target heading, source line, and
+resolution status in separate columns. Partial index coverage is visible above
+the results. Filter the table and press Enter to open the selected link or source.
+
+Marks lists positions and source lines and can jump to the selected mark.
+Registers shows a preview of the selected register. Undo History shows recent
+retained edits and identifies the next undo and redo steps.
+
+## Rename Symbol and Code Actions
+
+Rename Symbol opens with the word at the caret selected. Review Changes lists
+each replacement with its file and location. Code Actions opens the review
+directly for one action and offers a searchable picker when there are several.
+Both reviews show the proposed text and file operations. Apply explicitly from
+the review, or use the existing commands. Closing a review discards its proposal.
+Workspace edits initiated by the language server open as read-only reviews.
+
+## Symbol navigation and hover information
+
+Document Symbols shows declarations in source order with separate kind and line
+columns. Workspace Symbols searches as you type in the same popup, with file
+paths and local fallback status in the results. Both tables support arrow keys
+and Enter from the search field. Hover Information loads asynchronously and
+shows the symbol, source location, and copyable language-server text.
+
+## Language-service detail popups
+
+Open these popups from the command palette on a file with a language server
+that provides the corresponding feature. Code Lenses lists available actions
+by source line. Document Links previews the selected target before opening it.
+Document Colors shows RGBA swatches and jumps to the selected source location.
+Folding Ranges shows both ends of each range and jumps to its start. Inlay
+Hints shows server-provided labels and jumps to the corresponding position.
+Semantic Tokens displays the names from the server's token legend and jumps to
+the selected token.
+The tables share the workbench filter and keyboard navigation.
+
+Language Services groups Catalog, Server Status, Mappings, Errors, and Managed
+Status in one popup. The command-palette entries open their corresponding
+tabs. Catalog keeps detection, configuration, install reviews, and Mason in
+the same window. Managed Status shows cached detection and install availability
+and opens the selected server in Catalog through Manage Server.

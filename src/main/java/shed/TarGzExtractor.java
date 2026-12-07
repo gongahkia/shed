@@ -16,6 +16,7 @@ final class TarGzExtractor {
     }
 
     private static final int BLOCK_SIZE = 512;
+    private static final int MAX_PAX_METADATA_BYTES = 16 * 1024;
 
     private TarGzExtractor() {
     }
@@ -35,6 +36,7 @@ final class TarGzExtractor {
                 if (!prefix.isEmpty()) name = prefix + "/" + name;
                 if (name.isEmpty()) throw new IOException("archive entry has no name");
                 long size = octal(header, 124, 12);
+                if (size < 0) throw new IOException("archive entry size is invalid");
                 int type = header[156] & 0xff;
                 Path target = root.resolve(name).normalize();
                 if (!target.startsWith(root)) throw new IOException("archive entry escapes managed cache: " + name);
@@ -44,6 +46,8 @@ final class TarGzExtractor {
                 } else if (type == '5') {
                     Files.createDirectories(target);
                     skip(gzip, size, cancellation);
+                } else if (type == 'x') {
+                    ignorePaxMetadata(gzip, size);
                 } else {
                     throw new IOException("managed archive contains unsupported entry type: " + name);
                 }
@@ -52,6 +56,35 @@ final class TarGzExtractor {
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
             throw new IOException(error.getMessage(), error);
+        }
+    }
+
+    private static void ignorePaxMetadata(InputStream input, long size) throws IOException {
+        if (size > MAX_PAX_METADATA_BYTES) throw new IOException("PAX metadata exceeds the managed archive limit");
+        byte[] bytes = input.readNBytes((int) size);
+        if (bytes.length != size) throw new IOException("archive payload is truncated");
+        for (int start = 0; start < bytes.length;) {
+            int separator = start;
+            while (separator < bytes.length && bytes[separator] >= '0' && bytes[separator] <= '9') separator++;
+            if (separator == start || separator == bytes.length || bytes[separator] != ' ')
+                throw new IOException("invalid PAX record length");
+            int length;
+            try {
+                length = Integer.parseInt(new String(bytes, start, separator - start, java.nio.charset.StandardCharsets.US_ASCII));
+            } catch (NumberFormatException error) {
+                throw new IOException("invalid PAX record length", error);
+            }
+            if (length <= separator - start + 2 || length > bytes.length - start || bytes[start + length - 1] != '\n')
+                throw new IOException("invalid PAX record length");
+            int end = start + length;
+            int equals = separator + 1;
+            while (equals < end - 1 && bytes[equals] != '=') equals++;
+            if (equals == separator + 1 || equals == end - 1) throw new IOException("invalid PAX record key");
+            String key = new String(bytes, separator + 1, equals - separator - 1, java.nio.charset.StandardCharsets.US_ASCII);
+            // Eclipse's tar uses these to hold numeric attributes. Managed files use local ownership and timestamps.
+            if (!key.equals("uid") && !key.equals("gid") && !key.equals("mtime"))
+                throw new IOException("managed archive contains unsupported PAX metadata: " + key);
+            start = end;
         }
     }
 

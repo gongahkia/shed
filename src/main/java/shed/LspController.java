@@ -2438,9 +2438,12 @@ final class LspController {
                     : editor.devContainerController.languageServerEndpoint(root, commandLine);
                 if (endpoint == null) throw new IOException("the selected remote workspace does not support remote language servers");
             }
-            LspClient client = endpoint == null
-                ? new LspClient(resolvedCommand, resolvedArgs, root, features, editor.toolchainService.environment(root))
-                : new LspClient(endpoint.command(), root, endpoint.rootUri(), features);
+            LspClient client;
+            if (endpoint != null) client = new LspClient(endpoint.command(), root, endpoint.rootUri(), features);
+            else if ("java".equals(extension)) {
+                // A cold JDT LS launch can spend tens of seconds loading Eclipse bundles.
+                client = new LspClient(resolvedCommand, resolvedArgs, root, features, editor.toolchainService.environment(root), 60_000L);
+            } else client = new LspClient(resolvedCommand, resolvedArgs, root, features, editor.toolchainService.environment(root));
             if (token.isCancelled()) {
                 client.stop();
                 return null;

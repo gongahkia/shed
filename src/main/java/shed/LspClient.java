@@ -651,6 +651,12 @@ public class LspClient {
         this(startProcess(commandLine, rootPath, rootUri, environment), rootUri, featureSettings);
     }
 
+    LspClient(String command, String[] args, Path rootPath, LspFeatureSettings featureSettings,
+              Map<String, String> environment, long initializeTimeoutMillis) throws IOException {
+        this(startProcess(commandLine(command, args), rootPath, localRootUri(rootPath), environment),
+            localRootUri(rootPath), featureSettings, initializeTimeoutMillis);
+    }
+
     private static Process startProcess(List<String> commandLine, Path rootPath, String rootUri,
                                         Map<String, String> environment) throws IOException {
         if (rootPath == null || rootUri == null || rootUri.isBlank()) throw new IOException("LSP workspace root is required");
@@ -669,6 +675,10 @@ public class LspClient {
     }
 
     LspClient(Process process, String rootUri, LspFeatureSettings featureSettings) throws IOException {
+        this(process, rootUri, featureSettings, 5_000L);
+    }
+
+    LspClient(Process process, String rootUri, LspFeatureSettings featureSettings, long initializeTimeoutMillis) throws IOException {
         this.process = java.util.Objects.requireNonNull(process);
         this.stdin = new BufferedOutputStream(process.getOutputStream());
         this.diagnostics = new ConcurrentHashMap<>();
@@ -684,7 +694,7 @@ public class LspClient {
         this.documentLinkResolveSupported = false;
         startReaderThread();
         try {
-            initialize(rootUri);
+            initialize(rootUri, initializeTimeoutMillis);
         } catch (IOException | RuntimeException failure) {
             closeTransport();
             throw failure;
@@ -1735,7 +1745,7 @@ public class LspClient {
             Thread.ofPlatform().daemon().name(name).factory());
     }
 
-    private void initialize(String rootUri) throws IOException {
+    private void initialize(String rootUri, long timeoutMillis) throws IOException {
         Map<String, Object> capabilities = new LinkedHashMap<>();
 
         Map<String, Object> completionItem = new LinkedHashMap<>();
@@ -1813,7 +1823,7 @@ public class LspClient {
         params.put("rootUri", rootUri);
         params.put("capabilities", capabilities);
 
-        Map<String, Object> response = sendRequest("initialize", params, 5000L);
+        Map<String, Object> response = sendRequest("initialize", params, timeoutMillis);
         if (response == null) {
             throw new IOException("LSP initialize timed out");
         }

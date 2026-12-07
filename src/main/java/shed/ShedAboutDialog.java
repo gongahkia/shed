@@ -3,9 +3,12 @@ package shed;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.Toolkit;
 import java.awt.Window;
@@ -22,7 +25,7 @@ import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JSeparator;
+import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 
 /** A small, theme-aware About window shared by the menu, palette, and commands. */
@@ -51,10 +54,12 @@ final class ShedAboutDialog extends JDialog {
         buildInfo = BuildInfo.current();
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         KeyboardFocusSupport.installEscape(getRootPane(), this::dispose);
-        setLayout(new BorderLayout());
-        add(page(), BorderLayout.CENTER);
+        setContentPane(PopupMotion.panel(editor.getRootPane(), new BorderLayout()));
+        var scroll = new JScrollPane(page());
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        add(scroll, BorderLayout.CENTER);
         add(actions(), BorderLayout.SOUTH);
-        editor.editorUiController.prepareDialog(this, 560, 420);
+        editor.editorUiController.prepareDialog(this, 550, 376);
         pack();
         setLocationRelativeTo(editor);
     }
@@ -62,37 +67,48 @@ final class ShedAboutDialog extends JDialog {
     private JPanel page() {
         JPanel page = new JPanel();
         page.setLayout(new BoxLayout(page, BoxLayout.Y_AXIS));
-        page.setBorder(BorderFactory.createEmptyBorder(26, 30, 12, 30));
+        page.setBorder(BorderFactory.createEmptyBorder(px(20), px(24), px(12), px(24)));
         page.add(identity());
-        page.add(Box.createVerticalStrut(22));
-        page.add(new JSeparator());
-        page.add(Box.createVerticalStrut(18));
+        page.add(Box.createVerticalStrut(px(24)));
         page.add(details());
         page.add(Box.createVerticalGlue());
         return page;
     }
 
     private JPanel identity() {
-        JPanel identity = new JPanel(new BorderLayout(20, 0));
+        JPanel identity = new JPanel(new BorderLayout(px(18), 0)) {
+            @Override protected void paintComponent(Graphics graphics) {
+                var g = (Graphics2D) graphics.create();
+                try {
+                    g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                    g.setColor(editor.configManager.getRaisedSurfaceColor());
+                    g.fillRoundRect(0, 0, getWidth(), getHeight(), px(14), px(14));
+                    g.setColor(editor.configManager.getSubtleBorderColor());
+                    g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, px(14), px(14));
+                } finally { g.dispose(); }
+            }
+        };
+        identity.setOpaque(false);
+        identity.setBorder(BorderFactory.createEmptyBorder(px(16), px(18), px(16), px(18)));
         JLabel icon = logo();
         if (icon != null) identity.add(icon, BorderLayout.WEST);
 
-        JPanel text = new JPanel();
-        text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
+        JPanel text = new JPanel(new BorderLayout(0, px(5)));
+        text.setOpaque(false);
         JLabel title = new JLabel("Shed");
-        title.setFont(title.getFont().deriveFont(Font.BOLD, title.getFont().getSize2D() + 13f));
-        title.setAlignmentX(Component.LEFT_ALIGNMENT);
-        text.add(title);
-        text.add(Box.createVerticalStrut(3));
+        title.setFont(title.getFont().deriveFont(Font.BOLD, title.getFont().getSize2D() + px(12)));
+        text.add(title, BorderLayout.NORTH);
         String version = buildInfo.version() == null ? editor.VERSION : buildInfo.version();
         JLabel versionLabel = new JLabel("Version " + version);
-        versionLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        text.add(versionLabel);
-        text.add(Box.createVerticalStrut(12));
-        JLabel summary = new JLabel("A local desktop text and code editor.");
-        summary.setAlignmentX(Component.LEFT_ALIGNMENT);
-        text.add(summary);
-        identity.add(text, BorderLayout.CENTER);
+        versionLabel.putClientProperty("shed.muted", true);
+        text.add(versionLabel, BorderLayout.SOUTH);
+        var centered = new JPanel(new GridBagLayout());
+        centered.setOpaque(false);
+        var position = new GridBagConstraints();
+        position.weightx = 1;
+        position.fill = GridBagConstraints.HORIZONTAL;
+        centered.add(text, position);
+        identity.add(centered, BorderLayout.CENTER);
         AccessibilitySupport.describe(identity, "About Shed", "Shed version " + version + ", a local desktop text and code editor.");
         identity.setAlignmentX(Component.LEFT_ALIGNMENT);
         return identity;
@@ -103,8 +119,8 @@ final class ShedAboutDialog extends JDialog {
             if (input == null) return null;
             BufferedImage image = ImageIO.read(input);
             if (image == null) return null;
-            int height = 82;
-            int width = Math.round(height * image.getWidth() / (float) image.getHeight());
+            int height = px(64);
+            int width = Math.max(1, Math.round(height * image.getWidth() / (float) image.getHeight()));
             JLabel label = new JLabel(new ImageIcon(image.getScaledInstance(width, height, java.awt.Image.SCALE_SMOOTH)));
             label.setPreferredSize(new Dimension(width, height));
             AccessibilitySupport.describe(label, "Shed logo", "Shed application logo.");
@@ -117,62 +133,67 @@ final class ShedAboutDialog extends JDialog {
     private JPanel details() {
         JPanel panel = new JPanel(new GridBagLayout());
         panel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        JLabel heading = new JLabel("BUILD & RUNTIME");
+        JLabel heading = new JLabel("Build and runtime");
         heading.setFont(heading.getFont().deriveFont(Font.BOLD));
         GridBagConstraints constraints = new GridBagConstraints();
         constraints.gridx = 0;
         constraints.gridy = 0;
         constraints.gridwidth = 2;
         constraints.anchor = GridBagConstraints.WEST;
-        constraints.insets = new Insets(0, 0, 10, 0);
+        constraints.insets = new Insets(0, 0, px(10), 0);
         panel.add(heading, constraints);
 
         int row = 1;
         row = addDetail(panel, row, "Commit", buildInfo.commit());
-        row = addDetail(panel, row, "Built with Java", buildInfo.buildJava());
-        row = addDetail(panel, row, "Running on Java", buildInfo.runtimeJavaDescription());
+        row = addDetail(panel, row, "Build JDK", buildInfo.buildJava());
+        row = addDetail(panel, row, "Java runtime", buildInfo.runtimeJavaDescription());
         addDetail(panel, row, "Operating system", buildInfo.operatingSystemDescription());
         return panel;
     }
 
-    private static int addDetail(JPanel panel, int row, String name, String value) {
+    private int addDetail(JPanel panel, int row, String name, String value) {
         if (value == null) return row;
         GridBagConstraints label = new GridBagConstraints();
         label.gridx = 0;
         label.gridy = row;
         label.anchor = GridBagConstraints.NORTHWEST;
-        label.insets = new Insets(0, 0, 9, 24);
-        panel.add(new JLabel(name), label);
+        label.insets = new Insets(0, 0, px(6), px(16));
+        var labelText = new JLabel(name);
+        labelText.putClientProperty("shed.muted", true);
+        panel.add(labelText, label);
         GridBagConstraints content = new GridBagConstraints();
         content.gridx = 1;
         content.gridy = row;
         content.weightx = 1;
         content.fill = GridBagConstraints.HORIZONTAL;
         content.anchor = GridBagConstraints.NORTHWEST;
-        content.insets = new Insets(0, 0, 9, 0);
-        panel.add(new JLabel(value), content);
+        content.insets = new Insets(0, 0, px(6), 0);
+        var valueText = new JLabel(value);
+        valueText.putClientProperty("html.disable", true);
+        valueText.setToolTipText(value);
+        panel.add(valueText, content);
         return row + 1;
     }
 
     private JPanel actions() {
-        JPanel footer = new JPanel(new BorderLayout());
-        footer.setBorder(BorderFactory.createEmptyBorder(12, 30, 22, 30));
-        JButton copy = new JButton("Copy support info");
+        JPanel footer = new JPanel(new FlowLayout(FlowLayout.TRAILING, px(6), px(5)));
+        footer.setBorder(BorderFactory.createEmptyBorder(0, px(18), px(6), px(18)));
+        JButton copy = FlatWorkbenchControls.button("Copy support info", WorkbenchIcons.COPY);
         copy.setToolTipText("Copy version, build, and local runtime details.");
         copy.addActionListener(event -> {
             Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(buildInfo.render()), null);
             copy.setText("Copied");
         });
-        footer.add(copy, BorderLayout.WEST);
-        JPanel right = new JPanel();
-        JButton help = new JButton("Help");
+        footer.add(copy);
+        JButton help = FlatWorkbenchControls.button("Shed Help");
         help.addActionListener(event -> editor.showHelp(""));
-        right.add(help);
-        JButton close = new JButton("Close");
+        footer.add(help);
+        JButton close = FlatWorkbenchControls.button("Close");
         close.addActionListener(event -> dispose());
-        right.add(close);
-        footer.add(right, BorderLayout.EAST);
+        footer.add(close);
         getRootPane().setDefaultButton(close);
         return footer;
     }
+
+    private static int px(int size) { return WorkbenchStyle.px(size); }
 }

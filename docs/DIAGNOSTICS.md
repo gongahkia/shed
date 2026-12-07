@@ -2,7 +2,7 @@
 
 Shed records unexpected application, UI, and asynchronous-job failures in `~/.shed/shed-diagnostics.jsonl`. The file is local-only: Shed does not send diagnostic records, error details, or telemetry to any service.
 
-Use `:perf` to open the local performance dashboard and `:perf diagnostics` to view the newest readable diagnostic entries. Both surfaces state the local log path and status; they do not upload records, usage, benchmark results, or machine data.
+Open **Help → Performance Diagnostics**, then choose **Diagnostic Log** to see the newest readable entries. The `:perf` and `:perf diagnostics` commands open the Timings and Diagnostic Log tabs. Select a log entry to see its cause and remediation. When a workspace is available, **Run workspace benchmark** measures a fresh index build.
 
 Each line is a JSON object with a UTC timestamp, `ERROR` severity, subsystem, context, cause type/message/stack trace, and a repository-relative remediation reference. User notifications remain sanitized and point only to the local file.
 

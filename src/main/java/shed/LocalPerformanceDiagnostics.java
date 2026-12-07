@@ -7,43 +7,39 @@ final class LocalPerformanceDiagnostics {
     private LocalPerformanceDiagnostics() { }
 
     static String overview(DiagnosticLog diagnostics, PerfService perf, boolean benchmarkReady) {
-        Objects.requireNonNull(diagnostics, "diagnostics");
+        return overview(diagnostics.inspect(1), perf, benchmarkReady);
+    }
+
+    static String overview(DiagnosticLog.Snapshot log, PerfService perf, boolean benchmarkReady) {
         Objects.requireNonNull(perf, "perf");
-        DiagnosticLog.Snapshot log = diagnostics.inspect(1);
         StringBuilder report = new StringBuilder();
-        report.append("Local performance diagnostics\n");
-        report.append("=".repeat(40)).append("\n\n");
         report.append("Data scope: local only. Shed sends no diagnostic, usage, benchmark, or machine data.\n\n");
         report.append("Tool status:\n");
-        report.append("  Timing recorder: active; ").append(perf.sampleCount()).append(" sample(s) across ")
+        report.append("Timing recorder: active; ").append(perf.sampleCount()).append(" sample(s) across ")
             .append(perf.metricCount()).append(" metric group(s)\n");
-        report.append("  Diagnostic log: ").append(statusLabel(log.status())).append("; ").append(log.entries())
+        report.append("Diagnostic log: ").append(statusLabel(log.status())).append("; ").append(log.entries())
             .append(" structured entr").append(log.entries() == 1 ? "y" : "ies");
         if (log.malformedEntries() > 0) {
             report.append("; ").append(log.malformedEntries()).append(" unreadable line(s)");
         }
-        report.append("\n  Log path: ").append(log.path()).append("\n");
-        report.append("  Workspace-index benchmark: ").append(benchmarkReady ? "ready" : "unavailable")
+        report.append("\nLog path: ").append(log.path()).append("\n");
+        report.append("Workspace-index benchmark: ").append(benchmarkReady ? "ready" : "unavailable")
             .append(benchmarkReady ? " for the current workspace\n" : "; open a file-backed buffer or tree root\n");
-        report.append("\nRecorded timings:\n").append(perf.report());
+        report.append("\nRecorded timings:\n").append(perf.timingDetails());
         report.append("\nBenchmark limits:\n");
-        report.append("  edit.input-to-paint measures a key press through Swing paint completion, not display scanout.\n");
-        report.append("  Timing p95 uses the latest 256 samples in each metric group.\n");
-        report.append("  Measures one fresh local persistent-index build. It can create or replace the local index cache.\n");
-        report.append("  Timings and heap observations vary by JDK, storage, workspace, CPU load, and OS caches; they are not portability guarantees.\n\n");
-        report.append("Controls:\n");
-        report.append("  :perf diagnostics   Show latest structured local errors\n");
-        report.append("  :perf benchmark     Start the local workspace-index benchmark\n");
-        report.append("  Failed background work is recorded in the local command log.\n");
+        report.append("edit.input-to-paint measures a key press through Swing paint completion, not display scanout.\n\n");
+        report.append("Timing p95 uses the latest 256 samples in each metric group.\n\n");
+        report.append("The workspace benchmark measures one fresh index build and can replace the local index cache.\n\n");
+        report.append("Timings and heap observations vary by JDK, storage, workspace, CPU load, and OS caches.\n");
         return report.toString();
     }
 
     static String diagnostics(DiagnosticLog diagnostics) {
-        Objects.requireNonNull(diagnostics, "diagnostics");
-        DiagnosticLog.Snapshot log = diagnostics.inspect(20);
+        return diagnostics(diagnostics.inspect(20));
+    }
+
+    static String diagnostics(DiagnosticLog.Snapshot log) {
         StringBuilder report = new StringBuilder();
-        report.append("Local diagnostic log\n");
-        report.append("=".repeat(40)).append("\n\n");
         report.append("Data scope: local only. Shed does not transmit these records or telemetry.\n");
         report.append("Log status: ").append(statusLabel(log.status())).append("\n");
         report.append("Path: ").append(log.path()).append("\n");

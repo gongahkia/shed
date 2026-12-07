@@ -1,5 +1,6 @@
 package shed;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
@@ -9,6 +10,16 @@ import org.junit.jupiter.api.io.TempDir;
 public class LocalPerformanceDiagnosticsTest {
     @TempDir
     Path tempDir;
+
+    @Test
+    void timingRowsUseMicrosecondsAndKeepTheMostRecentDetail() {
+        PerfService perf = new PerfService();
+        perf.recordNanos("open", 2_000, "first");
+        perf.recordNanos("open", 8_000, "second");
+
+        assertEquals(new PerfService.Timing("open", 2, 8, 5, 8, 8, "second"), perf.timings().getFirst());
+        assertTrue(perf.report().contains("open count=2 last=8us avg=5us p95=8us max=8us second"));
+    }
 
     @Test
     void overviewLabelsLocalScopeToolStatusAndBenchmarkLimits() {
@@ -29,7 +40,7 @@ public class LocalPerformanceDiagnosticsTest {
         assertTrue(report.contains("phase=paint"));
         assertTrue(report.contains("document-to-paint-start=17000us"));
         assertTrue(report.contains("active-jobs-at-paint=Symbol cache"));
-        assertTrue(report.contains(":perf benchmark"));
+        assertTrue(report.contains("can replace the local index cache"));
     }
 
     @Test

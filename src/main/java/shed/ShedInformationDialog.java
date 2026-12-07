@@ -21,33 +21,38 @@ final class ShedInformationDialog extends JDialog {
     private final Texteditor editor;
     private final String pageTitle;
     private final JEditorPane content = new JEditorPane();
-    private final JButton primary = FlatWorkbenchControls.button("");
     private final JButton copy = FlatWorkbenchControls.button("Copy details");
-    private Runnable primaryAction;
+    private final JButton close = FlatWorkbenchControls.button("Close");
+    private final JPanel footer = new JPanel(new FlowLayout(FlowLayout.TRAILING, WorkbenchStyle.px(5), WorkbenchStyle.px(5)));
     private String source;
     private String appearance;
 
-    static void showFor(Texteditor editor, String title, String report) {
-        showFor(editor, title, report, null, null);
-    }
+    record ReportAction(String label, Runnable callback) { }
 
     static void showFor(Texteditor editor, String title, String report, String actionLabel, Runnable action) {
+        if (actionLabel == null || action == null) showFor(editor, title, report);
+        else showFor(editor, title, report, new ReportAction(actionLabel, action));
+    }
+
+    static void showFor(Texteditor editor, String title, String report, ReportAction... actions) {
         if (!SwingUtilities.isEventDispatchThread()) {
-            SwingUtilities.invokeLater(() -> showFor(editor, title, report, actionLabel, action));
+            SwingUtilities.invokeLater(() -> showFor(editor, title, report, actions));
             return;
         }
         for (Window window : editor.getOwnedWindows()) {
             if (window instanceof ShedInformationDialog dialog && dialog.isDisplayable() && dialog.pageTitle.equals(title)) {
-                dialog.setReport(report, actionLabel, action);
+                dialog.setReport(report, actions);
+                editor.editorUiController.applyUiTheme(dialog.footer);
+                editor.editorUiController.applyUiFont(dialog.footer);
                 dialog.setVisible(true);
                 dialog.toFront();
                 return;
             }
         }
-        new ShedInformationDialog(editor, title, report, actionLabel, action).setVisible(true);
+        new ShedInformationDialog(editor, title, report, actions).setVisible(true);
     }
 
-    private ShedInformationDialog(Texteditor editor, String title, String report, String actionLabel, Runnable action) {
+    private ShedInformationDialog(Texteditor editor, String title, String report, ReportAction[] actions) {
         super(editor, title, false);
         this.editor = editor;
         this.pageTitle = title;
@@ -66,9 +71,14 @@ final class ShedInformationDialog extends JDialog {
         JScrollPane scroll = new JScrollPane(content);
         scroll.setBorder(BorderFactory.createEmptyBorder(inset, inset, 0, inset));
         add(scroll, BorderLayout.CENTER);
-        add(actions(), BorderLayout.SOUTH);
+        copy.addActionListener(event -> {
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(source), null);
+            copy.setText("Copied");
+        });
+        close.addActionListener(event -> dispose());
+        add(footer, BorderLayout.SOUTH);
+        setReport(report, actions);
         editor.editorUiController.prepareDialog(this, 760, 570);
-        setReport(report, actionLabel, action);
         pack();
         setLocationRelativeTo(editor);
         addWindowFocusListener(new java.awt.event.WindowAdapter() {
@@ -78,30 +88,18 @@ final class ShedInformationDialog extends JDialog {
         });
     }
 
-    private JPanel actions() {
-        var panel = new JPanel(new WrappingFlowLayout(new FlowLayout(FlowLayout.TRAILING, WorkbenchStyle.px(5), WorkbenchStyle.px(5))));
-        copy.addActionListener(event -> {
-            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(source), null);
-            copy.setText("Copied");
-        });
-        panel.add(copy);
-        primary.addActionListener(event -> {
-            if (primaryAction != null) primaryAction.run();
-        });
-        panel.add(primary);
-        JButton close = FlatWorkbenchControls.button("Close");
-        close.addActionListener(event -> dispose());
-        panel.add(close);
-        getRootPane().setDefaultButton(close);
-        return panel;
-    }
-
-    private void setReport(String report, String actionLabel, Runnable action) {
+    private void setReport(String report, ReportAction[] actions) {
         source = report == null ? "" : report;
         copy.setText("Copy details");
-        primaryAction = action;
-        primary.setText(actionLabel == null ? "" : actionLabel);
-        primary.setVisible(actionLabel != null && action != null);
+        footer.removeAll();
+        footer.add(copy);
+        for (var action : actions) {
+            var button = FlatWorkbenchControls.button(action.label());
+            button.addActionListener(event -> action.callback().run());
+            footer.add(button);
+        }
+        footer.add(close);
+        getRootPane().setDefaultButton(close);
         render();
     }
 

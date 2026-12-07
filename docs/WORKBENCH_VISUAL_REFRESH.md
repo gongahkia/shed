@@ -241,3 +241,11 @@ Selected follows the checked rows. Defer keeps the journal, which you can
 reopen with Crash Recovery in the command palette. Discard All requires
 confirmation under More. External-file comparisons use a read-only
 popup with the same side-by-side layout.
+
+## About and diagnostics
+
+About Shed uses a themed panel for the logo and version, with build and runtime
+details and a single action row below. Performance Diagnostics puts timings,
+slow edits, and the local diagnostic log in one popup. Timing units are visible
+above the table. Selecting a log entry shows its cause and remediation. Run
+workspace benchmark appears in Timings when a workspace is available.

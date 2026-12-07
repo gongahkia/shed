@@ -5,8 +5,10 @@ import java.util.Map;
 import java.util.Arrays;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 
 final class PerfService {
+    record Timing(String name, long count, long last, long average, long p95, long maximum, String detail) { }
     private final Map<String, Metric> metrics = new LinkedHashMap<>();
     private final Deque<SlowEdit> slowEdits = new ArrayDeque<>();
 
@@ -32,17 +34,32 @@ final class PerfService {
     }
 
     synchronized String report() {
+        return metrics.isEmpty() ? "No perf samples.\n" : "Perf\n" + "=".repeat(40) + "\n\n" + formatTimings(" ");
+    }
+
+    synchronized String timingDetails() {
+        return formatTimings(": ");
+    }
+
+    synchronized List<Timing> timings() {
+        return metrics.entrySet().stream().map(entry -> {
+            Metric metric = entry.getValue();
+            return new Timing(entry.getKey(), metric.count, metric.lastNanos / 1000,
+                metric.totalNanos / metric.count / 1000, metric.p95Nanos() / 1000,
+                metric.maxNanos / 1000, metric.lastDetail);
+        }).toList();
+    }
+
+    private String formatTimings(String metricSeparator) {
         if (metrics.isEmpty()) {
             return "No perf samples.\n";
         }
         StringBuilder sb = new StringBuilder();
-        sb.append("Perf\n");
-        sb.append("=".repeat(40)).append("\n\n");
         for (Map.Entry<String, Metric> entry : metrics.entrySet()) {
             Metric metric = entry.getValue();
             long avgMicros = metric.count == 0 ? 0 : (metric.totalNanos / metric.count) / 1000L;
             sb.append(entry.getKey())
-                .append(" count=").append(metric.count)
+                .append(metricSeparator).append("count=").append(metric.count)
                 .append(" last=").append(metric.lastNanos / 1000L).append("us")
                 .append(" avg=").append(avgMicros).append("us")
                 .append(" p95=").append(metric.p95Nanos() / 1000L).append("us")
@@ -52,8 +69,12 @@ final class PerfService {
             }
             sb.append("\n");
         }
-        sb.append("\nSlow edits (at least 16ms, newest first):\n");
-        if (slowEdits.isEmpty()) sb.append("none\n");
+        return sb.append("\nSlow edits (at least 16ms, newest first):\n").append(slowEditDetails()).toString();
+    }
+
+    synchronized String slowEditDetails() {
+        if (slowEdits.isEmpty()) return "none\n";
+        StringBuilder sb = new StringBuilder();
         for (SlowEdit edit : slowEdits) {
             sb.append("phase=").append(edit.phase())
                 .append(" total=").append(edit.total() / 1000L).append("us")

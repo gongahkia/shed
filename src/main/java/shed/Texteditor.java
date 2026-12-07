@@ -1947,14 +1947,11 @@ public class Texteditor extends JFrame implements KeyListener {
     public String showPerfReport(String argument) {
         String action = argument == null ? "" : argument.trim().toLowerCase(java.util.Locale.ROOT);
         if (action.isEmpty() || "status".equals(action)) {
-            PerfService service = perfService == null ? new PerfService() : perfService;
-            ShedInformationDialog.showFor(this, "Performance Diagnostics", LocalPerformanceDiagnostics.overview(
-                new DiagnosticLog(errorReporter.getLogPath()), service, sessionConfigController.canBenchmarkWorkspaceIndex()
-            ), "Run workspace benchmark", () -> showMessage(showPerfReport("benchmark")));
+            PerformanceDiagnosticsDialog.showFor(this, false);
             return "Showing local performance diagnostics";
         }
         if ("diagnostics".equals(action) || "log".equals(action)) {
-            ShedInformationDialog.showFor(this, "Local Diagnostic Log", LocalPerformanceDiagnostics.diagnostics(new DiagnosticLog(errorReporter.getLogPath())));
+            PerformanceDiagnosticsDialog.showFor(this, true);
             return "Showing local diagnostic log";
         }
         if ("benchmark".equals(action)) {

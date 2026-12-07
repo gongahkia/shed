@@ -3,7 +3,6 @@ package shed;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Font;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -22,7 +21,6 @@ import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
-import javax.swing.SwingConstants;
 import javax.swing.event.ChangeListener;
 import javax.swing.table.DefaultTableModel;
 
@@ -63,6 +61,7 @@ final class DockerWorkbenchDialog extends JDialog {
                 @Override public boolean isCellEditable(int row, int column) { return false; }
             };
             table = new JTable(model);
+            table.setDefaultRenderer(Object.class, WorkbenchStyle.plainCellRenderer());
             table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
             table.setAutoCreateRowSorter(true);
             table.setFillsViewportHeight(true);
@@ -100,27 +99,27 @@ final class DockerWorkbenchDialog extends JDialog {
     private final JTextArea output = readOnlyArea();
     private final JLabel state = new JLabel("Choose a resource tab, then Refresh.");
     private final JProgressBar progress = new JProgressBar();
-    private final JButton refresh = new JButton("Refresh");
-    private final JButton inspect = new JButton("Inspect");
-    private final JButton create = new JButton("Create");
-    private final JButton pull = new JButton("Pull Image…");
-    private final JButton runImage = new JButton("Run Image…");
-    private final JButton start = new JButton("Start");
-    private final JButton stop = new JButton("Stop");
-    private final JButton restart = new JButton("Restart");
-    private final JButton pause = new JButton("Pause");
-    private final JButton unpause = new JButton("Resume");
-    private final JButton logs = new JButton("Logs");
-    private final JButton stats = new JButton("Stats");
-    private final JButton processes = new JButton("Processes");
-    private final JButton terminal = new JButton("Terminal");
-    private final JButton execute = new JButton("Exec…");
-    private final JButton openWorkspace = new JButton("Open Workspace…");
-    private final JButton connect = new JButton("Connect…");
-    private final JButton disconnect = new JButton("Disconnect…");
-    private final JButton remove = new JButton("Remove…");
-    private final JButton command = new JButton("Docker Command…");
-    private final JButton cancel = new JButton("Cancel");
+    private final JButton refresh = FlatWorkbenchControls.button("Refresh");
+    private final JButton inspect = FlatWorkbenchControls.button("Inspect");
+    private final JButton create = FlatWorkbenchControls.button("Create");
+    private final JButton pull = FlatWorkbenchControls.button("Pull Image…");
+    private final JButton runImage = FlatWorkbenchControls.button("Run Image…");
+    private final JButton start = FlatWorkbenchControls.button("Start");
+    private final JButton stop = FlatWorkbenchControls.button("Stop");
+    private final JButton restart = FlatWorkbenchControls.button("Restart");
+    private final JButton pause = FlatWorkbenchControls.button("Pause");
+    private final JButton unpause = FlatWorkbenchControls.button("Resume");
+    private final JButton logs = FlatWorkbenchControls.button("Logs");
+    private final JButton stats = FlatWorkbenchControls.button("Stats");
+    private final JButton processes = FlatWorkbenchControls.button("Processes");
+    private final JButton terminal = FlatWorkbenchControls.button("Terminal");
+    private final JButton execute = FlatWorkbenchControls.button("Exec…");
+    private final JButton openWorkspace = FlatWorkbenchControls.button("Open Workspace…");
+    private final JButton connect = FlatWorkbenchControls.button("Connect…");
+    private final JButton disconnect = FlatWorkbenchControls.button("Disconnect…");
+    private final JButton remove = FlatWorkbenchControls.button("Remove…");
+    private final JButton command = FlatWorkbenchControls.button("Docker Command…");
+    private final JButton cancel = FlatWorkbenchControls.button("Cancel");
     private int activeJob = -1;
 
     static void showFor(Texteditor editor) {
@@ -135,7 +134,10 @@ final class DockerWorkbenchDialog extends JDialog {
         this.editor = editor;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         KeyboardFocusSupport.installEscape(getRootPane(), this::dispose);
-        setLayout(new BorderLayout(8, 8));
+        setContentPane(PopupMotion.panel(editor.getRootPane(), new BorderLayout(8, 8)));
+        state.putClientProperty("html.disable", true);
+        state.putClientProperty("shed.muted", true);
+        state.addPropertyChangeListener("text", event -> state.setToolTipText(state.getText()));
         add(header(), BorderLayout.NORTH);
         add(content(), BorderLayout.CENTER);
         add(actions(), BorderLayout.SOUTH);
@@ -147,9 +149,6 @@ final class DockerWorkbenchDialog extends JDialog {
     private JPanel header() {
         JPanel panel = new JPanel(new BorderLayout(8, 0));
         panel.setBorder(BorderFactory.createEmptyBorder(8, 8, 0, 8));
-        JLabel title = new JLabel("Docker Workbench — local Docker CLI and daemon");
-        panel.add(title, BorderLayout.WEST);
-        state.setHorizontalAlignment(SwingConstants.RIGHT);
         panel.add(state, BorderLayout.CENTER);
         progress.setIndeterminate(true);
         progress.setVisible(false);
@@ -166,7 +165,7 @@ final class DockerWorkbenchDialog extends JDialog {
                 if (!event.getValueIsAdjusting()) updateActions();
             });
             JScrollPane scroll = new JScrollPane(page.table);
-            scroll.setBorder(BorderFactory.createTitledBorder(resource.label));
+            WorkbenchStyle.emptyText(page.table, "No " + resource.label.toLowerCase(Locale.ROOT) + " to display");
             tabs.addTab(resource.label, scroll);
         }
         ChangeListener selection = event -> {
@@ -204,15 +203,30 @@ final class DockerWorkbenchDialog extends JDialog {
         remove.addActionListener(event -> removeResource());
         command.addActionListener(event -> runArbitraryDockerCommand());
         cancel.addActionListener(event -> cancel());
+        cancel.setVisible(false);
         cancel.setEnabled(false);
-        JButton close = new JButton("Close");
+        JButton close = FlatWorkbenchControls.button("Close");
         close.addActionListener(event -> dispose());
 
-        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 5));
-        for (JButton button : List.of(refresh, inspect, create, pull, runImage, start, stop, restart, pause, unpause,
-            logs, stats, processes, terminal, execute, openWorkspace, connect, disconnect, remove, command, cancel, close)) {
+        var panel = new JPanel(new WrappingFlowLayout(new FlowLayout(FlowLayout.LEADING, 6, 5)));
+        for (JButton button : List.of(refresh, inspect, create, pull, runImage, start, stop, logs, terminal)) {
             panel.add(button);
         }
+        var more = FlatWorkbenchControls.button("More…");
+        more.addActionListener(event -> {
+            var menu = new javax.swing.JPopupMenu();
+            for (JButton action : List.of(restart, pause, unpause, stats, processes, execute, openWorkspace,
+                    connect, disconnect, remove, command)) {
+                if (!action.isVisible()) continue;
+                var item = FlatWorkbenchControls.menuItem(action.getText(), action::doClick);
+                item.setEnabled(action.isEnabled());
+                menu.add(item);
+            }
+            menu.show(more, 0, more.getHeight());
+        });
+        panel.add(more);
+        panel.add(cancel);
+        panel.add(close);
         updateActions();
         return panel;
     }
@@ -434,6 +448,7 @@ final class DockerWorkbenchDialog extends JDialog {
 
     private void setBusy(boolean busy) {
         progress.setVisible(busy);
+        cancel.setVisible(busy);
         cancel.setEnabled(busy);
         tabs.setEnabled(!busy);
         updateActions();

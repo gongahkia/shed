@@ -3,6 +3,7 @@ package shed;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Font;
+import java.awt.FlowLayout;
 import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.datatransfer.StringSelection;
@@ -20,7 +21,8 @@ final class ShedInformationDialog extends JDialog {
     private final Texteditor editor;
     private final String pageTitle;
     private final JEditorPane content = new JEditorPane();
-    private final JButton primary = new JButton();
+    private final JButton primary = FlatWorkbenchControls.button("");
+    private final JButton copy = FlatWorkbenchControls.button("Copy details");
     private Runnable primaryAction;
     private String source;
     private String appearance;
@@ -51,14 +53,18 @@ final class ShedInformationDialog extends JDialog {
         this.pageTitle = title;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         KeyboardFocusSupport.installEscape(getRootPane(), this::dispose);
-        setLayout(new BorderLayout());
-        add(header(), BorderLayout.NORTH);
+        setContentPane(PopupMotion.panel(editor.getRootPane(), new BorderLayout()));
+        int inset = WorkbenchStyle.px(10);
+        var heading = new JLabel(pageTitle);
+        heading.setFont(heading.getFont().deriveFont(Font.BOLD, heading.getFont().getSize2D() + 3f));
+        heading.setBorder(BorderFactory.createEmptyBorder(inset, inset * 2, 0, inset));
+        add(heading, BorderLayout.NORTH);
         content.setContentType("text/html");
         content.setEditable(false);
         content.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, Boolean.TRUE);
         AccessibilitySupport.describe(content, title + " details", "Read-only local information for " + title + ".");
         JScrollPane scroll = new JScrollPane(content);
-        scroll.setBorder(BorderFactory.createEmptyBorder(0, 14, 0, 14));
+        scroll.setBorder(BorderFactory.createEmptyBorder(inset, inset, 0, inset));
         add(scroll, BorderLayout.CENTER);
         add(actions(), BorderLayout.SOUTH);
         editor.editorUiController.prepareDialog(this, 760, 570);
@@ -72,40 +78,27 @@ final class ShedInformationDialog extends JDialog {
         });
     }
 
-    private JPanel header() {
-        JPanel panel = new JPanel(new BorderLayout(0, 4));
-        panel.setBorder(BorderFactory.createEmptyBorder(20, 28, 16, 28));
-        JLabel heading = new JLabel(pageTitle);
-        heading.setFont(heading.getFont().deriveFont(Font.BOLD, heading.getFont().getSize2D() + 7f));
-        panel.add(heading, BorderLayout.NORTH);
-        panel.add(new JLabel("Local information"), BorderLayout.SOUTH);
-        return panel;
-    }
-
     private JPanel actions() {
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.setBorder(BorderFactory.createEmptyBorder(12, 28, 18, 28));
-        JButton copy = new JButton("Copy details");
+        var panel = new JPanel(new WrappingFlowLayout(new FlowLayout(FlowLayout.TRAILING, WorkbenchStyle.px(5), WorkbenchStyle.px(5))));
         copy.addActionListener(event -> {
             Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(source), null);
             copy.setText("Copied");
         });
-        panel.add(copy, BorderLayout.WEST);
-        JPanel right = new JPanel();
+        panel.add(copy);
         primary.addActionListener(event -> {
             if (primaryAction != null) primaryAction.run();
         });
-        right.add(primary);
-        JButton close = new JButton("Close");
+        panel.add(primary);
+        JButton close = FlatWorkbenchControls.button("Close");
         close.addActionListener(event -> dispose());
-        right.add(close);
-        panel.add(right, BorderLayout.EAST);
+        panel.add(close);
         getRootPane().setDefaultButton(close);
         return panel;
     }
 
     private void setReport(String report, String actionLabel, Runnable action) {
         source = report == null ? "" : report;
+        copy.setText("Copy details");
         primaryAction = action;
         primary.setText(actionLabel == null ? "" : actionLabel);
         primary.setVisible(actionLabel != null && action != null);

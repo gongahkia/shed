@@ -132,8 +132,8 @@ Git diff views. Settings offers conventional Git alignment as an alternative.
 Keep the existing patch application and staging logic.
 
 Open Git diffs in a popup with searchable revisions and a changed-file picker.
-Provide command-palette and File menu entries. Open comparisons from the Git
-dock and explicit Git diff commands in the same popup.
+Provide command-palette and File menu entries. Open comparisons from Source Control
+and explicit Git diff commands in the same popup.
 
 ## Outline
 
@@ -215,3 +215,19 @@ the tab close control to end it. The strip reuses the editor tab transitions,
 drag reordering, and Reduce Motion setting. Dock and Pop Out move the group.
 Default Shell switches the selected session in place and saves the selection
 for future sessions. Explicit split commands still open editor-pane terminals.
+
+## Source Control
+
+Source Control is an editor-owned Git popup with Working Copy, History, Compare,
+Pull Requests, and repository maintenance views. Selecting a changed file,
+commit, or pull request loads its preview in place. Working Copy reveals the
+commit composer when changes are staged. Contextual actions appear when they
+can be used. See [Source Control](SOURCE_CONTROL.md) for the full workflows.
+
+## Workspace and environment tools
+
+Workspace Folders uses a FlatLaf popup with an active-folder marker and
+keyboard activation. Docker Workbench keeps common actions visible and places
+advanced resource actions in More. Read-only reports such as Remote
+Workspaces, Dev Container, Database Status, and Update Status share a compact
+popup with Copy Details.

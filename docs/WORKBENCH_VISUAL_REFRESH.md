@@ -263,3 +263,11 @@ and Go to Line. Markdown files show a preview button beside the split control.
 The source context menu shows call or type hierarchy actions for the symbol
 under the pointer. Actions are disabled when its language server is unavailable
 or lacks the required capability.
+
+## Formatter Policy
+
+Open Formatter Policy from the command palette. Language defaults to the active
+file's type. Pick another language or extension to load its settings without
+opening a file. Choose Language server, External formatter, or Off. Executable
+and arguments appear for External formatter. Edits stay in the popup when you
+switch languages. Save Policy validates and saves the selected language's policy.

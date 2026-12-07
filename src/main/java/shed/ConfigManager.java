@@ -1507,9 +1507,29 @@ public class ConfigManager {
     }
 
     void grantGitHubReviewConsent() throws IOException {
-        var consent = Map.of("github.review.enabled", "true", "github.review.consent.granted", "true");
+        persistValidatedSettings(Map.of("github.review.enabled", "true", "github.review.consent.granted", "true"));
+    }
+
+    void saveFormatterPolicy(String extension, FormatterPolicy.Mode mode, String command, String args, boolean onSave) throws IOException {
+        String prefix = "formatter." + FormatterPolicy.normalizeExtension(extension) + ".";
+        var changes = new LinkedHashMap<String, String>();
+        changes.put(prefix + "mode", mode.name().toLowerCase(Locale.ROOT));
+        changes.put(prefix + "format.on.save", Boolean.toString(onSave));
+        if (mode == FormatterPolicy.Mode.EXTERNAL) {
+            if (command.isBlank()) throw new IOException("Enter the formatter executable.");
+            changes.put(prefix + "command", command);
+            changes.put(prefix + "args", args);
+        }
+        for (var entry : changes.entrySet()) {
+            String error = validateSettingValue(entry.getKey(), entry.getValue());
+            if (error != null) throw new IOException(error);
+        }
+        persistValidatedSettings(changes);
+    }
+
+    private void persistValidatedSettings(Map<String, String> values) throws IOException {
         var previous = new HashMap<String, String>();
-        consent.forEach((key, value) -> previous.put(key, persistedConfig.put(key, value)));
+        values.forEach((key, value) -> previous.put(key, persistedConfig.put(key, value)));
         try {
             writeConfigFile();
         } catch (IOException error) {
@@ -1519,7 +1539,7 @@ public class ConfigManager {
             });
             throw error;
         }
-        consent.forEach((key, value) -> {
+        values.forEach((key, value) -> {
             config.put(key, value);
             settings.applyRuntime(key, value);
         });
@@ -1913,6 +1933,12 @@ public class ConfigManager {
 
     public FormatterPolicy getFormatterPolicy(String extension) {
         return FormatterPolicy.resolve(this, extension);
+    }
+
+    List<String> getConfiguredFormatterExtensions() {
+        return config.keySet().stream().filter(key -> key.startsWith("formatter."))
+            .map(key -> key.split("\\.", 3)).filter(parts -> parts.length == 3)
+            .map(parts -> FormatterPolicy.normalizeExtension(parts[1])).distinct().toList();
     }
 
     public String resolveCommandAlias(String command) {

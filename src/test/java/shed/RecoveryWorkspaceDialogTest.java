@@ -40,4 +40,14 @@ public class RecoveryWorkspaceDialogTest {
         assertEquals("No original file exists for this scratch document.", views.get(1).originalContent());
         assertEquals("Original file unavailable", views.get(2).originalState());
     }
+    @Test
+    void boundsDiskPreviewWithoutSplittingAUnicodeCharacter() throws Exception {
+        Path file = tempDir.resolve("large.txt");
+        String prefix = "a".repeat(128 * 1024 - 1);
+        String original = prefix + "😀" + "tail";
+        Files.writeString(file, original);
+
+        assertEquals(prefix + "\n\n[Preview truncated]", FileVersionPreview.readDisk(file));
+        assertEquals(original, Files.readString(file));
+    }
 }

@@ -1,15 +1,11 @@
 package shed;
 
 import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Component;
-import java.awt.Container;
 import java.awt.Dimension;
-import java.awt.Font;
+import java.awt.FlowLayout;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -23,50 +19,36 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTable;
-import javax.swing.table.JTableHeader;
-import javax.swing.JTextArea;
+import javax.swing.JToggleButton;
 import javax.swing.ListSelectionModel;
-import javax.swing.border.TitledBorder;
 import javax.swing.table.DefaultTableModel;
 
 final class RecoveryWorkspaceDialog extends JDialog {
-    private record DialogTheme(Color surface, Color raised, Color field, Color border, Color foreground, Color accent,
-                               Color selection, Color selectionText) {
-        static DialogTheme from(ConfigManager config) {
-            Color surface = config.getNormalColor();
-            Color foreground = config.getEditorForeground();
-            return new DialogTheme(surface, blend(surface, foreground, 0.07), config.getCommandBarBackground(),
-                blend(surface, foreground, 0.18), foreground, config.getCaretColor(), config.getSelectionColor(),
-                config.getSelectionTextColor());
-        }
-    }
-
     private final Texteditor editor;
-    private final DialogTheme theme;
-    private final List<EntryView> entries;
-    private final DefaultTableModel tableModel;
-    private final JTable table;
-    private final JTextArea originalPreview;
-    private final JTextArea recoveryPreview;
+    private final List<RecoveryJournal.Entry> entries;
+    private final DefaultTableModel tableModel = new DefaultTableModel(new Object[] {"Restore", "Document"}, 0) {
+        @Override public Class<?> getColumnClass(int column) { return column == 0 ? Boolean.class : String.class; }
+        @Override public boolean isCellEditable(int row, int column) { return column == 0; }
+    };
+    private final JTable table = new JTable(tableModel);
+    private final JLabel file = new JLabel(" ");
+    private final JLabel selectionStatus = new JLabel(" ");
+    private final JToggleButton compare = FlatWorkbenchControls.toggle("Compare with Disk");
+    private final JButton restore = FlatWorkbenchControls.button("Restore Selected");
+    private final FileVersionPreview preview;
+    private int diskJob = -1;
+    private long diskRequest;
     private Result result;
 
     static Result showFor(Texteditor editor, RecoveryJournal.Journal journal) {
-        RecoveryWorkspaceDialog dialog = new RecoveryWorkspaceDialog(editor, viewsFor(journal.entries()));
+        RecoveryWorkspaceDialog dialog = new RecoveryWorkspaceDialog(editor, journal.entries());
         dialog.setVisible(true);
         return dialog.result == null ? Result.defer() : dialog.result;
     }
 
     static List<EntryView> viewsFor(List<RecoveryJournal.Entry> entries) {
-        List<EntryView> views = new ArrayList<>();
-        if (entries == null) {
-            return views;
-        }
-        for (RecoveryJournal.Entry entry : entries) {
-            if (entry != null) {
-                views.add(viewFor(entry));
-            }
-        }
-        return List.copyOf(views);
+        if (entries == null) return List.of();
+        return entries.stream().filter(java.util.Objects::nonNull).map(RecoveryWorkspaceDialog::viewFor).toList();
     }
 
     static EntryView viewFor(RecoveryJournal.Entry entry) {
@@ -78,138 +60,140 @@ final class RecoveryWorkspaceDialog extends JDialog {
             if (!Files.isRegularFile(path)) {
                 return new EntryView(entry, "Original file missing", "Original file is unavailable: " + entry.path());
             }
-            return new EntryView(entry, "Current disk content", Files.readString(path, StandardCharsets.UTF_8));
+            return new EntryView(entry, "Current disk content", FileVersionPreview.readDisk(path));
         } catch (IOException | RuntimeException error) {
             return new EntryView(entry, "Original file unavailable", "Original file is unavailable: " + entry.path());
         }
     }
 
-    private RecoveryWorkspaceDialog(Texteditor editor, List<EntryView> entries) {
+    private RecoveryWorkspaceDialog(Texteditor editor, List<RecoveryJournal.Entry> entries) {
         super(editor, "Crash Recovery Workspace", true);
         this.editor = editor;
-        this.theme = DialogTheme.from(editor.configManager);
         this.entries = entries;
-        this.tableModel = new DefaultTableModel(new Object[] {"Restore", "Document", "Original", "Recovery"}, 0) {
-            @Override
-            public Class<?> getColumnClass(int column) {
-                return column == 0 ? Boolean.class : String.class;
-            }
-
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return column == 0;
-            }
-        };
-        this.table = new JTable(tableModel);
-        AccessibilitySupport.describe(table, "Recovery snapshots", "Recoverable documents. Toggle Restore before choosing Restore Selected.");
-        this.originalPreview = previewArea();
-        this.recoveryPreview = previewArea();
+        preview = new FileVersionPreview("Recovered Draft", editor.resolveEditorFont());
+        setName("recovery.dialog");
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         KeyboardFocusSupport.installEscape(getRootPane(), this::defer);
         addWindowListener(new WindowAdapter() {
-            @Override
-            public void windowClosing(WindowEvent event) {
-                defer();
-            }
+            @Override public void windowClosing(WindowEvent event) { defer(); }
         });
-        setLayout(new BorderLayout(8, 8));
-        add(header(), BorderLayout.NORTH);
-        add(content(), BorderLayout.CENTER);
-        add(actions(), BorderLayout.SOUTH);
-        editor.editorUiController.prepareDialog(this, 1080, 700);
-        applyTheme();
-        pack();
-        setLocationRelativeTo(editor);
-        populateTable();
-        table.getSelectionModel().addListSelectionListener(event -> {
-            if (!event.getValueIsAdjusting()) {
-                showSelectedPreview();
-            }
-        });
-        if (!entries.isEmpty()) {
-            table.setRowSelectionInterval(0, 0);
-        }
-    }
 
-    private JPanel header() {
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.add(new JLabel("Review each recovery snapshot before restoring it. Defer leaves this journal unchanged."), BorderLayout.CENTER);
-        return panel;
+        int inset = WorkbenchStyle.px(10);
+        var surface = PopupMotion.panel(editor.getRootPane(), new BorderLayout(inset, inset));
+        surface.setBorder(BorderFactory.createEmptyBorder(inset, inset, inset, inset));
+        setContentPane(surface);
+        var split = content();
+        add(split, BorderLayout.CENTER);
+        add(actions(), BorderLayout.SOUTH);
+        editor.editorUiController.prepareDialog(this, 1060, 650);
+        pack();
+        split.setDividerLocation(0.30);
+        setLocationRelativeTo(editor);
     }
 
     private JSplitPane content() {
+        table.setName("recovery.files");
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setFillsViewportHeight(true);
-        JScrollPane tableScroll = new JScrollPane(table);
-        tableScroll.setBorder(titledBorder("Recoverable documents"));
-        JScrollPane originalScroll = new JScrollPane(originalPreview);
-        originalScroll.setBorder(titledBorder("Original/current content"));
-        JScrollPane recoveryScroll = new JScrollPane(recoveryPreview);
-        recoveryScroll.setBorder(titledBorder("Recovery snapshot"));
-        JSplitPane previews = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, originalScroll, recoveryScroll);
-        previews.setResizeWeight(0.5);
-        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, tableScroll, previews);
-        split.setResizeWeight(0.3);
+        table.setDefaultRenderer(Object.class, WorkbenchStyle.plainCellRenderer());
+        table.getTableHeader().setReorderingAllowed(false);
+        table.putClientProperty("terminateEditOnFocusLost", true);
+        AccessibilitySupport.describe(table, "Recovery snapshots", "Check the drafts to restore. Select a row to preview its draft.");
+        for (var entry : entries) tableModel.addRow(new Object[] {Boolean.TRUE, entry.name()});
+        tableModel.addTableModelListener(event -> updateActions());
+        table.getSelectionModel().addListSelectionListener(event -> {
+            if (!event.getValueIsAdjusting()) showSelectedPreview();
+        });
+        int checkboxWidth = WorkbenchStyle.px(80);
+        table.getColumnModel().getColumn(0).setMinWidth(checkboxWidth);
+        table.getColumnModel().getColumn(0).setMaxWidth(checkboxWidth);
+        table.getColumnModel().getColumn(0).setPreferredWidth(checkboxWidth);
+
+        var tableScroll = new JScrollPane(table);
+        tableScroll.setBorder(BorderFactory.createEmptyBorder());
+        tableScroll.setMinimumSize(new Dimension(0, 0));
+        var detail = new JPanel(new BorderLayout(0, WorkbenchStyle.px(10)));
+        var heading = new JPanel(new BorderLayout(WorkbenchStyle.px(8), 0));
+        file.putClientProperty("html.disable", true);
+        heading.add(file, BorderLayout.CENTER);
+        heading.add(compare, BorderLayout.EAST);
+        compare.addActionListener(event -> updateDiskPreview());
+        detail.add(heading, BorderLayout.NORTH);
+        detail.add(preview, BorderLayout.CENTER);
+        detail.setMinimumSize(new Dimension(0, 0));
+
+        if (!entries.isEmpty()) table.setRowSelectionInterval(0, 0);
+        else showSelectedPreview();
+        var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, tableScroll, detail);
+        split.setResizeWeight(0.30);
         return split;
     }
 
     private JPanel actions() {
-        JButton restore = new JButton("Restore Selected");
         restore.addActionListener(event -> restore());
-        JButton discard = new JButton("Discard All");
-        discard.addActionListener(event -> discard());
-        JButton defer = new JButton("Defer");
+        var defer = FlatWorkbenchControls.button("Defer");
         defer.addActionListener(event -> defer());
-        JPanel panel = new JPanel();
-        panel.add(restore);
-        panel.add(discard);
-        panel.add(defer);
-        return panel;
+        var actions = new JPanel(new WrappingFlowLayout(new FlowLayout(FlowLayout.TRAILING, 6, 0)));
+        actions.add(FlatWorkbenchControls.more(FlatWorkbenchControls.menuItem("Discard All…", this::discard)));
+        actions.add(defer);
+        actions.add(restore);
+        var footer = new JPanel(new BorderLayout(8, 0));
+        selectionStatus.putClientProperty("shed.muted", true);
+        footer.add(selectionStatus, BorderLayout.CENTER);
+        footer.add(actions, BorderLayout.EAST);
+        updateActions();
+        return footer;
     }
 
-    private JTextArea previewArea() {
-        JTextArea area = new JTextArea();
-        area.setEditable(false);
-        area.setLineWrap(false);
-        return area;
-    }
-
-    private void populateTable() {
-        for (EntryView view : entries) {
-            tableModel.addRow(new Object[] {Boolean.TRUE, view.entry().name(), view.originalState(), summarize(view.entry().content())});
+    private void updateActions() {
+        int checked = 0;
+        for (int row = 0; row < tableModel.getRowCount(); row++) {
+            if (Boolean.TRUE.equals(tableModel.getValueAt(row, 0))) checked++;
         }
+        selectionStatus.setText(checked + " of " + entries.size() + " selected");
+        restore.setEnabled(checked > 0);
     }
 
-    private String summarize(String content) {
-        int length = content == null ? 0 : content.length();
-        return length + " character" + (length == 1 ? "" : "s");
+    private RecoveryJournal.Entry selectedEntry() {
+        int row = table.getSelectedRow();
+        return row < 0 || row >= entries.size() ? null : entries.get(row);
     }
 
     private void showSelectedPreview() {
-        int row = table.getSelectedRow();
-        if (row < 0 || row >= entries.size()) {
-            originalPreview.setText("");
-            recoveryPreview.setText("");
-            return;
-        }
-        EntryView view = entries.get(row);
-        originalPreview.setText(view.originalContent());
-        originalPreview.setCaretPosition(0);
-        recoveryPreview.setText(view.entry().content());
-        recoveryPreview.setCaretPosition(0);
+        var entry = selectedEntry();
+        String path = entry == null ? null : entry.path();
+        boolean hasPath = path != null && !path.isBlank();
+        file.setText(entry == null ? "Select a document" : hasPath ? path : entry.name());
+        file.setToolTipText(file.getText());
+        preview.setDraft(entry == null ? "" : entry.content());
+        compare.setVisible(hasPath);
+        if (!hasPath) compare.setSelected(false);
+        updateDiskPreview();
+    }
+
+    private void updateDiskPreview() {
+        long request = ++diskRequest;
+        if (diskJob >= 0) editor.asyncJobService.cancel(diskJob);
+        diskJob = -1;
+        var entry = selectedEntry();
+        boolean showDisk = compare.isVisible() && compare.isSelected() && entry != null;
+        preview.showDisk(showDisk);
+        if (!showDisk) return;
+        preview.setDisk("Disk Version", "Loading disk version…");
+        diskJob = editor.asyncJobService.submit("Read recovery comparison", token -> viewFor(entry), (job, view, error) -> {
+            if (!isDisplayable() || request != diskRequest) return;
+            diskJob = -1;
+            if (view != null) preview.setDisk(view.originalState(), view.originalContent());
+            else preview.setDisk("Disk Version", "Disk preview unavailable.");
+        });
     }
 
     private void restore() {
+        if (table.isEditing() && !table.getCellEditor().stopCellEditing()) return;
         List<RecoveryJournal.Entry> selected = new ArrayList<>();
         for (int row = 0; row < tableModel.getRowCount(); row++) {
-            if (Boolean.TRUE.equals(tableModel.getValueAt(row, 0))) {
-                selected.add(entries.get(row).entry());
-            }
+            if (Boolean.TRUE.equals(tableModel.getValueAt(row, 0))) selected.add(entries.get(row));
         }
-        if (selected.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Select at least one snapshot to restore.", "Crash Recovery", JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
+        if (selected.isEmpty()) return;
         result = Result.restore(selected);
         dispose();
     }
@@ -229,80 +213,14 @@ final class RecoveryWorkspaceDialog extends JDialog {
         dispose();
     }
 
-    private TitledBorder titledBorder(String title) {
-        TitledBorder border = BorderFactory.createTitledBorder(BorderFactory.createLineBorder(theme.border()), title);
-        border.setTitleColor(theme.foreground());
-        return border;
+    @Override public void dispose() {
+        if (diskJob >= 0) editor.asyncJobService.cancel(diskJob);
+        super.dispose();
     }
 
-    private void applyTheme() {
-        getContentPane().setBackground(theme.surface());
-        applyTheme(getContentPane());
-    }
+    record EntryView(RecoveryJournal.Entry entry, String originalState, String originalContent) { }
 
-    private void applyTheme(Component component) {
-        if (component instanceof JPanel panel) {
-            panel.setOpaque(true);
-            panel.setBackground(theme.surface());
-            panel.setForeground(theme.foreground());
-        }
-        if (component instanceof JLabel label) label.setForeground(theme.foreground());
-        if (component instanceof JButton button) {
-            button.setOpaque(true);
-            button.setContentAreaFilled(true);
-            button.setBackground(theme.raised());
-            button.setForeground(theme.foreground());
-            button.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(theme.border()),
-                BorderFactory.createEmptyBorder(UiZoom.scale(4, editor.configManager.getUiZoom()), UiZoom.scale(9, editor.configManager.getUiZoom()),
-                    UiZoom.scale(4, editor.configManager.getUiZoom()), UiZoom.scale(9, editor.configManager.getUiZoom()))));
-        }
-        if (component instanceof JTextArea area) {
-            area.setBackground(theme.surface());
-            area.setForeground(theme.foreground());
-            area.setCaretColor(theme.accent());
-            area.setSelectionColor(theme.selection());
-            area.setSelectedTextColor(theme.selectionText());
-        }
-        if (component instanceof JTable value) {
-            value.setBackground(theme.field());
-            value.setForeground(theme.foreground());
-            value.setSelectionBackground(theme.selection());
-            value.setSelectionForeground(theme.selectionText());
-            value.setGridColor(theme.border());
-            JTableHeader header = value.getTableHeader();
-            header.setBackground(theme.raised());
-            header.setForeground(theme.foreground());
-        }
-        if (component instanceof JScrollPane scroll) {
-            scroll.setBackground(theme.surface());
-            scroll.getViewport().setBackground(theme.surface());
-            scroll.getHorizontalScrollBar().setBackground(theme.raised());
-            scroll.getVerticalScrollBar().setBackground(theme.raised());
-        }
-        if (component instanceof JSplitPane split) {
-            split.setBackground(theme.surface());
-        }
-        if (component instanceof Container container) {
-            for (Component child : container.getComponents()) applyTheme(child);
-        }
-        component.repaint();
-    }
-
-    private static Color blend(Color first, Color second, double amount) {
-        double ratio = Math.max(0.0, Math.min(1.0, amount));
-        return new Color((int) Math.round(first.getRed() * (1.0 - ratio) + second.getRed() * ratio),
-            (int) Math.round(first.getGreen() * (1.0 - ratio) + second.getGreen() * ratio),
-            (int) Math.round(first.getBlue() * (1.0 - ratio) + second.getBlue() * ratio));
-    }
-
-    record EntryView(RecoveryJournal.Entry entry, String originalState, String originalContent) {
-    }
-
-    enum Decision {
-        RESTORE,
-        DISCARD,
-        DEFER
-    }
+    enum Decision { RESTORE, DISCARD, DEFER }
 
     record Result(Decision decision, List<RecoveryJournal.Entry> entries) {
         static Result restore(List<RecoveryJournal.Entry> entries) {

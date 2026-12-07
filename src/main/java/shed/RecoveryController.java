@@ -3,7 +3,6 @@ package shed;
 import javax.swing.*;
 import javax.swing.Timer;
 import java.io.*;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.*;
 import java.util.List;
@@ -292,30 +291,9 @@ final class RecoveryController {
     }
 
     private void showExternalConflictPreview(FileBuffer buffer, FileBuffer.ExternalFileState state) {
-        if (buffer == null || buffer.getFile() == null) {
-            return;
-        }
-        if (!canReloadFromDisk(state)) {
-            String preview = "External Conflict Preview\nFile: " + buffer.getFilePath() + "\n\n===== YOUR BUFFER =====\n"
-                + buffer.getContent() + "\n===== EXTERNAL STATE =====\n" + externalStateDescription(state)
-                + "\nNo disk version is available. Your buffer was retained.\n";
-            editor.showScratchBuffer("[external conflict] " + buffer.getDisplayName(), preview);
-            return;
-        }
-        try {
-            String disk = Files.readString(buffer.getFile().toPath(), StandardCharsets.UTF_8);
-            StringBuilder preview = new StringBuilder();
-            preview.append("External Conflict Preview\n");
-            preview.append("File: ").append(buffer.getFilePath()).append("\n\n");
-            preview.append("===== YOUR BUFFER =====\n");
-            preview.append(buffer.getContent()).append("\n");
-            preview.append("===== DISK VERSION =====\n");
-            preview.append(disk).append("\n");
-            preview.append("Tip: copy needed parts, then save.\n");
-            editor.showScratchBuffer("[external conflict] " + buffer.getDisplayName(), preview.toString());
-        } catch (IOException e) {
-            editor.showMessage("Conflict preview failed: " + e.getMessage());
-        }
+        if (buffer == null || buffer.getFile() == null) return;
+        ExternalFilePreviewDialog.showFor(editor, buffer.getFile().toPath(), buffer.getContent(),
+            externalStateDescription(state), canReloadFromDisk(state));
     }
 
     private boolean canReloadFromDisk(FileBuffer.ExternalFileState state) {

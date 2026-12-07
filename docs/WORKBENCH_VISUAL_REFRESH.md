@@ -231,3 +231,11 @@ keyboard activation. Docker Workbench keeps common actions visible and places
 advanced resource actions in More. Read-only reports such as Remote
 Workspaces, Dev Container, Database Status, and Update Status share a compact
 popup with Copy Details.
+
+## Recovery
+
+Crash Recovery shows the selected draft first. Compare with Disk reveals the
+original alongside the draft when the snapshot has a file path. Restore
+Selected follows the checked rows, Defer keeps the journal, and Discard All
+requires confirmation under More. External-file comparisons use a read-only
+popup with the same side-by-side layout.

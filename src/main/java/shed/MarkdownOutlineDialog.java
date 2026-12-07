@@ -40,8 +40,10 @@ final class MarkdownOutlineDialog extends JDialog {
     private final List<Heading> headings = new ArrayList<>();
     private final DefaultListModel<Heading> model = new DefaultListModel<>();
     private final JList<Heading> list = new JList<>(model);
-    private final JTextField search = new JTextField();
+    private final JTextField search = FlatWorkbenchControls.search("Filter headings");
+    private final JLabel document = new JLabel();
     private final JLabel count = new JLabel();
+    private final JButton go = FlatWorkbenchControls.button("Go to heading");
 
     static void showFor(Texteditor editor, FileBuffer source, String[] lines) {
         if (!SwingUtilities.isEventDispatchThread()) {
@@ -66,7 +68,7 @@ final class MarkdownOutlineDialog extends JDialog {
         this.editor = editor;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         KeyboardFocusSupport.installEscape(getRootPane(), this::dispose);
-        setLayout(new BorderLayout());
+        setContentPane(PopupMotion.panel(editor.getRootPane(), new BorderLayout()));
         add(header(), BorderLayout.NORTH);
         add(body(), BorderLayout.CENTER);
         add(actions(), BorderLayout.SOUTH);
@@ -84,15 +86,13 @@ final class MarkdownOutlineDialog extends JDialog {
     }
 
     private JPanel header() {
-        JPanel panel = new JPanel(new BorderLayout(0, 12));
-        panel.setBorder(BorderFactory.createEmptyBorder(22, 24, 14, 24));
-        JLabel title = new JLabel("Table of Contents");
-        title.setFont(title.getFont().deriveFont(Font.BOLD, title.getFont().getSize2D() + 7f));
-        panel.add(title, BorderLayout.NORTH);
-        JPanel searchPanel = new JPanel(new BorderLayout(0, 4));
-        JLabel searchLabel = new JLabel("Filter headings");
-        searchLabel.setLabelFor(search);
-        searchPanel.add(searchLabel, BorderLayout.NORTH);
+        JPanel panel = new JPanel(new BorderLayout(0, WorkbenchStyle.px(10)));
+        int inset = WorkbenchStyle.px(12);
+        panel.setBorder(BorderFactory.createEmptyBorder(inset, inset, inset, inset));
+        document.putClientProperty("html.disable", true);
+        document.setFont(document.getFont().deriveFont(Font.BOLD));
+        document.setIcon(WorkbenchIcons.MARKDOWN);
+        panel.add(document, BorderLayout.NORTH);
         AccessibilitySupport.describe(search, "Filter headings", "Search headings in the current Markdown document.");
         search.getDocument().addDocumentListener(new DocumentListener() {
             @Override public void insertUpdate(DocumentEvent event) { filter(); }
@@ -100,8 +100,7 @@ final class MarkdownOutlineDialog extends JDialog {
             @Override public void changedUpdate(DocumentEvent event) { filter(); }
         });
         search.addActionListener(event -> goToSelection());
-        searchPanel.add(search, BorderLayout.CENTER);
-        panel.add(searchPanel, BorderLayout.SOUTH);
+        panel.add(search, BorderLayout.CENTER);
         return panel;
     }
 
@@ -109,29 +108,43 @@ final class MarkdownOutlineDialog extends JDialog {
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         // Semantic labels can contain decoded "<html>" text; keep the standard renderer's
         // appearance while preventing JLabel from interpreting heading labels as Swing HTML.
-        var renderer = new javax.swing.DefaultListCellRenderer();
-        renderer.putClientProperty("html.disable", Boolean.TRUE);
+        var renderer = new javax.swing.DefaultListCellRenderer() {
+            @Override public java.awt.Component getListCellRendererComponent(JList<?> items, Object value, int index,
+                    boolean selected, boolean focused) {
+                super.getListCellRendererComponent(items, value, index, selected, focused);
+                if (value instanceof Heading heading) {
+                    setText(heading.title() + "  ·  " + heading.line());
+                    setBorder(BorderFactory.createEmptyBorder(0, WorkbenchStyle.px(10 + (heading.level() - 1) * 12),
+                        0, WorkbenchStyle.px(8)));
+                }
+                return this;
+            }
+        };
+        renderer.putClientProperty("html.disable", true);
         list.setCellRenderer(renderer);
+        list.addListSelectionListener(event -> go.setEnabled(list.getSelectedIndex() >= 0));
         list.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent event) {
-                if (event.getClickCount() == 2) goToSelection();
+                int row = list.locationToIndex(event.getPoint());
+                if (event.getClickCount() == 2 && row >= 0 && list.getCellBounds(row, row).contains(event.getPoint())) goToSelection();
             }
         });
         AccessibilitySupport.describe(list, "Markdown headings", "Choose a heading to jump to its line.");
         JScrollPane scroll = new JScrollPane(list);
-        scroll.setBorder(BorderFactory.createEmptyBorder(0, 24, 0, 24));
+        scroll.setBorder(BorderFactory.createEmptyBorder(0, WorkbenchStyle.px(12), 0, WorkbenchStyle.px(12)));
         return scroll;
     }
 
     private JPanel actions() {
         JPanel panel = new JPanel(new BorderLayout());
-        panel.setBorder(BorderFactory.createEmptyBorder(12, 24, 18, 24));
+        int inset = WorkbenchStyle.px(10);
+        panel.setBorder(BorderFactory.createEmptyBorder(inset, inset, inset, inset));
+        count.putClientProperty("shed.muted", true);
         panel.add(count, BorderLayout.WEST);
         JPanel buttons = new JPanel();
-        JButton go = new JButton("Go to heading");
         go.addActionListener(event -> goToSelection());
         buttons.add(go);
-        JButton close = new JButton("Close");
+        JButton close = FlatWorkbenchControls.button("Close");
         close.addActionListener(event -> dispose());
         buttons.add(close);
         panel.add(buttons, BorderLayout.EAST);
@@ -147,6 +160,7 @@ final class MarkdownOutlineDialog extends JDialog {
         editor.cancelMarkdownHeadings(this);
         long request = ++generation;
         source = buffer;
+        document.setText(buffer.getDisplayName());
         analysis = null;
         requestedSource = buffer.isLargeFile() ? null : MarkdownSemanticSnapshot.Source.capture(editor.documentStore.id(buffer), buffer);
         headings.clear();

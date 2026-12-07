@@ -173,6 +173,14 @@ public class CommandHandler {
             editor.inputController.performMenuAction(PlainKeymap.Action.FIND);
             return "";
         }, "find");
+        registerCommand((args, range, force) -> {
+            editor.inputController.performMenuAction(PlainKeymap.Action.REPLACE);
+            return "";
+        }, "replace");
+        registerCommand((args, range, force) -> {
+            editor.inputController.performMenuAction(PlainKeymap.Action.GO_TO_LINE);
+            return "";
+        }, "gotoline");
         registerCommand((args, range, force) -> handleTools(args), "tools");
         registerCommand((args, range, force) -> handleProject(args), "project");
         registerCommand((args, range, force) -> editor.handleProjectReplace(args), "projectreplace", "preplace");

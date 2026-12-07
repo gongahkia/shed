@@ -46,9 +46,9 @@ final class FileTreePanel extends JPanel {
     private ChangePulse changePulse;
     private java.util.Set<java.nio.file.Path> ignoredFiles=java.util.Set.of();
     private float contentOpacity = 1f;
-    private final ExplorerFolderMotion folderMotion;
+    private final TreeBranchMotion folderMotion;
     private final java.util.Map<java.io.File, TreePath> openingFolders = new java.util.HashMap<>();
-    private ExplorerFolderMotion.Change pendingFolderChange;
+    private TreeBranchMotion.Change pendingFolderChange;
     private boolean installingListings;
 
     FileTreePanel(Texteditor editor, java.io.File root, Function<java.io.File, java.io.File[]> children, Consumer<java.io.File> openFile,
@@ -86,7 +86,7 @@ final class FileTreePanel extends JPanel {
             }
         };
         this.scrollPane = new JScrollPane(tree);
-        folderMotion = new ExplorerFolderMotion(tree, editor.getRootPane());
+        folderMotion = new TreeBranchMotion(tree, editor.getRootPane());
         this.changePulse=new ChangePulse(tree);
 
         tree.setName("agent.explorer");

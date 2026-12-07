@@ -144,6 +144,8 @@ final class PaletteController {
         action("Project Replace", "project replace", "Open the reviewed project-wide replacement panel."),
         action("Find in Files", "findinfiles", "Search text across workspace files and open matching locations."),
         action("Find in Current File", "find", "Open the Find palette for the active document."),
+        action("Replace in Current File", "replace", "Open the Replace palette for the active document."),
+        action("Go to Line", "gotoline", "Jump to a line number in the active document."),
         action("Open Results", "tools results", "Open the Results popup to filter and navigate quickfix locations."),
         action("Agent Chat", "agent chat", "Open the docked coding-agent chat."),
         action("Tasks", "task open", "Open the workspace Tasks popup."),

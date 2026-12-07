@@ -1,7 +1,6 @@
 package shed;
 
 import java.awt.BorderLayout;
-import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
@@ -38,7 +37,6 @@ final class InlineFindBar extends JPanel {
     private JDialog findWindow;
     private JLabel findHeading;
     private boolean findFocusPending;
-    private JLabel title;
     private JTextField query;
     private JTextField replacement;
     private javax.swing.JCheckBox matchCase;
@@ -83,9 +81,8 @@ final class InlineFindBar extends JPanel {
 
     void ensureControls() {
         if (query != null) return;
-        title = new JLabel();
-        query = new JTextField();
-        replacement = new JTextField();
+        query = FlatWorkbenchControls.search("Find text");
+        replacement = FlatWorkbenchControls.textField("Replace with");
         matchCase = new javax.swing.JCheckBox("Match case", true);
         regex = new javax.swing.JCheckBox("Regex");
         wholeWord = new javax.swing.JCheckBox("Whole word");
@@ -105,8 +102,6 @@ final class InlineFindBar extends JPanel {
             BorderFactory.createEmptyBorder(5, 8, 4, 8)));
         JPanel queryRow = new JPanel(new BorderLayout(8, 0));
         queryRow.setOpaque(false);
-        title.setPreferredSize(new Dimension(UiZoom.scale(95, editor.configManager.getUiZoom()), 1));
-        queryRow.add(title, BorderLayout.WEST);
         queryRow.add(query, BorderLayout.CENTER);
         JPanel queryActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         queryActions.setOpaque(false);
@@ -118,14 +113,13 @@ final class InlineFindBar extends JPanel {
         add(queryRow, BorderLayout.NORTH);
 
         replaceRow.setOpaque(false);
-        JLabel replaceLabel = new JLabel("Replace with");
-        replaceLabel.setPreferredSize(title.getPreferredSize());
-        replaceLabel.setLabelFor(replacement);
-        replaceRow.add(replaceLabel, BorderLayout.WEST);
         replaceRow.add(replacement, BorderLayout.CENTER);
-        JPanel replaceActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        JPanel replaceActions = new JPanel();
+        replaceActions.setLayout(new javax.swing.BoxLayout(replaceActions, javax.swing.BoxLayout.X_AXIS));
         replaceActions.setOpaque(false);
+        replaceActions.add(javax.swing.Box.createHorizontalStrut(WorkbenchStyle.px(6)));
         replaceActions.add(replaceOne);
+        replaceActions.add(javax.swing.Box.createHorizontalStrut(WorkbenchStyle.px(6)));
         replaceActions.add(replaceAll);
         replaceRow.add(replaceActions, BorderLayout.EAST);
         JPanel lower = new JPanel(new BorderLayout());
@@ -216,7 +210,8 @@ final class InlineFindBar extends JPanel {
         ensureControls();
         if (scan == null || scan.buffer() != editor.getCurrentBuffer()
             || scan.text() != editor.getCurrentBuffer().textSnapshot()) {
-            showFind(query.getText());
+            if (mode == Mode.REPLACE) queryChanged();
+            else showFind(query.getText());
             return;
         }
         if (scan.ranges().size() == 0) { feedback.setText("No matches"); return; }
@@ -244,48 +239,24 @@ final class InlineFindBar extends JPanel {
     void refreshAppearance() {
         if (query == null) return;
         if (findWindow != null) findWindow.getRootPane().setBorder(
-            BorderFactory.createLineBorder(editor.configManager.getCaretColor()));
+            BorderFactory.createLineBorder(editor.configManager.getFocusColor()));
         if (findHeading != null) {
             findHeading.setFont(editor.resolveUiFont().deriveFont(java.awt.Font.BOLD));
-            findHeading.setForeground(editor.configManager.getCaretColor());
+            findHeading.setForeground(editor.configManager.getEditorForeground());
         }
-        setBackground(editor.configManager.getCommandBarBackground());
-        title.setForeground(editor.configManager.getCommandBarForeground());
-        feedback.setForeground(editor.configManager.getCommandBarForeground());
-        for (javax.swing.JCheckBox option : List.of(matchCase, regex, wholeWord)) option.setForeground(editor.configManager.getCommandBarForeground());
-        for (JTextField field : List.of(query, replacement)) {
-            field.setBackground(editor.configManager.getNormalColor());
-            field.setForeground(editor.configManager.getEditorForeground());
-            field.setCaretColor(editor.configManager.getCaretColor());
-            field.setSelectionColor(editor.configManager.getSelectionColor());
-            field.setSelectedTextColor(editor.configManager.getSelectionTextColor());
-        }
-        styleButtons(this);
         if (!editor.stagedStartupPending) SearchControlMetrics.apply(this, editor);
         repaint();
     }
 
-    private void styleButtons(java.awt.Container parent) {
-        for (java.awt.Component child : parent.getComponents()) {
-            if (child instanceof JButton button) {
-                button.setOpaque(true);
-                button.setContentAreaFilled(true);
-                button.setBackground(editor.configManager.getStatusBarBackground());
-                button.setForeground(editor.configManager.getCommandBarForeground());
-                button.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createLineBorder(editor.configManager.getSelectionColor()),
-                    BorderFactory.createEmptyBorder(4, 9, 4, 9)));
-            }
-            if (child instanceof java.awt.Container nested) styleButtons(nested);
-        }
-    }
-
     private void showMode(Mode nextMode, String initial) {
         ensureControls();
-        if (nextMode != Mode.FIND) detachFindWindow();
+        if (nextMode != mode) detachFindWindow();
         mode = nextMode;
-        title.setText(nextMode == Mode.GO_TO_LINE ? "Go to line" : "Find");
-        title.setVisible(nextMode != Mode.FIND);
+        String inputLabel = nextMode == Mode.GO_TO_LINE ? "Line number" : "Find text";
+        query.putClientProperty(com.formdev.flatlaf.FlatClientProperties.PLACEHOLDER_TEXT, inputLabel);
+        query.putClientProperty(com.formdev.flatlaf.FlatClientProperties.TEXT_FIELD_LEADING_ICON,
+            nextMode == Mode.GO_TO_LINE ? null : WorkbenchIcons.SEARCH);
+        query.getAccessibleContext().setAccessibleName(inputLabel);
         optionsRow.setVisible(nextMode != Mode.GO_TO_LINE);
         replaceRow.setVisible(nextMode == Mode.REPLACE);
         previous.setVisible(nextMode != Mode.GO_TO_LINE);
@@ -295,15 +266,10 @@ final class InlineFindBar extends JPanel {
         String value = initial == null ? "" : initial;
         if (!value.equals(query.getText())) query.setText(value);
         query.selectAll();
-        if (nextMode == Mode.FIND) {
-            findFocusPending = true;
-            showFindWindow();
-            SwingUtilities.invokeLater(this::focusFindQuery);
-        } else {
-            SwingUtilities.invokeLater(query::requestFocusInWindow);
-        }
-        if (nextMode == Mode.GO_TO_LINE) feedback.setText("Line 1–" + editor.writingArea.getLineCount());
-        else queryChanged();
+        findFocusPending = true;
+        showFindWindow();
+        SwingUtilities.invokeLater(this::focusFindQuery);
+        queryChanged();
         revalidate();
     }
 
@@ -312,13 +278,18 @@ final class InlineFindBar extends JPanel {
             findWindow.toFront();
             return;
         }
-        JDialog dialog = new JDialog(editor, "Find", false);
+        String heading = switch (mode) {
+            case FIND -> "Find";
+            case REPLACE -> "Replace";
+            case GO_TO_LINE -> "Go to Line";
+        };
+        JDialog dialog = new JDialog(editor, heading, false);
         findWindow = dialog;
         dialog.setName("picker.find");
         dialog.setUndecorated(true);
         dialog.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
         dialog.setContentPane(PopupMotion.picker(editor.getRootPane(), new BorderLayout()));
-        findHeading = new JLabel("Find");
+        findHeading = new JLabel(heading);
         findHeading.setBorder(BorderFactory.createEmptyBorder(8, 9, 2, 9));
         dialog.add(findHeading, BorderLayout.NORTH);
         dialog.add(this, BorderLayout.CENTER);
@@ -334,9 +305,12 @@ final class InlineFindBar extends JPanel {
             query.requestFocusInWindow();
             query.selectAll();
         }, KeyStroke.getKeyStroke(KeyEvent.VK_F, shortcut), JComponent.WHEN_IN_FOCUSED_WINDOW);
-        bindNavigation(dialog, KeyEvent.VK_F3, 0);
-        if (shortcut == InputEvent.META_DOWN_MASK) bindNavigation(dialog, KeyEvent.VK_G, shortcut);
-        editor.editorUiController.prepareDialog(dialog, 620, 142);
+        if (mode != Mode.GO_TO_LINE) {
+            bindNavigation(dialog, KeyEvent.VK_F3, 0);
+            if (shortcut == InputEvent.META_DOWN_MASK) bindNavigation(dialog, KeyEvent.VK_G, shortcut);
+        }
+        int height = switch (mode) { case FIND -> 158; case REPLACE -> 224; case GO_TO_LINE -> 110; };
+        editor.editorUiController.prepareDialog(dialog, 620, height);
         refreshAppearance();
         dialog.pack();
         dialog.setLocationRelativeTo(editor);
@@ -566,12 +540,12 @@ final class InlineFindBar extends JPanel {
         field.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, KeyEvent.SHIFT_DOWN_MASK),
             "shed.inline-find.previous");
         field.getActionMap().put("shed.inline-find.previous", new AbstractAction() {
-            @Override public void actionPerformed(ActionEvent event) { previous(); }
+            @Override public void actionPerformed(ActionEvent event) { if (mode != Mode.GO_TO_LINE) previous(); }
         });
     }
 
     private static JButton button(String label, Runnable action) {
-        JButton button = new JButton(label);
+        JButton button = FlatWorkbenchControls.button(label);
         button.addActionListener(event -> action.run());
         return button;
     }

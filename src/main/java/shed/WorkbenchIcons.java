@@ -16,7 +16,7 @@ enum WorkbenchIcons implements Icon {
     STOP("debug-stop"), REFRESH("refresh"), PREVIOUS("chevron-left"), NEXT("chevron-right"),
     ADD("add"), SEND("send"), COPY("copy"), FOLDER("folder"), FOLDER_OPEN("folder-opened"),
     FILE("file"), CODE("file-code"), IMAGE("file-media"), MARKDOWN("markdown"), JSON("json"),
-    CHEVRON_DOWN("chevron-down");
+    CHEVRON_DOWN("chevron-down"), EYE("eye");
 
     private record Vector(double width,double height,List<Shape> paths) { }
     private final String resource;

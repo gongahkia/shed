@@ -10,6 +10,7 @@ final class WorkbenchHeader extends JPanel {
     private final Texteditor editor;
     private final DocumentWorkspace documents;
     private final JButton explorer;
+    private final JButton preview;
     private final JButton split;
 
     WorkbenchHeader(Texteditor editor) {
@@ -22,7 +23,16 @@ final class WorkbenchHeader extends JPanel {
         add(explorer, BorderLayout.WEST);
         split = button("Split and focus", WorkbenchIcons.SPLIT);
         split.addActionListener(event -> splitMenu().show(split, 0, split.getHeight()));
-        add(split, BorderLayout.EAST);
+        preview = button("Markdown Preview", WorkbenchIcons.EYE);
+        preview.addActionListener(event -> {
+            if (!editor.agentOwnsEditor()) show(editor.markdownController.openPreview());
+        });
+        var actions = new JPanel();
+        actions.setLayout(new BoxLayout(actions, BoxLayout.LINE_AXIS));
+        actions.setOpaque(false);
+        actions.add(preview);
+        actions.add(split);
+        add(actions, BorderLayout.EAST);
         refreshAppearance();
     }
 
@@ -74,6 +84,7 @@ final class WorkbenchHeader extends JPanel {
         var style = Map.of("hoverBackground", hover, "toolbar.selectedBackground", pressed,
             "toolbar.hoverBackground", hover, "toolbar.pressedBackground", pressed);
         styleButton(explorer, font, style);
+        styleButton(preview, font, style);
         styleButton(split, font, style);
         refreshDensity(); refresh();
     }
@@ -96,6 +107,7 @@ final class WorkbenchHeader extends JPanel {
             BorderFactory.createMatteBorder(0, 0, 1, 0, editor.configManager.getSubtleBorderColor()),
             BorderFactory.createEmptyBorder(vertical, padding, vertical, padding)));
         sizeButton(explorer, height);
+        sizeButton(preview, height);
         sizeButton(split, height);
         revalidate(); repaint();
     }
@@ -108,6 +120,11 @@ final class WorkbenchHeader extends JPanel {
     }
 
     void refresh() {
+        EditorPane pane = editor.getActivePane();
+        FileBuffer buffer = pane == null ? null : pane.getBuffer();
+        boolean markdown = buffer != null && buffer.getFileType() == FileType.MARKDOWN && pane.getTerminalPane() == null;
+        preview.setVisible(markdown);
+        preview.setEnabled(markdown && !buffer.isLargeFile() && !editor.agentOwnsEditor());
         if (editor.explorerSidebar != null) {
             boolean open = editor.explorerSidebar.showingExplorer();
             if (explorer.getModel().isSelected() != open) explorer.getModel().setSelected(open);

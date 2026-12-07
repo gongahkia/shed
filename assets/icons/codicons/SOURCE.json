@@ -2,6 +2,7 @@
   "repository": "https://github.com/microsoft/vscode-codicons",
   "commit": "fe3a7b00f32d8349a4457ac9778ae3b6d2fa82eb",
   "sha256": {
+    "eye": "8f935a93b507315b8d5e851f68b88f0a72829b797d59f5993ffa449cd8489b4b",
     "close": "6876f88fdc070323f1f0aa9e52c5b3c8e7fa73a839b4f5544d8999c51dbbb876",
     "link-external": "cb5499bf8a68b4f9267a0fef6264f1426efaa6852e23626bceb781587a5f7911",
     "search": "ea26083bb6dd49a42a1a6fe13cd9613022442a002f11c8247476c32b7eab7dfe",

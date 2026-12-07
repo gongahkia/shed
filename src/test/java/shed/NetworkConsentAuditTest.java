@@ -100,7 +100,7 @@ public class NetworkConsentAuditTest {
         assertEquals(Set.of("WorkspaceBridgeServer.java"), sourcesContaining("new ServerSocket("));
         assertEquals(Set.of("AgentQuestions.java", "EditActionController.java", "LspController.java", "MarkdownController.java", "TerminalController.java", "UpdateController.java"), sourcesContaining(".browse("));
         assertEquals(Set.of(
-            "AcpConnection.java", "BackgroundTaskProcess.java", "BuiltInRemoteWorkspaceProviders.java", "BuiltInScmContributions.java", "DebugAdapterTransport.java", "DevContainerController.java", "DevContainerRuntime.java", "ExternalFormatter.java",
+            "AcpConnection.java", "BackgroundTaskProcess.java", "BuiltInRemoteWorkspaceProviders.java", "DebugAdapterTransport.java", "DevContainerController.java", "DevContainerRuntime.java", "ExternalFormatter.java",
             "DockerRuntime.java", "JobQuickfixController.java", "LanguageServerDetector.java", "LspClient.java", "NotebookController.java",
             "NpmManagedLanguageInstaller.java", "PaletteController.java", "SshPortForwardService.java", "SyntaxUiController.java", "WorkspaceIndexService.java", "GitProjectFileListing.java"
         ), sourcesContaining("new ProcessBuilder("));

@@ -74,11 +74,11 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         addSurface(Tab.LANGUAGE, title(Tab.LANGUAGE), () -> editor.lspController.languageServicesPanel());
         addSurface(Tab.AGENT, "Chat", () -> new AgentWorkbenchPanel(editor));
         chatDock.setName("workbench.rightDock");rightTabs.setName("workbench.rightTools");rightTabs.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
-        rightTabs.addTab("Source Control",presentations.get(Tab.GIT));rightTabs.addTab("Chat",presentations.get(Tab.AGENT));
-        var close=new JButton(WorkbenchIcons.CLOSE);close.setName("workbench.right.close");WorkbenchStyle.quiet(close);AccessibilitySupport.describe(close,"Hide sidebar","Hide Source Control and Chat without closing their state.");close.addActionListener(e->{editor.workbenchDocks.showRight(false);editor.requestActivePaneFocus();});
+        rightTabs.addTab("Chat",presentations.get(Tab.AGENT));
+        var close=new JButton(WorkbenchIcons.CLOSE);close.setName("workbench.right.close");WorkbenchStyle.quiet(close);AccessibilitySupport.describe(close,"Hide Chat","Hide Chat without closing its conversations.");close.addActionListener(e->{editor.workbenchDocks.showRight(false);editor.requestActivePaneFocus();});
         var rightBody=new javax.swing.JLayeredPane(){public Dimension getPreferredSize(){return rightTabs.getPreferredSize();}public void doLayout(){rightTabs.setBounds(0,0,getWidth(),getHeight());close.setBounds(Math.max(0,getWidth()-headerHeight()),0,headerHeight(),headerHeight());}};
         rightBody.add(rightTabs,javax.swing.JLayeredPane.DEFAULT_LAYER);rightBody.add(close,javax.swing.JLayeredPane.PALETTE_LAYER);chatDock.add(rightBody);
-        rightTabs.addChangeListener(e->{if(!closed)for(var tab:java.util.List.of(Tab.GIT,Tab.AGENT))if(rightTabs.getSelectedComponent()==presentations.get(tab))refresh(tab);});
+        rightTabs.addChangeListener(e->{if(!closed&&rightTabs.getSelectedComponent()==presentations.get(Tab.AGENT))refresh(Tab.AGENT);});
         KeyboardFocusSupport.installEscape(chatDock,editor::requestActivePaneFocus);
         java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().addPropertyChangeListener("permanentFocusOwner", toolFocus);
         tabs.addChangeListener(event -> selectedTabChanged());
@@ -129,7 +129,8 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         ToolViewport view = new ToolViewport(component, () -> UiZoom.scale(switch (tab) {
             case AGENT, DEBUG -> 480;
             case SEARCH -> existingSurface(Tab.SEARCH) instanceof WorkspaceSearchPanel search && search.isReplaceMode() ? 480 : 320;
-            case GIT, TESTS -> 380;
+            case GIT -> 300;
+            case TESTS -> 380;
             default -> 320;
         }, editor.configManager.getUiZoom()));
         presentations.put(tab, view);
@@ -149,6 +150,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
             var popup = detached.get(tab);
             if (popup == null || !popup.isDisplayable()) {
                 popup = switch (tab) {
+                    case GIT -> createToolPopup(tab, title(tab), "sourceControl.dialog", 1130, 700);
                     case DEBUG -> createToolPopup(tab, title(tab), "debug.dialog", 1080, 720);
                     case TASKS -> createToolPopup(tab, title(tab), "tasks.dialog", 980, 650);
                     case TESTS -> createToolPopup(tab, title(tab), "tests.dialog", 980, 650);
@@ -173,7 +175,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
             surface.refresh();
             return;
         }
-        boolean right=tab==Tab.AGENT||tab==Tab.GIT;
+        boolean right=tab==Tab.AGENT;
         if(right){rightTabs.setSelectedComponent(presentations.get(tab));editor.workbenchDocks.showRight(true);}
         else {tabs.setSelectedComponent(presentations.get(tab));editor.workbenchDocks.preferBottomHeight(preferredHeight(tab));editor.showToolWindow();}
         if(reports.containsKey(tab))reports.get(tab).primary();
@@ -182,7 +184,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
     GitChangesToolPanel gitPanel(){return sourceControlPanel().git();}
     SourceControlPanel sourceControlPanel(){return (SourceControlPanel)surface(Tab.GIT);}
     Map<Tab,JPanel> agentSurfaces(){var result=new EnumMap<Tab,JPanel>(Tab.class);surfaces.forEach((tab,ignored)->result.put(tab,surface(tab).component()));return result;}
-    void toggleRight(Tab tab){if(isSelected(tab)&&(tab==Tab.GIT||tab==Tab.AGENT))editor.workbenchDocks.showRight(false);else showTab(tab);}
+    void toggleRight(Tab tab){if(isSelected(tab)&&tab==Tab.AGENT)editor.workbenchDocks.showRight(false);else showTab(tab);}
     JPanel rightDock(){return chatDock;}
     boolean rightVisible(){return editor.workbenchDocks!=null&&editor.workbenchDocks.rightVisible();}
     void showReport(Tab tab,String title,String text){showTab(tab);var report=reports.get(tab);if(report!=null){if(report.show(title,text)){editor.editorUiController.applyUiTheme(report);editor.editorUiController.applyUiFont(report);}report.appearance(editor.resolveUiFont(),editor.resolveEditorFont());}}
@@ -252,7 +254,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         JDialog dialog = detached.get(tab);
         if (dialog != null && dialog.isDisplayable() && dialog.isVisible()) return true;
         if (popupOnly(tab)) return false;
-        if(tab==Tab.AGENT||tab==Tab.GIT)return rightVisible()&&rightTabs.getSelectedComponent()==presentations.get(tab);
+        if(tab==Tab.AGENT)return rightVisible()&&rightTabs.getSelectedComponent()==presentations.get(tab);
         return surface != null && tabs.getSelectedComponent() == presentations.get(tab) && isVisible();
     }
 
@@ -337,7 +339,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
     }
 
     private static boolean popupOnly(Tab tab) {
-        return tab != Tab.GIT && tab != Tab.AGENT;
+        return tab != Tab.AGENT;
     }
 
     void selectLanguageService(ManagedLanguageCatalog.Entry entry) {
@@ -499,7 +501,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         var state=new java.util.HashMap<String,Object>(editor.workbenchDocks.snapshot());
         Tab bottom=Tab.DEBUG;for(var tab:presentations.keySet())if(tabs.getSelectedComponent()==presentations.get(tab))bottom=tab;
         int extent=editor.editorToolSplit.getHeight();state.put("ratio",extent<=0?.6:Math.max(.1,Math.min(.9,1.0-((Number)state.get("bottomHeight")).doubleValue()/extent)));
-        state.put("selected",bottom.name());state.put("visible",isVisible());state.put("rightSelected",rightTabs.getSelectedComponent()==presentations.get(Tab.GIT)?"GIT":"AGENT");return Map.copyOf(state);
+        state.put("selected",bottom.name());state.put("visible",isVisible());state.put("rightSelected","AGENT");return Map.copyOf(state);
     }
     private void restoreDockSelections(Map<String,Object> dock,boolean startup){
         if(dock==null)return;
@@ -513,10 +515,12 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
                 state.putIfAbsent("rightVisible", Boolean.TRUE.equals(dock.get("visible")));
             }
         } catch (IllegalArgumentException ignored) { }
-        try{Tab right=Tab.valueOf(String.valueOf(state.get("rightSelected")));if(right==Tab.AGENT||right==Tab.GIT){rightTabs.setSelectedComponent(presentations.get(right));if(startup&&right==Tab.AGENT&&!agentToolsRequested)state.put("rightVisible",false);}}catch(IllegalArgumentException ignored){}
+        if ("GIT".equals(state.get("rightSelected")) || (startup && !agentToolsRequested)) state.put("rightVisible", false);
         if(!dock.containsKey("bottomHeight")&&dock.get("ratio") instanceof Number ratio&&Double.isFinite(ratio.doubleValue())&&ratio.doubleValue()>=.1&&ratio.doubleValue()<=.9){boolean legacyRight="AGENT".equals(dock.get("selected"))||"GIT".equals(dock.get("selected"));int extent=legacyRight?editor.workbenchDocks.getWidth():editor.editorToolSplit.getHeight();state.put(legacyRight?"rightWidth":"bottomHeight",(int)Math.round(extent*(1-ratio.doubleValue())));}
         editor.workbenchDocks.restore(state);
     }
+
+    boolean ownsSourceControlPopup(Window window) { return window != null && window == detached.get(Tab.GIT); }
     void restoreWorkbench(Map<String,Object> dock){
         if(closed)return;String workspace=WorkbenchToolWindowPlacement.workspaceId(editor);var saved=new EnumMap<Tab,WorkbenchPlacementState.Entry>(Tab.class);
         for(Tab tab:TAB_ORDER){var entry=editor.workbenchPlacementState.get(workspace,surfaceType(tab),"panel");if(entry!=null)saved.put(tab,entry);}reattachAll();

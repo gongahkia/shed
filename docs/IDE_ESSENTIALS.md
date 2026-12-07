@@ -34,6 +34,6 @@ The editor shows existing mappings with the same physical key/modifiers in the c
 
 ## Other VCS systems
 
-Mercurial and Subversion now have graphical working-copy pages alongside Git in **View → Source Control**. Select a provider or use automatic working-copy detection; inspect changes, central diffs and history, then perform explicitly confirmed provider operations. Existing `:scm` text commands remain available. Installed `hg` / `svn` clients are required. See [Source Control usage, native semantics and qualification limits](SOURCE_CONTROL.md). The earlier IDE-essentials evidence remains a record of its original command-only scope.
+Open **View → Source Control** for Git changes, history, pull requests, and repository operations. See [Source Control](SOURCE_CONTROL.md).
 
 Run `make run .` to try the features. The existing `make demo-chat` now exercises Outline, a normal save/history capture, confirmed undoable restore, comparison, shortcut recording/persistence, and the existing Chat/dock flow using a disposable fixed Java client. It does not run a real coding model or the unqualified native-shell harness. See [qualification commands, exact counts and limitations](performance/ide-essentials/INDEX.md).

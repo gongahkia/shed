@@ -963,6 +963,11 @@ final class EditorUiController {
         return configuredFont != null ? configuredFont : new Font(Font.MONOSPACED, Font.PLAIN, fontSize);
     }
 
+    Font resolveGitDiffFont() {
+        Font editorFont = resolveEditorFont();
+        return new Font(BundledEditorFont.familyForLookup(editorFont), editorFont.getStyle(), resolveUiFont().getSize());
+    }
+
     void applyEditorScrollBarVisibility() {
         boolean visible = editor.configManager.getEditorScrollbarsVisible();
         for (EditorPane pane : editor.editorPanes) {
@@ -1470,7 +1475,9 @@ final class EditorUiController {
 
     private void applyUiFontRecursively(Component component) {
         Font font = component.getFont();
-        if (component instanceof JTextArea && font != null && usesCodeTypography(font)) {
+        if (component instanceof ChangeDiffView diff && Boolean.TRUE.equals(diff.getClientProperty("shed.git.diffTypography"))) {
+            diff.setFont(resolveGitDiffFont());
+        } else if (component instanceof JTextArea && font != null && usesCodeTypography(font)) {
             // Preserve explicit code fonts without turning prose descriptions into code.
             component.setFont(resolveEditorFont().deriveFont((float) resolveUiFont().getSize()));
         } else if (font != null) {

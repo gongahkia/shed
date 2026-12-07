@@ -92,44 +92,6 @@ public final class SourceControlPerformanceProbe {
         phase.set("idle");var os=ManagementFactory.getOperatingSystemMXBean();long t=System.nanoTime(),cpu=os instanceof com.sun.management.OperatingSystemMXBean x?x.getProcessCpuTime():-1;Thread.sleep(750);long after=os instanceof com.sun.management.OperatingSystemMXBean x?x.getProcessCpuTime():-1;rows.add(Map.of("operation","idle","wall_ms",(System.nanoTime()-t)/1e6,"cpu_ms",cpu<0?-1:(after-cpu)/1e6));
         for(int i=0;i<3;i++){System.gc();Thread.sleep(50);}rows.add(Map.of("operation","common_settled_memory","diagnostic_gc",true,"values",memory()));
     }
-    private static final class Client implements InvocationHandler {
-        final AtomicBoolean fail=new AtomicBoolean();final AtomicReference<CountDownLatch> gate=new AtomicReference<>();final AtomicInteger active=new AtomicInteger(),calls=new AtomicInteger(),count=new AtomicInteger(1);final AtomicReference<CountDownLatch> entered=new AtomicReference<>();
-        @Override public Object invoke(Object proxy,Method method,Object[] args)throws Exception{
-            if(method.getDeclaringClass()==Object.class)return method.getName().equals("toString")?"FixedSourceControlClient":method.getName().equals("hashCode")?System.identityHashCode(proxy):proxy==args[0];
-            @SuppressWarnings("unchecked")var argv=(List<String>)args[1];var token=(AsyncJobService.JobToken)args[2];calls.incrementAndGet();
-            if(argv.contains("status")){if(fail.get())return new CommandResult(1,"","Synthetic SCM failure");active.incrementAndGet();try{var block=gate.get();if(block!=null){token.onCancel(block::countDown);entered.get().countDown();check(block.await(10,TimeUnit.SECONDS),"Fixture status gate expired");if(token.isCancelled())throw new CancellationException();}boolean hg=argv.getFirst().equals("hg");var text=new StringBuilder(hg?"":"<status><target path='.'>");for(int i=0;i<count.get();i++){String path=i==0?"Small.txt":"file-"+i+".txt";text.append(hg?"M "+path+'\0':"<entry path='"+path+"'><wc-status item='modified' props='none'/></entry>");}if(!hg)text.append("</target></status>");return new CommandResult(0,text.toString(),"");}finally{active.decrementAndGet();}}
-            if(argv.contains("branch"))return new CommandResult(0,"default\n","");if(argv.contains("resolve"))return new CommandResult(0,"","");if(argv.contains("info"))return new CommandResult(0,"<info><entry><url>https://example.invalid/trunk</url></entry></info>","");return new CommandResult(0,"@@ -1 +1 @@\n-before\n+after\n","");
-        }
-        void hold(){gate.set(new CountDownLatch(1));entered.set(new CountDownLatch(1));}
-        void release(){var g=gate.getAndSet(null);if(g!=null)g.countDown();}
-    }
-    private static Object clientService(Client client)throws Exception{var runner=Class.forName("shed.ScmWorkbenchService$Runner");var ctor=Class.forName("shed.ScmWorkbenchService").getDeclaredConstructor(runner);ctor.setAccessible(true);return ctor.newInstance(Proxy.newProxyInstance(runner.getClassLoader(),new Class<?>[]{runner},client));}
-    @SuppressWarnings({"rawtypes","unchecked"})private static Object provider(String name)throws Exception{return Enum.valueOf((Class)Class.forName("shed.ScmWorkbenchModel$Provider"),name);}
-    private static void context(Object panel,Object provider,Path root)throws Exception{call(panel,"context",new Class<?>[]{provider.getClass(),Path.class,Path.class,long.class},provider,root,project,editor.workspaceRoots.generation());}
-    private static List<WeakReference<Object>> disposalCycles(Object provider,Client client)throws Exception{
-        var refs=new ArrayList<WeakReference<Object>>();var ctor=Class.forName("shed.ScmChangesPanel").getDeclaredConstructor(Texteditor.class);ctor.setAccessible(true);
-        for(int i=0;i<12;i++){
-            client.hold();Object panel=ui(()->{var p=ctor.newInstance(editor);field(p,"service",clientService(client));context(p,provider,project);return p;});
-            check(client.entered.get().await(3,TimeUnit.SECONDS),"Disposed panel did not begin status");ui(()->{call(panel,"close",new Class<?>[]{});return null;});client.release();await(()->client.active.get()==0);refs.add(new WeakReference<>(panel));
-        }return refs;
-    }
-    private static void providers()throws Exception{
-        Object control;try{control=ui(()->call(editor.toolWindowHost,"sourceControlPanel",new Class<?>[]{}));}catch(ExecutionException missing){if(missing.getCause() instanceof NoSuchMethodException){rows.add(Map.of("operation","providers","state","ABSENT_IN_BASELINE"));return;}throw missing;}
-        Object nativePanel=field(control,"nativeScm");var client=new Client();Object original=field(nativePanel,"service");field(nativePanel,"service",clientService(client));
-        try{for(String name:List.of("MERCURIAL","SUBVERSION")){
-            Object p=provider(name);Files.createDirectories(project.resolve(name.equals("MERCURIAL")?".hg":".svn"));client.count.set(1);client.hold();phase.set(name+".pending");
-            ui(()->{editor.showToolWindow(ToolWindowHost.Tab.GIT);call(control,"select",new Class<?>[]{p.getClass()},p);return null;});check(client.entered.get().await(5,TimeUnit.SECONDS),"Provider did not enter controlled status");
-            typing("typing.pending."+name);check(client.gate.get().getCount()==1&&ui(()->(boolean)field(nativePanel,"busy")),"Status completed before pending-input measurement");
-            long cancel=System.nanoTime();ui(()->{button((Container)call(nativePanel,"component",new Class<?>[]{}),"Cancel").doClick(0);return null;});client.release();await(()->client.active.get()==0);rows.add(Map.of("operation","cancel."+name,"ms",(System.nanoTime()-cancel)/1e6));
-            phase.set(name+".install5000");client.count.set(5000);client.hold();ui(()->{call(nativePanel,"refresh",new Class<?>[]{});return null;});check(client.entered.get().await(3,TimeUnit.SECONDS),"Bulk status did not begin");var released=new AtomicLong();var installed=new AtomicLong();JTable table=ui(()->(JTable)field(nativePanel,"fileTable"));var modelEvents=new AtomicInteger();javax.swing.event.TableModelListener listener=e->{modelEvents.incrementAndGet();if(table.getRowCount()==5000)SwingUtilities.invokeLater(()->{try{((JPanel)call(nativePanel,"component",new Class<?>[]{})).paintImmediately(((JPanel)call(nativePanel,"component",new Class<?>[]{})).getVisibleRect());installed.compareAndSet(0,System.nanoTime());}catch(Exception error){throw new RuntimeException(error);}});};ui(()->{table.getModel().addTableModelListener(listener);return null;});typing("typing.installing."+name,()->{released.set(System.nanoTime());client.release();});
-            await(()->{try{return !(boolean)field(nativePanel,"busy")&&((JTable)field(nativePanel,"fileTable")).getRowCount()==5000;}catch(Exception e){throw new RuntimeException(e);}});await(()->installed.get()>0);ui(()->{table.getModel().removeTableModelListener(listener);return null;});rows.add(Map.of("operation","status_install_5000."+name,"ms",(installed.get()-released.get())/1e6,"rows",5000,"table_model_events",modelEvents.get()));typing("typing.5000_rows."+name);
-            client.fail.set(true);ui(()->{call(nativePanel,"refresh",new Class<?>[]{});return null;});await(()->{try{return !(boolean)field(nativePanel,"busy")&&!((JLabel)field(nativePanel,"state")).getText().isBlank()&&((JLabel)field(nativePanel,"state")).getText().startsWith("Operation failed:");}catch(Exception e){throw new RuntimeException(e);}});typing("typing.failed."+name);
-            client.fail.set(false);client.count.set(1);ui(()->{call(nativePanel,"refresh",new Class<?>[]{});return null;});await(()->{try{return !(boolean)field(nativePanel,"busy")&&(boolean)field(nativePanel,"ready");}catch(Exception e){throw new RuntimeException(e);}});
-            ui(()->{editor.hideToolWindow();return null;});check(!ui(()->((javax.swing.Timer)field(nativePanel,"timer")).isRunning()),"Hidden SCM timer retained");int calls=client.calls.get();Thread.sleep(2700);check(client.calls.get()==calls,"Hidden SCM kept polling");rows.add(Map.of("operation","hidden_polling."+name,"observation_ms",2700,"calls_before",calls,"calls_after",client.calls.get(),"timer_running",false));
-        }
-        client.count.set(1);phase.set("disposed_panels");var refs=disposalCycles(provider("MERCURIAL"),client);for(int i=0;i<8&&refs.stream().anyMatch(r->r.get()!=null);i++){ui(()->null);System.gc();Thread.sleep(50);}long retained=refs.stream().filter(r->r.get()!=null).count();check(retained==0,"Closed SCM panels retained: "+retained);rows.add(Map.of("operation","scm_disposal","cycles",12,"retained_panels",retained,"active_client_calls",client.active.get(),"diagnostic_gc",true,"memory",memory()));
-        }finally{client.release();ui(()->{call(nativePanel,"close",new Class<?>[]{});field(nativePanel,"service",original);return null;});}
-    }
     public static void main(String[] args)throws Exception{
         output=Path.of(args[0]).toRealPath();project=Path.of(args[1]).toRealPath();Path root=Path.of(System.getenv("SHED_PORTABLE_FIXTURE_ROOT")).toRealPath();check(project.startsWith(root.resolve("run"))&&output.startsWith(root.resolve("run")),"Disposable fixture required");
         Thread.setDefaultUncaughtExceptionHandler((thread,error)->{uncaught.compareAndSet(null,error);error.printStackTrace();});
@@ -137,7 +99,7 @@ public final class SourceControlPerformanceProbe {
         var watchdog=Thread.ofPlatform().daemon().start(()->{try{Thread.sleep(140000);System.exit(124);}catch(InterruptedException done){}});var result=new LinkedHashMap<String,Object>();int exit=1;
         try{
             editor=ui(()->new Texteditor(new String[]{project.toString()}));await(()->editor.isShowing()&&!editor.stagedStartupPending);open("Small.txt","startup.open.Small.txt");ui(()->{paint();return null;});result.put("startup_to_completed_source_paint_jvm_ms",ManagementFactory.getRuntimeMXBean().getUptime());
-            common();idleWorkers();providers();check(uncaught.get()==null,"Uncaught EDT failure: "+uncaught.get());check(ProcessHandle.current().descendants().findAny().isEmpty(),"Unexpected native child process");
+            common();idleWorkers();check(uncaught.get()==null,"Uncaught EDT failure: "+uncaught.get());check(ProcessHandle.current().descendants().findAny().isEmpty(),"Unexpected native child process");
             ui(()->{editor.toolWindowHost.close();editor.asyncJobService.shutdownNow();for(Window w:Window.getWindows())w.dispose();return null;});result.put("state","PASS");result.put("after_close",memory());exit=0;
         }catch(Throwable error){error.printStackTrace();result.put("state","FAIL");result.put("error",error.toString());}
         finally{

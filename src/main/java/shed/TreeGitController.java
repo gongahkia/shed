@@ -559,19 +559,27 @@ final class TreeGitController {
 
     public String handleGitCommand(String argument) {
         String trimmed = argument == null ? "" : argument.trim();
-        if(trimmed.isEmpty()||"status".equalsIgnoreCase(trimmed)){editor.showToolWindow(ToolWindowHost.Tab.GIT);if(editor.toolWindowHost!=null)editor.toolWindowHost.gitPanel();return "Git sidebar opened";}
+        if(trimmed.isEmpty()||"status".equalsIgnoreCase(trimmed)){SourceControlPanel.open(editor, SourceControlPanel.Section.WORKING_COPY, null);return "Source Control opened";}
         if ("conflict".equalsIgnoreCase(trimmed) || "conflicts".equalsIgnoreCase(trimmed)) {
             return showGitConflictResolutionDocument();
         }
+        if ("reflog".equalsIgnoreCase(trimmed)) {
+            File root = resolveGitRoot();
+            if (root == null) return "Not inside a Git repository";
+            GitComparisonPanel.showPatch(editor, SourceControlPanel.Section.REFLOG, "Git Reflog", root.getAbsolutePath(),
+                token -> requireGitDiffOutput(runCommand(root, List.of("git", "reflog", "-n", "300", "--date=local"), token)));
+            return "Git reflog opened";
+        }
         if ("history".equalsIgnoreCase(trimmed)) return showGitHistoryRemoteDocument();
+        if ("hunks".equalsIgnoreCase(trimmed)) return showGitChangesWorkbench();
         if ("remote".equalsIgnoreCase(trimmed)) return showGitRemoteActionsDialog();
         if ("worktree".equalsIgnoreCase(trimmed) || "worktrees".equalsIgnoreCase(trimmed)
             || "stash".equalsIgnoreCase(trimmed) || "stashes".equalsIgnoreCase(trimmed)) {
             return showGitRepositoryToolsDocument();
         }
         if ("workbench".equalsIgnoreCase(trimmed) || "changes".equalsIgnoreCase(trimmed) || "ui".equalsIgnoreCase(trimmed)) {
-            editor.showToolWindow(ToolWindowHost.Tab.GIT);
-            return "Git Changes panel opened";
+            SourceControlPanel.open(editor, SourceControlPanel.Section.WORKING_COPY, null);
+            return "Working Copy opened";
         }
         if (trimmed.equalsIgnoreCase("text")) {
             File root = resolveGitRoot();
@@ -669,7 +677,7 @@ final class TreeGitController {
         if (!editor.configManager.getGitPanelPresentationEnabled()) {
             return "Git documents disabled by git.panel.presentation.enabled=false";
         }
-        GitChangesWorkbenchDialog.showFor(editor, new GitChangesWorkbenchDialog.Loader() {
+        GitHunksPanel.showFor(editor, new GitHunksPanel.Loader() {
             @Override
             public GitChangesWorkbenchModel.Snapshot status() {
                 return loadGitChangesWorkbench();
@@ -696,15 +704,20 @@ final class TreeGitController {
         if (!editor.configManager.getGitPanelPresentationEnabled()) {
             return "Git documents disabled by git.panel.presentation.enabled=false";
         }
-        GitConflictResolutionDialog.showFor(editor, new GitConflictResolutionDialog.Loader() {
+        File root = resolveGitRoot();
+        GitConflictsPanel.showFor(editor, new GitConflictsPanel.Loader() {
             @Override
-            public GitConflictResolutionDialog.Load load() {
-                return loadGitConflicts();
+            public GitConflictsPanel.Load load() {
+                return loadGitConflicts(root);
             }
 
             @Override
             public String apply(GitConflictResolutionModel.Conflict conflict, String result) {
-                return applyGitConflictResolution(conflict, result);
+                return applyGitConflictResolution(root, conflict, result);
+            }
+
+            @Override public String finish(GitConflictsPanel.Operation operation, boolean abort, AsyncJobService.JobToken token) {
+                return finishGitOperation(root, operation, abort, token);
             }
         });
         return "Git conflict resolution opened";
@@ -712,7 +725,7 @@ final class TreeGitController {
 
     String showGitHistoryRemoteDocument() {
         if(!editor.configManager.getGitHistoryEnabled()||!editor.configManager.getGitPanelPresentationEnabled())return "Git history presentation disabled";
-        editor.showToolWindow(ToolWindowHost.Tab.GIT);if(editor.toolWindowHost!=null)editor.toolWindowHost.gitPanel().showHistory();return "Git sidebar history opened";
+        SourceControlPanel.open(editor, SourceControlPanel.Section.HISTORY, null);return "Git history opened";
     }
 
     String showGitRemoteActionsDialog() {
@@ -722,41 +735,42 @@ final class TreeGitController {
         if (!editor.configManager.getGitPanelPresentationEnabled()) {
             return "Git documents disabled by git.panel.presentation.enabled=false";
         }
-        GitHistoryRemoteDialog.showFor(editor, new GitHistoryRemoteDialog.Loader() {
+        File root = resolveGitRoot();
+        GitRemotesPanel.showFor(editor, new GitRemotesPanel.Loader() {
             @Override
             public GitHistoryModel.Snapshot load(AsyncJobService.JobToken token) {
-                return loadGitHistory(token);
+                return loadGitRemotes(root, token);
             }
 
             @Override
             public GitHistoryModel.RemoteResult run(GitHistoryModel.RemoteAction action, AsyncJobService.JobToken token) {
-                return runGitRemoteOperation(action, token);
+                return runGitRemoteOperation(root, action, token);
             }
         });
         return "Git history opened";
     }
 
     String showGitRepositoryToolsDocument() {
-        GitRepositoryDialog.showFor(editor, new GitRepositoryDialog.Loader() {
-            @Override public GitRepositoryModel.Snapshot load(AsyncJobService.JobToken token) { return loadGitRepositoryTools(token); }
+        File root = resolveGitRoot();
+        GitWorktreesPanel.showFor(editor, new GitWorktreesPanel.Loader() {
+            @Override public GitRepositoryModel.Snapshot load(AsyncJobService.JobToken token) { return loadGitRepositoryTools(root, token); }
             @Override public String createWorktree(String path, String branch, boolean createBranch, AsyncJobService.JobToken token) {
-                return createGitWorktree(path, branch, createBranch, token);
+                return createGitWorktree(root, path, branch, createBranch, token);
             }
             @Override public String removeWorktree(GitRepositoryModel.Worktree worktree, AsyncJobService.JobToken token) {
-                return removeGitWorktree(worktree, token);
+                return removeGitWorktree(root, worktree, token);
             }
-            @Override public String stashPush(String message, AsyncJobService.JobToken token) { return pushGitStash(message, token); }
+            @Override public String stashPush(String message, AsyncJobService.JobToken token) { return pushGitStash(root, message, token); }
             @Override public String stashApply(GitRepositoryModel.Stash stash, boolean pop, AsyncJobService.JobToken token) {
-                return applyGitStash(stash, pop, token);
+                return applyGitStash(root, stash, pop, token);
             }
-            @Override public String stashDrop(GitRepositoryModel.Stash stash, AsyncJobService.JobToken token) { return dropGitStash(stash, token); }
+            @Override public String stashDrop(GitRepositoryModel.Stash stash, AsyncJobService.JobToken token) { return dropGitStash(root, stash, token); }
             @Override public String openWorktree(GitRepositoryModel.Worktree worktree) { return openGitWorktree(worktree); }
         });
         return "Git Worktrees and Stashes opened";
     }
 
-    private GitRepositoryModel.Snapshot loadGitRepositoryTools(AsyncJobService.JobToken token) {
-        File root = resolveGitRoot();
+    private GitRepositoryModel.Snapshot loadGitRepositoryTools(File root, AsyncJobService.JobToken token) {
         if (root == null) return GitRepositoryModel.unavailable("Not inside a Git repository.");
         CommandResult worktrees = runCommand(root, List.of("git", "worktree", "list", "--porcelain", "-z"), token);
         if (token != null && token.isCancelled()) return GitRepositoryModel.unavailable("Git worktree refresh cancelled.");
@@ -764,8 +778,7 @@ final class TreeGitController {
         return GitRepositoryModel.fromCommands(root, worktrees, stashes);
     }
 
-    private String createGitWorktree(String pathArgument, String branchArgument, boolean createBranch, AsyncJobService.JobToken token) {
-        File root = resolveGitRoot();
+    private String createGitWorktree(File root, String pathArgument, String branchArgument, boolean createBranch, AsyncJobService.JobToken token) {
         if (root == null) return "Not inside a Git repository";
         if (pathArgument == null || pathArgument.isBlank() || branchArgument == null || branchArgument.isBlank()) {
             return "Worktree path and branch are required";
@@ -788,8 +801,7 @@ final class TreeGitController {
         return "Created worktree: " + target;
     }
 
-    private String removeGitWorktree(GitRepositoryModel.Worktree worktree, AsyncJobService.JobToken token) {
-        File root = resolveGitRoot();
+    private String removeGitWorktree(File root, GitRepositoryModel.Worktree worktree, AsyncJobService.JobToken token) {
         if (root == null) return "Not inside a Git repository";
         if (worktree == null || worktree.path().isBlank()) return "Select a worktree";
         if (worktree.main()) return "The main worktree cannot be removed";
@@ -803,8 +815,7 @@ final class TreeGitController {
         return root.isDirectory() ? editor.workspaceController.addDirectory(root, true) : "Worktree directory is unavailable: " + worktree.path();
     }
 
-    private String pushGitStash(String message, AsyncJobService.JobToken token) {
-        File root = resolveGitRoot();
+    private String pushGitStash(File root, String message, AsyncJobService.JobToken token) {
         if (root == null) return "Not inside a Git repository";
         List<String> command = new ArrayList<>(List.of("git", "stash", "push", "--include-untracked"));
         if (message != null && !message.isBlank()) command.addAll(List.of("--message", message.strip()));
@@ -812,16 +823,14 @@ final class TreeGitController {
         return result.exitCode == 0 ? outputOr(result, "Stash created") : gitError(result);
     }
 
-    private String applyGitStash(GitRepositoryModel.Stash stash, boolean pop, AsyncJobService.JobToken token) {
-        File root = resolveGitRoot();
+    private String applyGitStash(File root, GitRepositoryModel.Stash stash, boolean pop, AsyncJobService.JobToken token) {
         if (root == null) return "Not inside a Git repository";
         if (stash == null || !stash.reference().matches("stash@\\{\\d+}")) return "Select a valid stash";
         CommandResult result = runCommand(root, List.of("git", "stash", pop ? "pop" : "apply", "--index", stash.reference()), token);
         return result.exitCode == 0 ? outputOr(result, pop ? "Stash applied and removed" : "Stash applied") : gitError(result);
     }
 
-    private String dropGitStash(GitRepositoryModel.Stash stash, AsyncJobService.JobToken token) {
-        File root = resolveGitRoot();
+    private String dropGitStash(File root, GitRepositoryModel.Stash stash, AsyncJobService.JobToken token) {
         if (root == null) return "Not inside a Git repository";
         if (stash == null || !stash.reference().matches("stash@\\{\\d+}")) return "Select a valid stash";
         CommandResult result = runCommand(root, List.of("git", "stash", "drop", stash.reference()), token);
@@ -834,9 +843,17 @@ final class TreeGitController {
     }
 
     GitHistoryModel.Snapshot loadGitHistory(AsyncJobService.JobToken token) {return loadGitHistory(token,100);}
+    GitGraphModel.Snapshot loadSourceControlGraph(int count, AsyncJobService.JobToken token) {
+        if (!editor.configManager.getGitHistoryEnabled() || !editor.configManager.getGitPanelPresentationEnabled()) {
+            return GitGraphModel.unavailable("Git history disabled by current settings.");
+        }
+        return loadGitGraph(resolveGitRoot(), count, token);
+    }
     GitHistoryModel.Snapshot loadGitHistory(AsyncJobService.JobToken token,int count) {
+        return loadGitHistory(resolveGitRoot(), token, count);
+    }
+    private GitHistoryModel.Snapshot loadGitHistory(File root, AsyncJobService.JobToken token, int count) {
         if(!editor.configManager.getGitHistoryEnabled()||!editor.configManager.getGitPanelPresentationEnabled())return GitHistoryModel.unavailable("Git history disabled by current settings.");
-        File root = resolveGitRoot();
         if (root == null) return GitHistoryModel.unavailable("Not inside a Git repository.");
         CommandResult history = runCommand(root,
             List.of("git", "log", "-z", "--format=%H%x00%D%x00%s%x00%an%x00%aI", "-n", Integer.toString(Math.max(1,count))), token);
@@ -845,9 +862,14 @@ final class TreeGitController {
         return GitHistoryModel.fromCommands(root, history, remotes);
     }
 
-    private GitHistoryModel.RemoteResult runGitRemoteOperation(GitHistoryModel.RemoteAction action, AsyncJobService.JobToken token) {
+    private GitHistoryModel.Snapshot loadGitRemotes(File root, AsyncJobService.JobToken token) {
+        if (root == null) return GitHistoryModel.unavailable("Open a Git repository to work with remotes.");
+        var result = runCommand(root, List.of("git", "remote"), token);
+        return GitHistoryModel.fromCommands(root, new CommandResult(0, "", ""), result);
+    }
+
+    private GitHistoryModel.RemoteResult runGitRemoteOperation(File root, GitHistoryModel.RemoteAction action, AsyncJobService.JobToken token) {
         if (action == null) return new GitHistoryModel.RemoteResult(null, false, "No Git remote action was selected.");
-        File root = resolveGitRoot();
         if (root == null) return new GitHistoryModel.RemoteResult(action, false, "Not inside a Git repository.");
         CommandResult result = runCommand(root, action.command(), token);
         if (token.isCancelled()) return new GitHistoryModel.RemoteResult(action, false, action.label() + " cancelled.");
@@ -856,20 +878,19 @@ final class TreeGitController {
         return new GitHistoryModel.RemoteResult(action, true, output.isEmpty() ? action.label() + " completed." : output);
     }
 
-    private GitConflictResolutionDialog.Load loadGitConflicts() {
-        File root = resolveGitRoot();
-        if (root == null) return new GitConflictResolutionDialog.Load(List.of(), "Not inside a Git repository.");
+    private GitConflictsPanel.Load loadGitConflicts(File root) {
+        if (root == null) return new GitConflictsPanel.Load(List.of(), "Not inside a Git repository.");
         CommandResult status = runCommand(root, List.of("git", "diff", "--name-only", "--diff-filter=U", "-z"));
-        if (status.exitCode != 0) return new GitConflictResolutionDialog.Load(List.of(), gitError(status));
+        if (status.exitCode != 0) return new GitConflictsPanel.Load(List.of(), gitError(status));
         if (outputTruncated(status)) {
-            return new GitConflictResolutionDialog.Load(List.of(), "Git conflict list was truncated; increase process.output.max.bytes before resolving.");
+            return new GitConflictsPanel.Load(List.of(), "Git conflict list was truncated; increase process.output.max.bytes before resolving.");
         }
         List<GitConflictResolutionModel.Conflict> conflicts = new ArrayList<>();
         for (String path : nulSeparated(status.stdout)) {
             if (path.isEmpty()) continue;
             Path target = conflictPath(root, path);
             if (target == null || !Files.isRegularFile(target)) {
-                return new GitConflictResolutionDialog.Load(List.of(), "Conflict file is missing or escapes the repository: " + path);
+                return new GitConflictsPanel.Load(List.of(), "Conflict file is missing or escapes the repository: " + path);
             }
             try {
                 String content = Files.readString(target, StandardCharsets.UTF_8);
@@ -877,15 +898,15 @@ final class TreeGitController {
                 GitConflictResolutionModel.Side ours = readConflictSide(root, path, 2);
                 GitConflictResolutionModel.Side theirs = readConflictSide(root, path, 3);
                 if (base == null || ours == null || theirs == null) {
-                    return new GitConflictResolutionDialog.Load(List.of(), "Git conflict stage output was truncated; increase process.output.max.bytes before resolving.");
+                    return new GitConflictsPanel.Load(List.of(), "Git conflict stage output was truncated; increase process.output.max.bytes before resolving.");
                 }
                 conflicts.add(new GitConflictResolutionModel.Conflict(path, workbenchDigest(target), content, base, ours, theirs));
             } catch (IOException e) {
-                return new GitConflictResolutionDialog.Load(List.of(), "Could not load conflict file " + path + ": " + e.getMessage());
+                return new GitConflictsPanel.Load(List.of(), "Could not load conflict file " + path + ": " + e.getMessage());
             }
         }
         String detail = conflicts.isEmpty() ? "No unresolved Git conflicts." : conflicts.size() + " unresolved conflict" + (conflicts.size() == 1 ? "" : "s") + ".";
-        return new GitConflictResolutionDialog.Load(conflicts, detail);
+        return new GitConflictsPanel.Load(conflicts, detail, activeGitOperation(root));
     }
 
     private GitConflictResolutionModel.Side readConflictSide(File root, String path, int stage) {
@@ -894,14 +915,38 @@ final class TreeGitController {
         return result.exitCode == 0 ? new GitConflictResolutionModel.Side(true, result.stdout) : new GitConflictResolutionModel.Side(false, "");
     }
 
+    private GitConflictsPanel.Operation activeGitOperation(File root) {
+        if (root == null) return null;
+        var result = runCommand(root, List.of("git", "rev-parse", "--absolute-git-dir"));
+        if (result.exitCode != 0 || result.stdout.isBlank()) return null;
+        Path directory = Path.of(result.stdout.strip());
+        if (Files.isDirectory(directory.resolve("rebase-merge")) || Files.isDirectory(directory.resolve("rebase-apply"))) {
+            return GitConflictsPanel.Operation.REBASE;
+        }
+        return Files.isRegularFile(directory.resolve("MERGE_HEAD")) ? GitConflictsPanel.Operation.MERGE : null;
+    }
+
+    private String finishGitOperation(File root, GitConflictsPanel.Operation operation, boolean abort, AsyncJobService.JobToken token) {
+        if (activeGitOperation(root) != operation) return "Git operation changed. Refresh Conflicts.";
+        if (editor.agentOwnsEditor() || editor.buffers.stream().anyMatch(buffer -> buffer.isModified()
+                && buffer.hasFilePath() && buffer.getFile().toPath().toAbsolutePath().normalize().startsWith(root.toPath()))) {
+            return "Save your repository buffers and take back editor control before continuing.";
+        }
+        var command = switch (operation) {
+            case MERGE -> abort ? List.of("git", "merge", "--abort") : List.of("git", "commit", "--no-edit");
+            case REBASE -> List.of("git", "-c", "core.editor=true", "rebase", abort ? "--abort" : "--continue");
+        };
+        var result = runCommand(root, command, token);
+        return result.exitCode == 0 ? operation.label + (abort ? " aborted." : " continued.") : gitError(result);
+    }
+
     private boolean outputTruncated(CommandResult result) {
         return result != null && result.stdout.endsWith("\n[shed: output truncated]");
     }
 
-    private String applyGitConflictResolution(GitConflictResolutionModel.Conflict conflict, String resolution) {
+    private String applyGitConflictResolution(File root, GitConflictResolutionModel.Conflict conflict, String resolution) {
         String validation = GitConflictResolutionModel.validateResult(resolution);
         if (validation != null) return validation;
-        File root = resolveGitRoot();
         if (root == null || conflict == null) return "Git conflict resolution unavailable: repository or conflict is missing.";
         Path target = conflictPath(root, conflict.path());
         if (target == null || !Files.isRegularFile(target)) return "Git conflict resolution unavailable: conflict file is missing or unsafe.";
@@ -992,6 +1037,65 @@ final class TreeGitController {
         String digest = precise ? workbenchDigest(target) : null;
         if (!precise) detail += " Save/commit the initial repository state before hunk navigation.";
         return new GitChangesWorkbenchModel.Diff(GitChangesWorkbenchModel.State.READY, content.toString(), hunks, detail, digest);
+    }
+
+    GitChangesWorkbenchModel.Diff loadWorkingCopyDiff(GitChangesWorkbenchModel.Snapshot snapshot,
+            GitChangesWorkbenchModel.Change change, boolean staged, AsyncJobService.JobToken token) {
+        if (!editor.configManager.getGitDiffsEnabled()) return workbenchDiffFailure("Git diffs are disabled.");
+        Path path = workbenchPath(snapshot, change);
+        if (path == null) return workbenchDiffFailure("Changed path escapes the repository.");
+        var root = new File(snapshot.root());
+        if ("Untracked".equals(change.worktreeStatus()) && !staged) {
+            try {
+                if (!Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS) || Files.size(path) > 100_000) {
+                    return workbenchDiffFailure("Open this untracked file to inspect its contents.");
+                }
+                String text = Files.readString(path);
+                if (text.indexOf(0) >= 0) return workbenchDiffFailure("Binary file");
+                return new GitChangesWorkbenchModel.Diff(GitChangesWorkbenchModel.State.READY,
+                    editor.configManager.getDiffStyle().format("", text), List.of(), "Untracked file", null);
+            } catch (IOException error) {
+                return workbenchDiffFailure("Unable to preview untracked file: " + error.getMessage());
+            }
+        }
+        var command = visualGitCommand("diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--unified=3");
+        if (staged) command.add("--cached");
+        command.addAll(List.of("--", ":(literal)" + change.path()));
+        var result = runCommand(root, command, token);
+        if (result.exitCode != 0) return workbenchDiffFailure(gitError(result));
+        if (outputTruncated(result)) return workbenchDiffFailure("Diff exceeds the configured output limit.");
+        var hunks = GitHunkNavigation.parse(result.stdout);
+        return new GitChangesWorkbenchModel.Diff(GitChangesWorkbenchModel.State.READY, result.stdout, hunks,
+            hunks.isEmpty() ? "No text hunks." : hunks.size() + (hunks.size() == 1 ? " hunk" : " hunks"), null);
+    }
+
+    String stageWorkingCopyHunk(GitChangesWorkbenchModel.Snapshot snapshot, GitChangesWorkbenchModel.Change change,
+            boolean staged, String displayedPatch, int hunk, AsyncJobService.JobToken token) {
+        if (!editor.configManager.getGitStagingEnabled()) return "Git staging is disabled.";
+        var latest = loadWorkingCopyDiff(snapshot, change, staged, token);
+        if (!latest.available() || !latest.content().equals(displayedPatch)) return "Diff changed. Review the refreshed patch before staging.";
+        String patch = GitHunkNavigation.patchAt(displayedPatch, hunk);
+        if (patch == null || token.isCancelled()) return "Selected hunk is unavailable.";
+        var command = new ArrayList<>(List.of("git", "apply", "--cached"));
+        if (staged) command.add("--reverse");
+        command.add("-");
+        var result = editor.runExternalCommand(command, new File(snapshot.root()), patch, token,
+            editor.configManager.getProcessTimeoutMs(), editor.configManager.getProcessOutputMaxBytes(), true);
+        return result.exitCode == 0 ? (staged ? "Hunk unstaged." : "Hunk staged.") : gitError(result);
+    }
+
+    String changeWorkingCopyFile(File root, String path, boolean staged, boolean revert) {
+        if (!revert && !editor.configManager.getGitStagingEnabled()) return "Git staging is disabled.";
+        var command = new ArrayList<String>(List.of("git"));
+        if (revert) command.addAll(List.of("restore", "--worktree"));
+        else if (!staged) command.add("add");
+        else if (gitHeadExists(root)) command.addAll(List.of("restore", "--staged"));
+        else command.addAll(List.of("rm", "--force", "--cached"));
+        command.addAll(List.of("--", ":(literal)" + path));
+        var result = runCommand(root, command);
+        if (result.exitCode != 0) return gitError(result);
+        if (revert) refreshGitGutter();
+        return revert ? "Changes reverted." : staged ? "File unstaged." : "File staged.";
     }
 
     private String appendGitDiff(StringBuilder content, File root, String path, String status, boolean cached) {
@@ -1121,8 +1225,8 @@ final class TreeGitController {
     String showGitDiff(File gitRoot, String args) {
         if (!editor.configManager.getGitDiffsEnabled()) return "Git diffs disabled by git.diffs.enabled=false";
         var options = splitWhitespaceArgs(args);
-        if (options.isEmpty()) GitDiffDialog.browse(editor, gitRoot, null);
-        else GitDiffDialog.showPatch(editor, "Git Diff", gitRoot.getAbsolutePath(), token -> {
+        if (options.isEmpty()) GitComparisonPanel.browse(editor, gitRoot, null);
+        else GitComparisonPanel.showPatch(editor, "Git Diff", gitRoot.getAbsolutePath(), token -> {
             List<String> command = visualGitCommand("diff");
             command.addAll(options);
             return requireGitDiffOutput(runCommand(gitRoot, command, token));
@@ -1141,7 +1245,11 @@ final class TreeGitController {
     }
 
     List<String> gitDiffFiles(File root, String commit, boolean staged, AsyncJobService.JobToken token) {
-        var command = gitDiffPreviewCommand(commit, staged);
+        return gitDiffFiles(root, null, commit, staged, token);
+    }
+
+    List<String> gitDiffFiles(File root, String base, String commit, boolean staged, AsyncJobService.JobToken token) {
+        var command = gitDiffPreviewCommand(root, base, commit, staged, token);
         command.addAll(List.of("--name-only", "--no-renames", "-z", "--"));
         return nulSeparated(requireGitDiffListing(runCommand(root, command, token))).stream()
             .filter(path -> !path.isEmpty())
@@ -1149,17 +1257,31 @@ final class TreeGitController {
     }
 
     String gitDiffPatch(File root, String commit, boolean staged, String path, AsyncJobService.JobToken token) {
-        var command = gitDiffPreviewCommand(commit, staged);
+        return gitDiffPatch(root, null, commit, staged, path, token);
+    }
+
+    String gitDiffPatch(File root, String base, String commit, boolean staged, String path, AsyncJobService.JobToken token) {
+        var command = gitDiffPreviewCommand(root, base, commit, staged, token);
         command.addAll(List.of("--patch", "--color=never", "--no-ext-diff", "--no-textconv", "--"));
         if (path != null) command.add(":(literal)" + path);
         return requireGitDiffOutput(runCommand(root, command, token));
     }
 
-    private List<String> gitDiffPreviewCommand(String commit, boolean staged) {
+    private List<String> gitDiffPreviewCommand(File root, String base, String commit, boolean staged, AsyncJobService.JobToken token) {
         if (!editor.configManager.getGitDiffsEnabled()) throw new IllegalStateException("Git diffs disabled by git.diffs.enabled=false");
+        if (base != null) return visualGitCommand("diff", resolveCommit(root, base, token), resolveCommit(root, commit, token));
         if (commit == null) return staged ? visualGitCommand("diff", "--cached") : visualGitCommand("diff");
         if (!commit.matches("[0-9a-fA-F]{7,64}")) throw new IllegalArgumentException("Commit unavailable");
         return visualGitCommand("show", "--format=", "--root", "--diff-merges=first-parent", commit);
+    }
+
+    private String resolveCommit(File root, String reference, AsyncJobService.JobToken token) {
+        var result = runCommand(root, List.of("git", "rev-parse", "--verify", "--end-of-options", reference + "^{commit}"), token);
+        String hash = result.stdout.strip();
+        if (result.exitCode != 0 || !hash.matches("[0-9a-fA-F]{40,64}")) {
+            throw new IllegalArgumentException("Unknown Git revision: " + reference);
+        }
+        return hash;
     }
 
     private String requireGitDiffListing(CommandResult result) {
@@ -1294,7 +1416,8 @@ final class TreeGitController {
     String showGitLog(File gitRoot,String args){
         int count=20;try{if(args!=null&&!args.isBlank())count=Math.max(1,Math.min(200,Integer.parseInt(args.trim())));}catch(NumberFormatException invalid){return "Usage: :git log [count]";}
         if(!editor.configManager.getGitHistoryEnabled()||!editor.configManager.getGitPanelPresentationEnabled())return showAsciiGitLog(gitRoot,count);
-        editor.showToolWindow(ToolWindowHost.Tab.GIT);if(editor.toolWindowHost!=null)editor.toolWindowHost.gitPanel().showHistory(count);return "Git sidebar history opened";
+        if (editor.toolWindowHost != null) editor.toolWindowHost.gitPanel().setHistoryLimit(count);
+        SourceControlPanel.open(editor, SourceControlPanel.Section.HISTORY, null);return "Git history opened";
     }
 
     String showGitGraph(File gitRoot, String args) {
@@ -1307,8 +1430,8 @@ final class TreeGitController {
             }
         }
         if (editor.configManager.getGitHistoryEnabled() && editor.configManager.getGitPanelPresentationEnabled()) {
-            int historyCount = count;
-            GitGraphDialog.showFor(editor, historyCount, (requested, token) -> loadGitGraph(gitRoot, requested, token));
+            if (editor.toolWindowHost != null) editor.toolWindowHost.gitPanel().setHistoryLimit(count);
+            SourceControlPanel.open(editor, SourceControlPanel.Section.HISTORY, null);
             return "Git graph opened";
         }
         return showAsciiGitLog(gitRoot, count);
@@ -1316,7 +1439,7 @@ final class TreeGitController {
 
     private GitGraphModel.Snapshot loadGitGraph(File root, int count, AsyncJobService.JobToken token) {
         if (root == null) return GitGraphModel.unavailable("Not inside a Git repository.");
-        CommandResult result = runCommand(root, List.of("git", "log", "--topo-order", "--date=relative", "-z",
+        CommandResult result = runCommand(root, List.of("git", "log", "--all", "--topo-order", "--date=relative", "-z",
             "--format=%H%x00%P%x00%D%x00%s%x00%an%x00%ad", "-n", String.valueOf(count)), token);
         if (token.isCancelled()) return GitGraphModel.unavailable("Git graph refresh cancelled.");
         return GitGraphModel.fromCommand(root, result);
@@ -1353,7 +1476,7 @@ final class TreeGitController {
         if (body.isEmpty()) {
             body = "(no branches)";
         }
-        GitBranchesDialog.showFor(editor, gitRoot.getAbsolutePath(), body,
+        GitBranchesPanel.showFor(editor, gitRoot.getAbsolutePath(), body,
             branch -> {
                 String switched = runGitSwitch(gitRoot, branch);
                 if ("Switch complete".equals(switched)) {
@@ -1446,7 +1569,7 @@ final class TreeGitController {
             return gitError(result);
         }
         String body = result.stdout.strip();
-        GitDiffDialog.showText(editor, "Commit " + hash, gitRoot.getAbsolutePath(), body);
+        GitComparisonPanel.showText(editor, "Commit " + hash, gitRoot.getAbsolutePath(), body);
         interactiveGitBuffer = null;
         interactiveGitRoot = null;
         interactiveGitView = null;
@@ -1529,6 +1652,10 @@ final class TreeGitController {
 
 
     String runGitCommit(File gitRoot, String message) {
+        return runGitCommit(gitRoot, message, true);
+    }
+
+    String runGitCommit(File gitRoot, String message, boolean report) {
         if (message == null || message.isBlank()) {
             return "Usage: :git commit <message>";
         }
@@ -1546,7 +1673,7 @@ final class TreeGitController {
             body = "commit created";
         }
         if (editor.toolWindowHost == null || !editor.toolWindowHost.isSelected(ToolWindowHost.Tab.GIT)) {
-            editor.showToolReport(ToolWindowHost.Tab.GIT, "[git commit]", body + "\n");
+            if (report) editor.showToolReport(ToolWindowHost.Tab.GIT, "[git commit]", body + "\n");
         }
         return "Commit complete";
     }
@@ -1845,6 +1972,7 @@ final class TreeGitController {
                 + ":git history          Open graphical local history and explicit remote controls\n"
                 + ":git worktrees|stash  Open graphical worktree and stash controls\n"
                 + ":git diff [args]      Browse Git diffs or show an explicit comparison in a popup\n"
+                + ":git hunks            Browse changed files and jump to diff hunks\n"
                 + ":git log [count]      Show compact history\n"
                 + ":git branch           Show branch list\n"
                 + ":git add|stage <paths...> Stage paths\n"

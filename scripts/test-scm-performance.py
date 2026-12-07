@@ -34,17 +34,13 @@ def order(pairs):
     return [kind for i in range(pairs) for kind in (('baseline', 'candidate') if i % 2 == 0 else ('candidate', 'baseline'))]
 
 
-def validate_result(result, candidate):
+def validate_result(result, _candidate):
     if result.get('state') != 'PASS' or result.get('native_shell') != 'NOT_USED':
         raise ValueError('Desktop probe did not pass safely')
     rows = result.get('rows', [])
     names = [row.get('operation') for row in rows]
     required = {'typing.hidden.Small.txt', 'typing.hidden.100KiB.txt', 'typing.hidden.1MiB.txt',
                 'typing.source_control_open', 'undo', 'redo', 'split_cycle', 'deletion', 'newline', 'caret', 'selection', 'scroll', 'buffer_switch'}
-    if candidate:
-        required |= {'typing.pending.MERCURIAL', 'typing.pending.SUBVERSION', 'typing.5000_rows.MERCURIAL',
-                     'typing.5000_rows.SUBVERSION', 'typing.installing.MERCURIAL', 'typing.installing.SUBVERSION',
-                     'typing.failed.MERCURIAL', 'typing.failed.SUBVERSION', 'hidden_polling.MERCURIAL', 'hidden_polling.SUBVERSION', 'scm_disposal'}
     if not required.issubset(names) or len(names) != len(set(names)):
         raise ValueError('Missing or duplicate workload')
     for row in rows:
@@ -61,14 +57,6 @@ def validate_result(result, candidate):
                 raise ValueError('Status installation delayed source input beyond 50 ms')
             if row['p95_ms'] > TYPING_MS or row['queued_p95_ms'] > TYPING_MS:
                 raise ValueError('Typing/queued input p95 exceeds 16 ms')
-    if candidate:
-        for provider in ('MERCURIAL', 'SUBVERSION'):
-            hidden = next(r for r in rows if r['operation'] == 'hidden_polling.' + provider)
-            if hidden.get('observation_ms', 0) < 2700 or hidden.get('timer_running') is not False or hidden.get('calls_before') != hidden.get('calls_after'):
-                raise ValueError('Hidden provider timer or polling remained active')
-        disposal = next(r for r in rows if r['operation'] == 'scm_disposal')
-        if disposal.get('cycles') != 12 or disposal.get('retained_panels') != 0 or disposal.get('active_client_calls') != 0:
-            raise ValueError('SCM disposal retained a panel or client call')
     if result.get('after_close', {}).get('descendants') != 0:
         raise ValueError('Unexpected native descendant')
     finite(result.get('startup_to_completed_source_paint_jvm_ms'))

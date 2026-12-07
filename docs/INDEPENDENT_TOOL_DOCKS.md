@@ -18,7 +18,7 @@ Existing bottom-tool detach/reattach remains available. Source Control and Chat 
 
 ## Source Control
 
-The right sidebar now has a Git / Mercurial / Subversion selector. Git retains the controls described below; the other providers have structured changes, diffs, history and native working-copy actions. See [Source Control](SOURCE_CONTROL.md) for current behavior and qualification boundaries. The earlier dock evidence remains historical.
+Source Control now has its own Git popup. See [Source Control](SOURCE_CONTROL.md) for the current views. The earlier dock evidence is historical.
 
 ### Git
 

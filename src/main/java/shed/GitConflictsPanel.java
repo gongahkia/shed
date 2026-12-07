@@ -1,22 +1,32 @@
 package shed;
 
 import java.awt.BorderLayout;
-import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
-import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
+import javax.swing.JTabbedPane;
 import javax.swing.ListSelectionModel;
 
-final class GitConflictResolutionDialog extends JDialog {
-    record Load(List<GitConflictResolutionModel.Conflict> conflicts, String detail) {
+final class GitConflictsPanel extends JPanel {
+    enum Operation {
+        MERGE("Merge"), REBASE("Rebase");
+        final String label;
+        Operation(String label) { this.label = label; }
+    }
+
+    record Load(List<GitConflictResolutionModel.Conflict> conflicts, String detail, Operation operation) {
+        Load(List<GitConflictResolutionModel.Conflict> conflicts, String detail) {
+            this(conflicts, detail, null);
+        }
         Load {
             conflicts = conflicts == null ? List.of() : List.copyOf(conflicts);
             detail = detail == null ? "" : detail;
@@ -26,6 +36,7 @@ final class GitConflictResolutionDialog extends JDialog {
     interface Loader {
         Load load();
         String apply(GitConflictResolutionModel.Conflict conflict, String result);
+        String finish(Operation operation, boolean abort, AsyncJobService.JobToken token);
     }
 
     private final Texteditor editor;
@@ -36,32 +47,36 @@ final class GitConflictResolutionDialog extends JDialog {
     private final JTextArea base = readOnly();
     private final JTextArea ours = readOnly();
     private final JTextArea theirs = readOnly();
+    private JSplitPane details;
     private final JTextArea result = new JTextArea();
-    private final JButton refresh = new JButton("Refresh");
-    private final JButton apply = new JButton("Apply Resolution");
+    private final JButton refresh = FlatWorkbenchControls.button("Refresh");
+    private final JButton apply = FlatWorkbenchControls.button("Apply Resolution");
+    private final JButton continueOperation = FlatWorkbenchControls.button("Continue");
+    private final JButton abortOperation = FlatWorkbenchControls.button("Abort…");
+    private Operation operation;
     private int loadRequestId;
+    private boolean applying;
 
     static void showFor(Texteditor editor, Loader loader) {
-        GitConflictResolutionDialog dialog = new GitConflictResolutionDialog(editor, loader);
-        dialog.setVisible(true);
+        GitConflictsPanel dialog = new GitConflictsPanel(editor, loader);
+        SourceControlPanel.open(editor, SourceControlPanel.Section.CONFLICTS, dialog);
         dialog.refresh();
     }
 
-    private GitConflictResolutionDialog(Texteditor editor, Loader loader) {
-        super(editor, "Git Conflict Resolution", false);
+    private GitConflictsPanel(Texteditor editor, Loader loader) {
+        super(new BorderLayout(8, 8));
         this.editor = editor;
         this.loader = loader;
         AccessibilitySupport.describe(conflictList, "Git conflicts", "Unresolved files in the current repository.");
         AccessibilitySupport.describe(result, "Conflict resolution result", "Editable resolution content for the selected conflict.");
-        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-        KeyboardFocusSupport.installEscape(getRootPane(), this::dispose);
-        setLayout(new BorderLayout(8, 8));
+        state.putClientProperty("html.disable", true);
+        state.addPropertyChangeListener("text", event -> state.setToolTipText(state.getText()));
         add(header(), BorderLayout.NORTH);
-        add(content(), BorderLayout.CENTER);
+        var split = content();
+        add(split, BorderLayout.CENTER);
         add(actions(), BorderLayout.SOUTH);
-        editor.editorUiController.prepareDialog(this, 1120, 680);
-        pack();
-        WorkbenchToolWindowPlacement.restore(editor, this, WorkbenchLayout.SurfaceType.GIT, "conflicts");
+        javax.swing.SwingUtilities.invokeLater(() -> split.setDividerLocation(0.23));
+        javax.swing.SwingUtilities.invokeLater(() -> ((JSplitPane) split.getRightComponent()).setDividerLocation(0.43));
     }
 
     private JPanel header() {
@@ -73,17 +88,22 @@ final class GitConflictResolutionDialog extends JDialog {
 
     private JSplitPane content() {
         conflictList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        var renderer = new DefaultListCellRenderer();
+        renderer.putClientProperty("html.disable", true);
+        conflictList.setCellRenderer(renderer);
+        WorkbenchStyle.emptyText(conflictList, "No unresolved files");
         conflictList.addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting()) showConflict(conflictList.getSelectedValue());
         });
         JScrollPane list = new JScrollPane(conflictList);
         list.setBorder(BorderFactory.createTitledBorder("Unresolved files"));
-        JSplitPane sides = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, scroll(base, "Base"), scroll(ours, "Ours"));
-        sides.setResizeWeight(0.5);
-        JSplitPane allSides = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, sides, scroll(theirs, "Theirs"));
-        allSides.setResizeWeight(0.66);
-        JSplitPane details = new JSplitPane(JSplitPane.VERTICAL_SPLIT, allSides, scroll(result, "Result (editable)"));
-        details.setResizeWeight(0.5);
+        list.setMinimumSize(new java.awt.Dimension(0, 0));
+        var sides = new JTabbedPane();
+        sides.addTab("Ours", new JScrollPane(ours));
+        sides.addTab("Theirs", new JScrollPane(theirs));
+        sides.addTab("Base", new JScrollPane(base));
+        details = new JSplitPane(JSplitPane.VERTICAL_SPLIT, sides, scroll(result, "Resolution"));
+        details.setResizeWeight(0.43);
         JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, list, details);
         split.setResizeWeight(0.2);
         return split;
@@ -92,31 +112,39 @@ final class GitConflictResolutionDialog extends JDialog {
     private JPanel actions() {
         refresh.addActionListener(event -> refresh());
         apply.addActionListener(event -> apply());
-        JButton close = new JButton("Close");
-        close.addActionListener(event -> dispose());
-        JPanel panel = new JPanel();
+        continueOperation.addActionListener(event -> finish(false));
+        abortOperation.addActionListener(event -> finish(true));
+        JPanel panel = new JPanel(new WrappingFlowLayout(new FlowLayout(FlowLayout.TRAILING, 6, 4)));
         panel.add(refresh);
         panel.add(apply);
-        panel.add(close);
+        panel.add(continueOperation);
+        panel.add(abortOperation);
+        updateSelectionActions();
         return panel;
     }
 
     private void refresh() {
+        if (applying) return;
         int expected = ++loadRequestId;
         refresh.setEnabled(false);
+        updateSelectionActions();
         state.setText("Loading unresolved Git conflicts…");
         editor.asyncJobService.submit("Git conflict refresh", token -> loader.load(), (job, loaded, error) -> {
             if (!isDisplayable() || expected != loadRequestId) return;
             refresh.setEnabled(true);
+            operation = null;
             conflicts.clear();
             clearSides();
+            updateSelectionActions();
             if (job.getStatus() != AsyncJobService.Status.SUCCEEDED || loaded == null) {
                 state.setText(error == null ? job.getErrorMessage() : error.getMessage());
                 return;
             }
             for (GitConflictResolutionModel.Conflict conflict : loaded.conflicts()) conflicts.addElement(conflict);
-            state.setText(loaded.detail());
+            operation = loaded.operation();
+            state.setText((operation == null ? "" : operation.label + " in progress · ") + loaded.detail());
             if (!loaded.conflicts().isEmpty()) conflictList.setSelectedIndex(0);
+            updateSelectionActions();
         });
     }
 
@@ -132,16 +160,23 @@ final class GitConflictResolutionDialog extends JDialog {
             state.setText(validation);
             return;
         }
-        apply.setEnabled(false);
+        applying = true;
+        refresh.setEnabled(false);
+        conflictList.setEnabled(false);
+        updateSelectionActions();
         editor.asyncJobService.submit("Git conflict apply: " + conflict.path(), token -> loader.apply(conflict, resolution), (job, message, error) -> {
             if (!isDisplayable()) return;
-            apply.setEnabled(true);
+            applying = false;
+            refresh.setEnabled(true);
+            conflictList.setEnabled(true);
+            updateSelectionActions();
             state.setText(job.getStatus() == AsyncJobService.Status.SUCCEEDED && message != null
                 ? message : error == null ? job.getErrorMessage() : error.getMessage());
         });
     }
 
     private void showConflict(GitConflictResolutionModel.Conflict conflict) {
+        updateSelectionActions();
         if (conflict == null) {
             clearSides();
             return;
@@ -151,7 +186,37 @@ final class GitConflictResolutionDialog extends JDialog {
         theirs.setText(conflict.theirs().display());
         result.setText(conflict.sourceContent());
         result.setCaretPosition(0);
-        state.setText("Resolve " + conflict.path() + "; apply writes only after explicit confirmation.");
+        state.setText((operation == null ? "" : operation.label + " in progress · ") + GitChangesWorkbenchModel.safePath(conflict.path()));
+    }
+
+    private void updateSelectionActions() {
+        boolean canEdit = refresh.isEnabled() && !applying && conflictList.getSelectedValue() != null;
+        boolean hasSelection = conflictList.getSelectedValue() != null;
+        details.setVisible(hasSelection);
+        apply.setVisible(hasSelection);
+        apply.setEnabled(canEdit);
+        result.setEditable(canEdit);
+        abortOperation.setVisible(operation != null);
+        continueOperation.setVisible(operation != null && conflicts.isEmpty());
+        abortOperation.setEnabled(operation != null && refresh.isEnabled());
+        continueOperation.setEnabled(operation != null && refresh.isEnabled() && conflicts.isEmpty());
+    }
+
+    private void finish(boolean abort) {
+        Operation current = operation;
+        if (current == null || applying) return;
+        if (abort && javax.swing.JOptionPane.showConfirmDialog(this, "Abort the active " + current.label.toLowerCase(java.util.Locale.ROOT) + "?",
+                "Confirm Abort", javax.swing.JOptionPane.YES_NO_OPTION, javax.swing.JOptionPane.WARNING_MESSAGE)
+                != javax.swing.JOptionPane.YES_OPTION) return;
+        applying = true;
+        refresh.setEnabled(false);
+        updateSelectionActions();
+        editor.asyncJobService.submit(current.label, token -> loader.finish(current, abort, token), (job, message, error) -> {
+            applying = false;
+            if (!isDisplayable()) return;
+            editor.showMessage(message == null ? job.getErrorMessage() : message);
+            refresh();
+        });
     }
 
     private void clearSides() {

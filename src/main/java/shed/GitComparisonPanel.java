@@ -13,7 +13,6 @@ import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.JComboBox;
-import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
@@ -23,12 +22,13 @@ import javax.swing.ListSelectionModel;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
-final class GitDiffDialog extends JDialog {
+final class GitComparisonPanel extends JPanel {
     private static final int PAGE_SIZE = 300;
     private static final Revision WORKTREE = new Revision("Working tree", null, false);
     private static final Revision STAGED = new Revision("Staged changes", null, true);
 
-    private record Revision(String label, String commit, boolean staged) {
+    private record Revision(String label, String commit, boolean staged, String base) {
+        Revision(String label, String commit, boolean staged) { this(label, commit, staged, null); }
         Revision(GitHistoryModel.Commit commit) { this(commit.display(), commit.hash(), false); }
         @Override public String toString() { return label; }
     }
@@ -41,7 +41,7 @@ final class GitDiffDialog extends JDialog {
 
     private final Texteditor editor;
     private final File root;
-    private final ChangeDiffView diff = new ChangeDiffView();
+    private final ChangeDiffView diff = SourceControlPanel.diffView();
     private final JLabel state = new JLabel(" ");
     private final JLabel heading = new JLabel();
     private final javax.swing.JButton copy = FlatWorkbenchControls.button("Copy Diff");
@@ -50,62 +50,72 @@ final class GitDiffDialog extends JDialog {
     private final DefaultListModel<Revision> rows = new DefaultListModel<>();
     private final JList<Revision> revisions = new JList<>(rows);
     private final JComboBox<FileChoice> files = new JComboBox<>();
+    private final JPanel filePicker = new JPanel(new BorderLayout());
     private final ArrayList<Revision> history = new ArrayList<>();
-    private JSplitPane split;
     private int commitOffset;
     private int historyJob = -1;
     private int previewJob = -1;
     private long previewRequest;
     private boolean updating;
+    private AsyncJobService.JobTask<String> standalonePatch;
+
+    void reloadDiff() {
+        if (standalonePatch != null) loadPatch(standalonePatch);
+        else if (files.getSelectedIndex() >= 0) selectFile();
+    }
 
     static void browse(Texteditor editor, File root, GitHistoryModel.Commit selected) {
-        var dialog = new GitDiffDialog(editor, "Git Diff", root, root.getAbsolutePath());
+        var dialog = new GitComparisonPanel(editor, "Git Diff", root, root.getAbsolutePath());
         dialog.addBrowser(selected);
-        dialog.open();
+        SourceControlPanel.open(editor, SourceControlPanel.Section.COMPARE, dialog);
         dialog.loadRevisions();
     }
 
     static void showText(Texteditor editor, String title, String context, String text) {
-        var dialog = new GitDiffDialog(editor, title, null, context);
+        var dialog = new GitComparisonPanel(editor, title, null, context);
+        dialog.add(dialog.preview(false), BorderLayout.CENTER);
         dialog.render(text);
-        dialog.open();
+        SourceControlPanel.open(editor, SourceControlPanel.Section.COMPARE, dialog);
     }
 
     static void showPatch(Texteditor editor, String title, String context, AsyncJobService.JobTask<String> load) {
-        var dialog = new GitDiffDialog(editor, title, null, context);
-        dialog.open();
-        dialog.loadPatch(load);
+        showPatch(editor, SourceControlPanel.Section.COMPARE, title, context, load);
     }
 
-    private GitDiffDialog(Texteditor editor, String title, File root, String context) {
-        super(editor, title, false);
+    static void showPatch(Texteditor editor, SourceControlPanel.Section section, String title, String context,
+            AsyncJobService.JobTask<String> load) {
+        var panel = new GitComparisonPanel(editor, title, null, context);
+        panel.add(panel.preview(false), BorderLayout.CENTER);
+        SourceControlPanel.open(editor, section, panel);
+        panel.standalonePatch = load;
+        panel.loadPatch(load);
+    }
+
+    GitComparisonPanel(Texteditor editor, String title, File root, String context) {
+        super(new BorderLayout());
         this.editor = editor;
         this.root = root;
-        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-        KeyboardFocusSupport.installEscape(getRootPane(), this::dispose);
-        setContentPane(PopupMotion.panel(editor.getRootPane(), new BorderLayout()));
         heading.putClientProperty("html.disable", true);
+        copy.setText(title.equals("Git Reflog") ? "Copy Reflog" : "Copy Diff");
         heading.setText(context);
         heading.setToolTipText(context);
         diff.setName("git.diff.preview");
-        AccessibilitySupport.describe(diff, "Git diff", "Read-only comparison for the selected revision and file.");
+        AccessibilitySupport.describe(diff, title, "Read-only comparison for the selected revision and file.");
         state.putClientProperty("html.disable", true);
         state.putClientProperty("shed.muted", true);
         state.addPropertyChangeListener("text", event -> state.setToolTipText(state.getText()));
+        copy.setVisible(false);
         copy.setEnabled(false);
         copy.addActionListener(event -> {
             try {
                 Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(diff.getText()), null);
-                state.setText("Diff copied to the clipboard.");
+                state.setText("Copied to the clipboard.");
             } catch (IllegalStateException error) {
                 state.setText("Clipboard unavailable. Try copying again.");
             }
         });
-        var close = FlatWorkbenchControls.button("Close");
-        close.addActionListener(event -> dispose());
         var actions = new JPanel(new FlowLayout(FlowLayout.TRAILING, px(6), px(2)));
         actions.add(copy);
-        actions.add(close);
         var footer = new JPanel(new BorderLayout());
         footer.setBorder(BorderFactory.createEmptyBorder(px(6), px(12), px(6), px(12)));
         footer.add(state, BorderLayout.CENTER);
@@ -113,13 +123,18 @@ final class GitDiffDialog extends JDialog {
         add(footer, BorderLayout.SOUTH);
     }
 
-    private void open() {
-        if (root == null) add(preview(false), BorderLayout.CENTER);
-        editor.editorUiController.prepareDialog(this, 960, 620);
-        pack();
-        if (split != null) split.setDividerLocation(Math.min(px(290), Math.max(px(155), getContentPane().getWidth() / 4)));
-        setLocationRelativeTo(editor);
-        setVisible(true);
+    File repository() { return root; }
+
+    void inspect(GitGraphModel.Commit commit) {
+        String refs = commit.decorations().isBlank() ? "" : " · " + commit.decorations();
+        var revision = new Revision(commit.shortHash() + " · " + commit.subject() + refs, commit.hash(), false);
+        if (revision.equals(revisions.getSelectedValue())) return;
+
+        if (files.getParent() == null) add(preview(true), BorderLayout.CENTER);
+        rows.clear();
+        rows.addElement(revision);
+        revisions.setSelectedIndex(0);
+        selectRevision();
     }
 
     private JPanel preview(boolean showFiles) {
@@ -146,10 +161,11 @@ final class GitDiffDialog extends JDialog {
             files.addActionListener(event -> { if (!updating) selectFile(); });
             var label = new JLabel("Changed files");
             label.setLabelFor(files);
-            var picker = new JPanel(new BorderLayout(px(8), 0));
-            picker.add(label, BorderLayout.WEST);
-            picker.add(files, BorderLayout.CENTER);
-            header.add(picker);
+            filePicker.setLayout(new BorderLayout(px(8), 0));
+            filePicker.add(label, BorderLayout.WEST);
+            filePicker.add(files, BorderLayout.CENTER);
+            filePicker.setVisible(false);
+            header.add(filePicker);
             panel.add(header, BorderLayout.NORTH);
         } else panel.add(heading, BorderLayout.NORTH);
         panel.add(new JScrollPane(diff));
@@ -194,9 +210,44 @@ final class GitDiffDialog extends JDialog {
         sidebar.add(search, BorderLayout.NORTH);
         sidebar.add(new JScrollPane(revisions, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER));
         sidebar.add(older, BorderLayout.SOUTH);
-        split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, sidebar, preview(true));
+        var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, sidebar, preview(true));
         split.setResizeWeight(0.25);
         add(split, BorderLayout.CENTER);
+        var base = FlatWorkbenchControls.textField("Base ref");
+        var target = FlatWorkbenchControls.textField("Target ref");
+        var compare = FlatWorkbenchControls.button("Compare Refs");
+        base.setName("git.compare.base");
+        target.setName("git.compare.target");
+        AccessibilitySupport.describe(base, "Base Git ref", "Enter a branch, tag, or commit.");
+        AccessibilitySupport.describe(target, "Target Git ref", "Enter a branch, tag, or commit.");
+        compare.addActionListener(event -> {
+            String from = base.getText().strip();
+            String to = target.getText().strip();
+            if (from.isEmpty() || to.isEmpty()) { state.setText("Enter a base and target ref."); return; }
+            var revision = new Revision(from + " → " + to, to, false, from);
+            if (!history.contains(revision)) history.add(2, revision);
+            search.setText("");
+            filterRevisions();
+            revisions.setSelectedValue(revision, true);
+        });
+        var refFields = new JPanel(new java.awt.GridLayout(1, 3, px(6), 0));
+        refFields.setBorder(BorderFactory.createEmptyBorder(px(8), px(12), 0, px(12)));
+        refFields.add(base); refFields.add(target); refFields.add(compare);
+        refFields.setVisible(false);
+        var showRefs = FlatWorkbenchControls.toggle("Compare Refs…");
+        showRefs.putClientProperty(com.formdev.flatlaf.FlatClientProperties.BUTTON_TYPE,
+            com.formdev.flatlaf.FlatClientProperties.BUTTON_TYPE_TOOLBAR_BUTTON);
+        showRefs.addActionListener(event -> {
+            refFields.setVisible(showRefs.isSelected());
+            if (showRefs.isSelected()) base.requestFocusInWindow();
+        });
+        var compareHeader = new JPanel(new BorderLayout());
+        var modes = new JPanel(new FlowLayout(FlowLayout.TRAILING, px(8), 0));
+        modes.add(showRefs);
+        compareHeader.add(modes, BorderLayout.NORTH);
+        compareHeader.add(refFields, BorderLayout.SOUTH);
+        add(compareHeader, BorderLayout.NORTH);
+        target.addActionListener(event -> compare.doClick());
         history.add(WORKTREE);
         history.add(STAGED);
         if (selected != null) history.add(new Revision(selected));
@@ -224,7 +275,8 @@ final class GitDiffDialog extends JDialog {
                     var revision = new Revision(commit);
                     if (!history.contains(revision)) history.add(revision);
                 }
-                older.setEnabled(commits.size() == PAGE_SIZE);
+                older.setVisible(commits.size() == PAGE_SIZE);
+                older.setEnabled(older.isVisible());
                 filterRevisions();
             });
     }
@@ -251,6 +303,7 @@ final class GitDiffDialog extends JDialog {
         updating = true;
         files.removeAllItems();
         files.setEnabled(false);
+        filePicker.setVisible(false);
         updating = false;
         var revision = revisions.getSelectedValue();
         if (revision == null) {
@@ -263,13 +316,14 @@ final class GitDiffDialog extends JDialog {
         heading.setToolTipText(revision.label());
         state.setText("Loading changed files…");
         previewJob = editor.asyncJobService.submit("Load changed files",
-            token -> editor.treeGitController.gitDiffFiles(root, revision.commit(), revision.staged(), token), (job, paths, error) -> {
+            token -> editor.treeGitController.gitDiffFiles(root, revision.base(), revision.commit(), revision.staged(), token), (job, paths, error) -> {
                 if (!finishPreview(request, error)) return;
                 updating = true;
                 try {
                     files.addItem(new FileChoice(null));
                     for (String path : paths) files.addItem(new FileChoice(path));
                     files.setEnabled(!paths.isEmpty());
+                    filePicker.setVisible(paths.size() > 1);
                 } finally {
                     updating = false;
                 }
@@ -282,7 +336,7 @@ final class GitDiffDialog extends JDialog {
         if (revision == null || !(files.getSelectedItem() instanceof FileChoice choice)) return;
         String path = choice.path();
         files.setToolTipText(path == null ? null : choice.toString());
-        loadPatch(token -> editor.treeGitController.gitDiffPatch(root, revision.commit(), revision.staged(), path, token));
+        loadPatch(token -> editor.treeGitController.gitDiffPatch(root, revision.base(), revision.commit(), revision.staged(), path, token));
     }
 
     private long beginPreview() {
@@ -290,6 +344,7 @@ final class GitDiffDialog extends JDialog {
         if (previewJob >= 0) editor.asyncJobService.cancel(previewJob);
         previewJob = -1;
         diff.setText("");
+        copy.setVisible(false);
         copy.setEnabled(false);
         return request;
     }
@@ -306,21 +361,23 @@ final class GitDiffDialog extends JDialog {
         long request = beginPreview();
         state.setText("Loading diff…");
         previewJob = editor.asyncJobService.submit("Load Git diff", load, (job, text, error) -> {
-            if (finishPreview(request, error)) render(text);
+            if (finishPreview(request, error) && text != null) render(text);
         });
     }
 
     private void render(String text) {
-        diff.showPatch(text.isBlank() ? "No changes to display." : text, editor.resolveEditorFont());
+        diff.showPatch(text.isBlank() ? "No changes to display." : text, editor.editorUiController.resolveGitDiffFont());
         state.setText(" ");
+        copy.setVisible(!text.isBlank());
         copy.setEnabled(!text.isBlank());
     }
 
     private int px(int pixels) { return UiZoom.scale(pixels, editor.configManager.getUiZoom()); }
 
-    @Override public void dispose() {
+    @Override public void removeNotify() {
+        previewRequest++;
         if (historyJob >= 0) editor.asyncJobService.cancel(historyJob);
         if (previewJob >= 0) editor.asyncJobService.cancel(previewJob);
-        super.dispose();
+        super.removeNotify();
     }
 }

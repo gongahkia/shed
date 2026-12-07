@@ -119,7 +119,7 @@ final class ShedMenuBar {
         view.add(tools);
         view.addSeparator();
         item(view, "Problems", -1, 0, () -> editor.showToolWindow(ToolWindowHost.Tab.PROBLEMS));
-        dockToggle(view,"Source Control",ToolWindowHost.Tab.GIT);
+        item(view, "Source Control…", -1, 0, () -> editor.showToolWindow(ToolWindowHost.Tab.GIT));
         item(view, "Tasks", -1, 0, () -> editor.showToolWindow(ToolWindowHost.Tab.TASKS));
         item(view, "Tests", -1, 0, () -> editor.showToolWindow(ToolWindowHost.Tab.TESTS));
         dockToggle(view,"Agent Chat…",ToolWindowHost.Tab.AGENT);

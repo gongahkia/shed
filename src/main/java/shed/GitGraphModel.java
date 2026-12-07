@@ -62,7 +62,7 @@ final class GitGraphModel {
         }
         List<Commit> commits = parseHistory(result.stdout);
         List<Row> rows = graphRows(commits);
-        int laneCount = rows.stream().mapToInt(row -> Math.max(row.beforeLanes().size(), row.afterLanes().size())).max().orElse(0);
+        int laneCount = rows.stream().mapToInt(row -> Math.max(row.lane() + 1, Math.max(row.beforeLanes().size(), row.afterLanes().size()))).max().orElse(0);
         String detail = commits.isEmpty() ? "No commits." : commits.size() + " commit" + (commits.size() == 1 ? "" : "s") + ".";
         return new Snapshot(State.READY, root.getAbsolutePath(), rows, laneCount, detail);
     }
@@ -87,11 +87,10 @@ final class GitGraphModel {
             if (commit == null || commit.hash().isBlank()) continue;
             int lane = lanes.indexOf(commit.hash());
             if (lane < 0) {
-                lane = 0;
-                lanes.add(0, commit.hash());
+                lane = lanes.size();
             }
             List<String> before = List.copyOf(lanes);
-            lanes.remove(lane);
+            if (lane < lanes.size()) lanes.remove(lane);
             lanes.addAll(lane, commit.parents());
             deduplicate(lanes);
             List<String> after = List.copyOf(lanes);

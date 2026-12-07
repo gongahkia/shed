@@ -35,4 +35,17 @@ public class GitHubPullRequestDetailModelTest {
         assertTrue(truncated.error().contains("truncated"));
         assertTrue(truncated.error().contains("Retry safe: yes"));
     }
+    @Test
+    void selectsQuotedFilenameAndDeletedFilePatches() {
+        String spaced = "diff --git a/name with spaces b/name with spaces\n--- a/name with spaces\t\n+++ b/name with spaces\t\n@@ -1 +1 @@\n-a\n+b\n";
+        String deleted = "diff --git a/old b/old\n--- a/old\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n";
+        String quoted = "diff --git \"a/a\\tb\" \"b/a\\tb\"\n--- \"a/a\\tb\"\n+++ \"b/a\\tb\"\n@@ -1 +1 @@\n-a\n+b\n";
+        var detail = new GitHubPullRequestDetailModel.Detail("OPEN", "", "", "", "", "",
+            "", java.util.List.of(), spaced + deleted + quoted, "");
+        assertEquals(spaced, detail.patchFor("name with spaces"));
+        assertEquals(deleted, detail.patchFor("old"));
+        assertEquals(quoted, detail.patchFor("a\tb"));
+        assertTrue(detail.patchFor("missing").contains("unavailable"));
+    }
+
 }

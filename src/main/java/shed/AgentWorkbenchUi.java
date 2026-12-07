@@ -138,6 +138,8 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
             if(dialog instanceof OutlineDialog outline){
                 AgentUiTargets.collect(outline.getRootPane(),"outline",AgentUiPermission.NAVIGATE,targets);
                 add(targets,"outline.reveal","Reveal outline symbol",AgentUiPermission.NAVIGATE,v->outline.revealAgent());
+            }else if(editor.toolWindowHost.ownsSourceControlPopup(dialog)){
+                AgentUiTargets.collect(dialog.getRootPane(),"tool.git",AgentUiPermission.VCS,targets);
             }else{
                 AgentUiPermission permission=dialogPermissions.computeIfAbsent(dialog,d->d instanceof SettingsEditorDialog||d instanceof SettingsInspectorDialog||d instanceof KeymapInspectorDialog||d.getTitle().toLowerCase(Locale.ROOT).contains("theme")?AgentUiPermission.APPEARANCE:dialogPermission);
                 AgentUiTargets.collect(dialog.getRootPane(),"dialog."+AgentUiTargets.slug(dialog.getName()==null?dialog.getTitle():dialog.getName()),permission,targets);
@@ -145,7 +147,15 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
             targets.add(new AgentUiTarget("dialog.dismiss","Dismiss dialog",dialog.getRootPane(),AgentUiPermission.NAVIGATE,value->dialog.dispatchEvent(new WindowEvent(dialog,WindowEvent.WINDOW_CLOSING))));
             if(dialog.isModal())return unique(targets);
         }
-        for(MenuElement element:MenuSelectionManager.defaultManager().getSelectedPath())if(element instanceof JPopupMenu popup&&popup.isShowing()&&popup.getInvoker()!=null&&SwingUtilities.getWindowAncestor(popup.getInvoker())==editor)AgentUiTargets.collect(popup,"popup",AgentUiPermission.NAVIGATE,targets);
+        for (MenuElement element : MenuSelectionManager.defaultManager().getSelectedPath()) {
+            if (!(element instanceof JPopupMenu popup) || !popup.isShowing() || popup.getInvoker() == null) continue;
+            Window owner = SwingUtilities.getWindowAncestor(popup.getInvoker());
+            if (editor.toolWindowHost.ownsSourceControlPopup(owner)) {
+                AgentUiTargets.collect(popup, "popup", AgentUiPermission.VCS, targets);
+            } else if (owner == editor) {
+                AgentUiTargets.collect(popup, "popup", AgentUiPermission.NAVIGATE, targets);
+            }
+        }
         AgentUiTargets.collect(editor.getJMenuBar(),"menu",AgentUiPermission.NAVIGATE,targets);
         editor.inlineFindBar.ensureControls();
         AgentUiTargets.collect(editor.inlineFindBar,"find",AgentUiPermission.NAVIGATE,targets);

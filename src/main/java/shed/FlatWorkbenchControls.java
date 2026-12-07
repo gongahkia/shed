@@ -61,6 +61,10 @@ final class FlatWorkbenchControls {
                         pressedBackground = UIManager.getColor("shed.selection");
                         selectedBackground = pressedBackground;
                         selectedForeground = UIManager.getColor("List.selectionForeground");
+                        toolbarHoverBackground = UIManager.getColor("shed.raised");
+                        toolbarPressedBackground = selectedBackground;
+                        toolbarSelectedBackground = selectedBackground;
+                        toolbarSelectedForeground = selectedForeground;
                         installButtonBorder(button);
                     }
                 });

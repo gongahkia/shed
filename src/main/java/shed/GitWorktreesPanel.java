@@ -1,14 +1,15 @@
 package shed;
 
 import java.awt.BorderLayout;
-import java.awt.Dimension;
+import java.awt.Component;
+import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
-import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -16,7 +17,7 @@ import javax.swing.JSplitPane;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 
-final class GitRepositoryDialog extends JDialog {
+final class GitWorktreesPanel extends JPanel {
     interface Loader {
         GitRepositoryModel.Snapshot load(AsyncJobService.JobToken token);
         String createWorktree(String path, String branch, boolean createBranch, AsyncJobService.JobToken token);
@@ -35,63 +36,122 @@ final class GitRepositoryDialog extends JDialog {
     private final javax.swing.DefaultListModel<GitRepositoryModel.Stash> stashes = new javax.swing.DefaultListModel<>();
     private final JList<GitRepositoryModel.Worktree> worktreeList = new JList<>(worktrees);
     private final JList<GitRepositoryModel.Stash> stashList = new JList<>(stashes);
+    private final JButton open = button("Open Worktree", this::openWorktree);
+    private final JButton create = button("New Worktree…", this::newWorktree);
+    private final JButton stash = button("Stash Changes…", this::stashChanges);
+    private final JButton apply = button("Apply Stash", () -> applyStash(false));
+    private final JButton refreshButton = button("Refresh", this::refresh);
+    private JButton more;
+    private final JMenuItem remove = FlatWorkbenchControls.menuItem("Remove Worktree…", this::removeWorktree);
+    private final JMenuItem pop = FlatWorkbenchControls.menuItem("Pop Stash…", () -> applyStash(true));
+    private final JMenuItem drop = FlatWorkbenchControls.menuItem("Drop Stash…", this::dropStash);
     private int activeJob = -1;
+    private boolean available;
 
     static void showFor(Texteditor editor, Loader loader) {
-        GitRepositoryDialog dialog = new GitRepositoryDialog(editor, loader);
-        dialog.setVisible(true);
+        GitWorktreesPanel dialog = new GitWorktreesPanel(editor, loader);
+        SourceControlPanel.open(editor, SourceControlPanel.Section.REPOSITORY, dialog);
         dialog.refresh();
     }
 
-    private GitRepositoryDialog(Texteditor editor, Loader loader) {
-        super(editor, "Git Worktrees and Stashes", false);
+    private GitWorktreesPanel(Texteditor editor, Loader loader) {
+        super(new BorderLayout(8, 8));
         this.editor = editor;
         this.loader = loader;
-        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-        KeyboardFocusSupport.installEscape(getRootPane(), this::dispose);
-        setLayout(new BorderLayout(8, 8));
-        add(header(), BorderLayout.NORTH);
+        int inset = WorkbenchStyle.px(12);
+        setBorder(BorderFactory.createEmptyBorder(inset, inset, inset, inset));
+        repository.putClientProperty("html.disable", true);
+        state.putClientProperty("html.disable", true);
+        state.putClientProperty("shed.muted", true);
+        state.addPropertyChangeListener("text", event -> state.setToolTipText(state.getText()));
+        add(repository, BorderLayout.NORTH);
         add(content(), BorderLayout.CENTER);
         add(actions(), BorderLayout.SOUTH);
         worktreeList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         stashList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        WorkbenchStyle.emptyText(worktreeList, "No worktrees");
+        WorkbenchStyle.emptyText(stashList, "No stashes");
+        var renderer = new javax.swing.DefaultListCellRenderer() {
+            @Override public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                    boolean selected, boolean focused) {
+                putClientProperty("html.disable", true);
+                super.getListCellRendererComponent(list, value, index, selected, focused);
+                setBorder(BorderFactory.createEmptyBorder(WorkbenchStyle.px(5), WorkbenchStyle.px(8),
+                    WorkbenchStyle.px(5), WorkbenchStyle.px(8)));
+                if (value instanceof GitRepositoryModel.Worktree tree) {
+                    String name = new java.io.File(tree.path()).getName();
+                    String branch = tree.branch().isBlank() ? (tree.bare() ? "Bare" : "Detached HEAD")
+                        : tree.branch().replaceFirst("^refs/heads/", "");
+                    setText(GitChangesWorkbenchModel.safePath((name.isBlank() ? tree.path() : name) + " · " + branch));
+                    setToolTipText(GitChangesWorkbenchModel.safePath(tree.path()));
+                } else if (value instanceof GitRepositoryModel.Stash entry) {
+                    setText(GitChangesWorkbenchModel.safePath(entry.subject().isBlank() ? entry.reference() : entry.subject()));
+                    setToolTipText(GitChangesWorkbenchModel.safePath(entry.reference() + " · " + entry.createdAt()));
+                }
+                return this;
+            }
+        };
+        worktreeList.setCellRenderer(renderer);
+        stashList.setCellRenderer(renderer);
+        worktreeList.setToolTipText("");
+        stashList.setToolTipText("");
+        worktreeList.addListSelectionListener(event -> updateActions());
+        stashList.addListSelectionListener(event -> updateActions());
+        updateActions();
         AccessibilitySupport.describe(worktreeList, "Git worktrees", "Main and linked Git worktrees for this repository.");
         AccessibilitySupport.describe(stashList, "Git stashes", "Saved local Git stash entries.");
-        editor.editorUiController.prepareDialog(this, 860, 480);
-        pack();
-        WorkbenchToolWindowPlacement.restore(editor, this, WorkbenchLayout.SurfaceType.GIT, "repository-tools");
-    }
-
-    private JPanel header() {
-        JPanel panel = new JPanel(new GridLayout(2, 1));
-        panel.setBorder(BorderFactory.createEmptyBorder(8, 8, 0, 8));
-        panel.add(repository);
-        panel.add(state);
-        return panel;
     }
 
     private JSplitPane content() {
-        JScrollPane left = new JScrollPane(worktreeList);
-        left.setBorder(BorderFactory.createTitledBorder("Worktrees"));
-        JScrollPane right = new JScrollPane(stashList);
-        right.setBorder(BorderFactory.createTitledBorder("Stashes"));
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, right);
-        split.setResizeWeight(0.55);
+        var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
+            section("Worktrees", worktreeList, create, open), section("Stashes", stashList, stash, apply));
+        split.setResizeWeight(0.5);
         return split;
     }
 
-    private JPanel actions() {
-        JPanel panel = new JPanel();
-        panel.add(button("Refresh", this::refresh));
-        panel.add(button("Open Worktree", this::openWorktree));
-        panel.add(button("New Worktree…", this::newWorktree));
-        panel.add(button("Remove Worktree", this::removeWorktree));
-        panel.add(button("Stash Changes…", this::stashChanges));
-        panel.add(button("Apply Stash", () -> applyStash(false)));
-        panel.add(button("Pop Stash", () -> applyStash(true)));
-        panel.add(button("Drop Stash", this::dropStash));
-        panel.add(button("Close", this::dispose));
+    private JPanel section(String title, JList<?> list, JButton primary, JButton selectionAction) {
+        var panel = new JPanel(new BorderLayout(0, WorkbenchStyle.px(6)));
+        var label = new JLabel(title);
+        label.setLabelFor(list);
+        panel.add(label, BorderLayout.NORTH);
+        panel.add(new JScrollPane(list), BorderLayout.CENTER);
+        var actions = new JPanel(new WrappingFlowLayout(new FlowLayout(FlowLayout.LEADING, 4, 0)));
+        actions.add(primary);
+        actions.add(selectionAction);
+        panel.add(actions, BorderLayout.SOUTH);
         return panel;
+    }
+
+    private JPanel actions() {
+        var footer = new JPanel(new BorderLayout(0, WorkbenchStyle.px(6)));
+        footer.add(state, BorderLayout.NORTH);
+        var actions = new JPanel(new WrappingFlowLayout(new FlowLayout(FlowLayout.TRAILING, 4, 0)));
+        actions.add(refreshButton);
+        more = FlatWorkbenchControls.more(remove, pop, drop);
+        actions.add(more);
+        footer.add(actions, BorderLayout.CENTER);
+        return footer;
+    }
+
+    private void updateActions() {
+        var worktree = worktreeList.getSelectedValue();
+        boolean ready = available && activeJob < 0;
+        refreshButton.setEnabled(activeJob < 0);
+        create.setEnabled(ready);
+        stash.setEnabled(ready);
+        open.setVisible(worktree != null);
+        open.setEnabled(ready && worktree != null);
+        remove.setEnabled(ready && worktree != null && !worktree.main());
+        boolean stashSelected = ready && stashList.getSelectedValue() != null;
+        apply.setVisible(stashList.getSelectedValue() != null);
+        apply.setEnabled(stashSelected);
+        pop.setEnabled(stashSelected);
+        drop.setEnabled(stashSelected);
+        remove.setVisible(worktree != null && !worktree.main());
+        pop.setVisible(stashList.getSelectedValue() != null);
+        drop.setVisible(pop.isVisible());
+        more.setVisible(remove.isVisible() || pop.isVisible());
+        more.setEnabled(ready);
     }
 
     private void refresh() {
@@ -101,14 +161,24 @@ final class GitRepositoryDialog extends JDialog {
             if (!isDisplayable() || job.getId() != activeJob) return;
             activeJob = -1;
             if (job.getStatus() != AsyncJobService.Status.SUCCEEDED || result == null) {
+                available = false;
                 state.setText(error == null ? job.getErrorMessage() : error.getMessage());
+                updateActions();
                 return;
             }
-            repository.setText(result.root().isBlank() ? "Repository: unavailable" : "Repository: " + result.root());
+            available = result.available();
+            repository.setText(result.root().isBlank() ? "Repository unavailable" : GitChangesWorkbenchModel.safePath(result.root()));
+            repository.setToolTipText(result.root());
             state.setText(result.detail());
-            worktrees.clear(); result.worktrees().forEach(worktrees::addElement);
-            stashes.clear(); result.stashes().forEach(stashes::addElement);
+            var selectedWorktree = worktreeList.getSelectedValue();
+            var selectedStash = stashList.getSelectedValue();
+            worktrees.clear(); worktrees.addAll(result.worktrees());
+            stashes.clear(); stashes.addAll(result.stashes());
+            if (selectedWorktree != null) worktreeList.setSelectedValue(selectedWorktree, true);
+            if (selectedStash != null) stashList.setSelectedValue(selectedStash, true);
+            updateActions();
         });
+        updateActions();
     }
 
     private void openWorktree() {
@@ -118,8 +188,8 @@ final class GitRepositoryDialog extends JDialog {
     }
 
     private void newWorktree() {
-        JTextField path = new JTextField();
-        JTextField branch = new JTextField();
+        JTextField path = FlatWorkbenchControls.textField(null);
+        JTextField branch = FlatWorkbenchControls.textField(null);
         JCheckBox create = new JCheckBox("Create a new branch", true);
         JPanel form = new JPanel(new GridLayout(3, 2, 6, 6));
         form.add(new JLabel("New folder path:")); form.add(path);
@@ -167,6 +237,7 @@ final class GitRepositoryDialog extends JDialog {
         activeJob = editor.asyncJobService.submit(label, action::run, (job, result, error) -> {
             if (!isDisplayable() || job.getId() != activeJob) return;
             activeJob = -1;
+            updateActions();
             state.setText(error == null ? (result == null ? job.getErrorMessage() : result) : error.getMessage());
             if (job.getStatus() == AsyncJobService.Status.SUCCEEDED && actionSucceeded(result)) {
                 editor.refreshGitGutter();
@@ -174,6 +245,7 @@ final class GitRepositoryDialog extends JDialog {
                 refresh();
             }
         });
+        updateActions();
     }
 
     private boolean confirm(String message) {
@@ -187,6 +259,6 @@ final class GitRepositoryDialog extends JDialog {
             && !result.startsWith("Invalid ") && !result.startsWith("Stash ");
     }
 
-    private static JButton button(String text, Runnable action) { JButton button = new JButton(text); button.addActionListener(event -> action.run()); return button; }
+    private static JButton button(String text, Runnable action) { JButton button = FlatWorkbenchControls.button(text); button.addActionListener(event -> action.run()); return button; }
     @FunctionalInterface private interface AsyncAction { String run(AsyncJobService.JobToken token); }
 }

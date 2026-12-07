@@ -33,6 +33,17 @@ final class GitHunkNavigation {
         return hunks;
     }
 
+    static String patchAt(String diff, int index) {
+        if (index < 0) return null;
+        String[] sections = diff.split("(?m)(?=^@@ )");
+        if (index >= sections.length - 1 || !sections[0].startsWith("diff --git ")
+                || sections[0].contains("\nnew file mode ") || sections[0].contains("\ndeleted file mode ")
+                || sections[index + 1].contains("\ndiff --git ")) return null;
+        // Patch-only staging must not carry a mode change from the file header.
+        String header = sections[0].replaceAll("(?m)^(?:old|new) mode [^\n]*\n", "");
+        return header + sections[index + 1];
+    }
+
     private static int number(String value) {
         return Integer.parseInt(value);
     }

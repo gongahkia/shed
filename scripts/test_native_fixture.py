@@ -305,7 +305,7 @@ class BenchmarkAdmissionTest(unittest.TestCase):
             'AgentChatTranscriptTest',
             'FileExplorerSidebarTest',
             'WorkbenchDocksTest',
-            'LocalHistoryStoreTest','ShortcutEditingTest','OutlineSidebarTest','ScmWorkbenchModelTest','ScmWorkbenchServiceTest','ScmChangesPanelTest','GitSidebarContextTest',
+            'LocalHistoryStoreTest','ShortcutEditingTest','OutlineSidebarTest','GitSidebarContextTest',
             'ToolReportPanelTest',
             'ReadOnlyComparisonPanelTest',
 

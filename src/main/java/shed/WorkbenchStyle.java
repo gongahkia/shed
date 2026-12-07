@@ -10,6 +10,12 @@ import javax.swing.tree.TreePath;
 
 /** Shared Swing delegates and metrics. Uses the active ConfigManager palette, not a second theme system. */
 public final class WorkbenchStyle {
+    static javax.swing.table.DefaultTableCellRenderer plainCellRenderer() {
+        var renderer = new javax.swing.table.DefaultTableCellRenderer();
+        renderer.putClientProperty("html.disable", true);
+        return renderer;
+    }
+
     private WorkbenchStyle() { }
 
     static void install(ConfigManager config) {

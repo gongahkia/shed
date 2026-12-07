@@ -204,7 +204,7 @@ public final class InterfaceGalleryProbe {
             editor.getCurrentBuffer().getContent().split("\n", -1)), ignored -> { }, true);
         edt(() -> { selectSource(); return null; });
 
-        dialog("git-graph", () -> GitGraphDialog.showFor(editor, token -> graphFixture()), ignored -> { }, true);
+        dialog("git-graph", () -> editor.handleGitCommand("history"), ignored -> { }, true);
         dialog("command-palette", () -> editor.paletteController.showCommandPalette(), dialog -> {
             descendants(dialog, JTextField.class).getFirst().setText("theme");
         }, true);

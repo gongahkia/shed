@@ -14,7 +14,7 @@ Shed is a local Java desktop editor with IDE-oriented tooling: LSP/DAP bridges, 
 | Languages | Built-in lexical file types, snippets, local outlines, user-configured LSP, semantic tokens, and selected managed language installs. | No third-party grammar or language contribution API. |
 | Debugging | Explicit DAP sessions, breakpoints, stack/variables, built-in starter profiles, and bounded `launch.json` compatibility. | Adapters must already be installed/configured. |
 | Tasks and tests | Validated local tasks, common test adapters, explicit remote/Dev Container execution, and bounded VS Code task import. | No task provider or automatic remote worker. |
-| Source control | Git workbench, GitHub review consent flow, and built-in Mercurial/Subversion actions. | No SCM provider framework. |
+| Source control | Git workspace and GitHub review consent flow. | No SCM provider framework. |
 | Docker | Themed workbench for local containers, images, volumes, and networks; it includes inspection, lifecycle, logs, stats, exec/PTY, image pull/run, resource creation, and direct-argv advanced Docker commands. | Docker CLI/daemon and lifecycle remain user-owned; no registry, cloud, Kubernetes, or marketplace surface. |
 | Dev Containers | Explicit `devcontainer` build, up, run-user-commands, stop, down, connect, exec, terminal, and task routing. | Requires an installed local CLI and project `devcontainer.json`; no implicit rebuild. |
 | Remote workspaces | Git/SSH/Docker/WSL local mirrors; explicit pull/push/exec/terminal/use, SSH bootstrap, reconnect, loopback forwards, and optional session-only automatic pull. | No remote extension host, host agent install, automatic push/conflict resolution, persisted session, or background remote execution service. |

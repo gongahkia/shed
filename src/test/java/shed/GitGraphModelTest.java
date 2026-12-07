@@ -39,4 +39,16 @@ public class GitGraphModelTest {
         assertEquals(List.of("root"), rows.getLast().beforeLanes());
         assertTrue(rows.getLast().afterLanes().isEmpty());
     }
+
+    @Test
+    void keepsExistingLanesAlignedWhenAnUnmergedBranchAppears() {
+        var rows = GitGraphModel.graphRows(List.of(
+            new GitGraphModel.Commit("main", List.of("root"), "main", "", "", ""),
+            new GitGraphModel.Commit("topic", List.of("root"), "topic", "", "", ""),
+            new GitGraphModel.Commit("root", List.of(), "", "", "", "")
+        ));
+        assertEquals(rows.getFirst().afterLanes(), rows.get(1).beforeLanes());
+        assertEquals(1, rows.get(1).lane());
+        assertEquals(List.of("root"), rows.get(1).afterLanes());
+    }
 }

@@ -5,7 +5,36 @@ import java.util.List;
 
 final class GitHubPullRequestDetailModel {
     record Detail(String state, String author, String updatedAt, String additions, String deletions, String changedFiles, String body,
-        List<String> files, String patch, String error) {
+        List<String> files, String patch, String error, String conversation, String commits, String diffNotice, String head) {
+        Detail(String state, String author, String updatedAt, String additions, String deletions, String changedFiles,
+               String body, List<String> files, String patch, String error) {
+            this(state, author, updatedAt, additions, deletions, changedFiles, body, files, patch, error, "", "", "", "");
+        }
+
+        Detail withView(String conversation, String commits, String patch, String diffNotice, String head) {
+            return new Detail(state, author, updatedAt, additions, deletions, changedFiles, body, files, patch, error,
+                conversation, commits, diffNotice, head);
+        }
+
+        String patchFor(String path) {
+            for (var block : patch.split("(?m)(?=^diff --git )")) {
+                var header = block.split("(?m)^@@", 2)[0];
+                if (header.lines().anyMatch(line -> pathMatches(line, "+++ ", "b/" + path)
+                    || pathMatches(line, "rename to ", path)
+                    || pathMatches(line, "copy to ", path)
+                    || header.contains("+++ /dev/null") && pathMatches(line, "--- ", "a/" + path)
+                    || line.equals("diff --git a/" + path + " b/" + path))) return block;
+            }
+            return "A separate patch is unavailable for this file. Choose All changed files to inspect the full patch.";
+        }
+        private static boolean pathMatches(String line, String prefix, String path) {
+            if (!line.startsWith(prefix)) return false;
+            String value = line.substring(prefix.length());
+            if (value.endsWith("\t")) value = value.substring(0, value.length() - 1);
+            if (value.startsWith("\"")) value = org.eclipse.jgit.util.QuotedString.GIT_PATH.dequote(value);
+            return path.equals(value);
+        }
+
         Detail {
             state = state == null ? "" : state;
             author = author == null ? "" : author;

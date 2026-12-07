@@ -1,52 +1,174 @@
 package shed;
 
-import java.awt.*;
+import java.awt.BorderLayout;
+import java.awt.CardLayout;
+import com.formdev.flatlaf.FlatClientProperties;
 import java.nio.file.Path;
-import java.util.*;
-import javax.swing.*;
-import static shed.ScmWorkbenchModel.*;
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.Set;
+import javax.swing.BorderFactory;
+import javax.swing.ButtonGroup;
+import javax.swing.ButtonModel;
+import javax.swing.JPanel;
 
-/** One source-control dock, with the existing Git workbench preserved as its Git page. */
 final class SourceControlPanel implements ToolWindowHost.ToolSurface {
+    enum Section {
+        WORKING_COPY("Working Copy", "git changes"), HISTORY("History", "git history"),
+        COMPARE("Compare", "git diff"), PULL_REQUESTS("Pull Requests", "github prs"),
+        BRANCHES("Branches", "git branches"), REPOSITORY("Worktrees & Stashes", "git worktrees"),
+        REMOTES("Remotes", "git remote"), CONFLICTS("Conflicts", "git conflicts"),
+        HUNKS("Diff Hunks", "git hunks"), REFLOG("Reflog", "git reflog");
+
+        final String label;
+        final String command;
+        Section(String label, String command) { this.label = label; this.command = command; }
+    }
+
     private final Texteditor editor;
-    private final JPanel panel=new JPanel(new BorderLayout(4,4)),pages=new JPanel(new CardLayout());
-    private final JComboBox<Provider> providers=new JComboBox<>(Provider.values());
+    private final JPanel panel = new JPanel(new BorderLayout());
+    private final CardLayout layout = new CardLayout();
+    private final JPanel pages = new JPanel(layout);
     private final GitChangesToolPanel git;
-    private final ScmChangesPanel nativeScm;
-    private boolean selecting,explicit,closed;
-    private long generation;
-    private int job=-1;
-    private Path project;
-    private long workspace=-1;
-    SourceControlPanel(Texteditor editor,ToolWindowHost host){
-        this.editor=editor;git=new GitChangesToolPanel(editor,host);nativeScm=new ScmChangesPanel(editor);
-        var heading=new JPanel(new BorderLayout(6,0));var label=new JLabel("Version control");label.setLabelFor(providers);heading.add(label,BorderLayout.WEST);heading.add(providers);var detect=new JButton("Detect");detect.setToolTipText("Detect working copies for this project");detect.addActionListener(e->{explicit=false;refresh();});heading.add(detect,BorderLayout.EAST);panel.add(heading,BorderLayout.NORTH);
-        providers.setName("scm.provider");AccessibilitySupport.describe(providers,"Version control provider","Git, Mercurial or Subversion. Each provider has its own working-copy actions.");
-        pages.add(git.component(),"git");pages.add(nativeScm.component(),"native");panel.add(pages);
-        providers.addActionListener(e->{if(selecting||closed)return;if(nativeScm.busy()){selecting=true;providers.setSelectedItem(currentProvider);selecting=false;editor.showMessage("Finish or Cancel the active source-control operation before switching providers.");return;}explicit=true;currentProvider=(Provider)providers.getSelectedItem();refresh();});
-    }
-    private Provider currentProvider=Provider.GIT;
-    @Override public JPanel component(){return panel;}
-    @Override public void focus(){if(currentProvider==Provider.GIT)git.focus();else nativeScm.focus();}
-    @Override public void refreshAppearance(){git.refreshAppearance();nativeScm.refreshAppearance();}
-    GitChangesToolPanel git(){
-        if(nativeScm.busy()){editor.showMessage("Finish or Cancel the active source-control operation before switching providers.");return git;}
-        explicit=true;currentProvider=Provider.GIT;selecting=true;providers.setSelectedItem(Provider.GIT);selecting=false;((CardLayout)pages.getLayout()).show(pages,"git");return git;
-    }
-    void select(Provider provider){if(nativeScm.busy()){editor.showMessage("Finish or Cancel the active source-control operation first.");return;}explicit=true;currentProvider=provider;selecting=true;providers.setSelectedItem(provider);selecting=false;refresh();}
-    @Override public void refresh(){
-        if(closed)return;Path next=editor.workspaceController.activeRoot();long version=editor.workspaceRoots.generation();
-        if(!Objects.equals(project,next)||workspace!=version){explicit=false;project=next;workspace=version;nativeScm.context(currentProvider,null,next,version);}
-        if(nativeScm.busy())return;if(job>=0)editor.asyncJobService.cancel(job);long request=++generation;Provider preferred=currentProvider;
-        job=editor.asyncJobService.submit("Detect source control",token->{var roots=new EnumMap<Provider,Path>(Provider.class);for(var p:Provider.values()){if(token.isCancelled())break;try{Path root=discover(next,p);if(root!=null)roots.put(p,root);}catch(java.io.IOException invalid){if(p==preferred&&p!=Provider.GIT)throw invalid;}}return roots;},(j,roots,error)->{
-            if(closed||request!=generation||workspace!=editor.workspaceRoots.generation()||!Objects.equals(project,editor.workspaceController.activeRoot()))return;job=-1;
-            if(error!=null){nativeScm.context(preferred,null,project,workspace);((CardLayout)pages.getLayout()).show(pages,"native");editor.showMessage("Repository detection failed: "+error.getMessage());return;}
-            Provider selected=explicit?currentProvider:roots.containsKey(Provider.GIT)?Provider.GIT:roots.containsKey(Provider.MERCURIAL)?Provider.MERCURIAL:roots.containsKey(Provider.SUBVERSION)?Provider.SUBVERSION:currentProvider;
-            currentProvider=selected;selecting=true;providers.setSelectedItem(selected);selecting=false;
-            if(selected==Provider.GIT){nativeScm.context(selected,null,project,workspace);((CardLayout)pages.getLayout()).show(pages,"git");git.refresh();}
-            else {((CardLayout)pages.getLayout()).show(pages,"native");nativeScm.context(selected,roots.get(selected),project,workspace);}
+    private final Map<Section, java.io.File> sectionRoots = new EnumMap<>(Section.class);
+    private final Map<Section, JPanel> sections = new EnumMap<>(Section.class);
+    private final Map<Section, ButtonModel> buttons = new EnumMap<>(Section.class);
+    private final ButtonGroup navigation = new ButtonGroup();
+    private final javax.swing.JComboBox<String> style;
+    private Section selected = Section.WORKING_COPY;
+
+    SourceControlPanel(Texteditor editor, ToolWindowHost host) {
+        this.editor = editor;
+        git = new GitChangesToolPanel(editor, host);
+        var sidebar = new JPanel();
+        sidebar.setLayout(new javax.swing.BoxLayout(sidebar, javax.swing.BoxLayout.Y_AXIS));
+        int inset = WorkbenchStyle.px(8);
+        sidebar.setBorder(BorderFactory.createEmptyBorder(inset, inset, inset, inset));
+        for (var section : Section.values()) {
+            if (section == Section.BRANCHES || section == Section.CONFLICTS) {
+                sidebar.add(javax.swing.Box.createVerticalStrut(WorkbenchStyle.px(10)));
+            }
+            var button = FlatWorkbenchControls.toggle(section.label);
+            button.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_TOOLBAR_BUTTON);
+            button.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+            button.setHorizontalAlignment(javax.swing.SwingConstants.LEADING);
+            button.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, WorkbenchStyle.px(34)));
+            button.setMinimumSize(new java.awt.Dimension(0, WorkbenchStyle.px(34)));
+            button.addActionListener(event -> {
+                boolean cached = sections.containsKey(section) && section != Section.PULL_REQUESTS
+                    && java.util.Objects.equals(sectionRoots.get(section), editor.resolveGitRoot());
+                boolean savedReview = section == Section.PULL_REQUESTS && sections.containsKey(section)
+                    && editor.configManager.getGitHubReviewEnabled()
+                    && java.util.Objects.equals(sectionRoots.get(section), editor.resolveGitRoot());
+                if (cached || savedReview) {
+                    select(section, null);
+                } else {
+                    String message = editor.executeCommand(section.command);
+                    // Consent can be declined or a capability disabled.
+                    navigation.setSelected(buttons.get(selected), true);
+                    if (message != null && !message.isBlank()) editor.showMessage(message);
+                }
+            });
+            navigation.add(button);
+            buttons.put(section, button.getModel());
+            sidebar.add(button);
+        }
+        var sidebarScroll = new javax.swing.JScrollPane(sidebar);
+        sidebarScroll.setBorder(BorderFactory.createEmptyBorder());
+        sidebarScroll.setHorizontalScrollBarPolicy(javax.swing.JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        style = new javax.swing.JComboBox<>(java.util.Arrays.stream(DiffStyle.values()).map(value -> value.label).toArray(String[]::new));
+        style.setSelectedIndex(editor.configManager.getDiffStyle().ordinal());
+        style.putClientProperty(AgentUiTargets.PERMISSION, AgentUiPermission.APPEARANCE);
+        AccessibilitySupport.describe(style, "Diff style", "Choose Amp-style alignment or the conventional Git diff.");
+        style.addActionListener(event -> {
+            var choice = DiffStyle.values()[style.getSelectedIndex()];
+            if (choice == editor.configManager.getDiffStyle()) return;
+            try {
+                editor.configManager.setAndPersist(DiffStyle.KEY, choice.value);
+                refreshDiff();
+            } catch (java.io.IOException error) {
+                style.setSelectedIndex(editor.configManager.getDiffStyle().ordinal());
+                editor.showMessage("Unable to save diff style: " + error.getMessage());
+            }
         });
+        var controls = new JPanel(new BorderLayout(0, inset));
+        var preference = new JPanel(new BorderLayout());
+        preference.setBorder(BorderFactory.createEmptyBorder(0, inset, inset, inset));
+        preference.add(style);
+        controls.setBorder(new javax.swing.border.AbstractBorder() {
+            @Override public java.awt.Insets getBorderInsets(java.awt.Component component, java.awt.Insets insets) {
+                insets.set(0, 0, 0, 1);
+                return insets;
+            }
+            @Override public void paintBorder(java.awt.Component component, java.awt.Graphics graphics,
+                    int x, int y, int width, int height) {
+                graphics.setColor(javax.swing.UIManager.getColor("shed.border"));
+                graphics.drawLine(x + width - 1, y, x + width - 1, y + height - 1);
+            }
+        });
+        controls.add(sidebarScroll, BorderLayout.CENTER);
+        controls.add(preference, BorderLayout.SOUTH);
+        panel.add(controls, BorderLayout.WEST);
+        panel.add(pages, BorderLayout.CENTER);
+        pages.add(git.component(), Section.WORKING_COPY.name());
+        navigation.setSelected(buttons.get(selected), true);
     }
-    void observeExternalChanges(Path root,Set<String> recent){git.observeExternalChanges(root,recent);if(currentProvider!=Provider.GIT)nativeScm.observedChanges();}
-    @Override public void close(){closed=true;generation++;if(job>=0)editor.asyncJobService.cancel(job);git.close();nativeScm.close();}
+
+    static ChangeDiffView diffView() {
+        var view = new ChangeDiffView();
+        view.putClientProperty("shed.git.diffTypography", true);
+        view.putClientProperty(javax.swing.JEditorPane.HONOR_DISPLAY_PROPERTIES, true);
+        return view;
+    }
+
+    static void open(Texteditor editor, Section section, JPanel page) {
+        if (editor.toolWindowHost == null) return;
+        var host = editor.toolWindowHost;
+        host.sourceControlPanel().select(section, page);
+        host.showTab(ToolWindowHost.Tab.GIT);
+    }
+
+    void select(Section section, JPanel page) {
+        if (page != null) {
+            page.putClientProperty("shed.agent.disabled", true);
+            sectionRoots.put(section, editor.resolveGitRoot());
+            var previous = sections.put(section, page);
+            if (previous != null) pages.remove(previous);
+            pages.add(page, section.name());
+            editor.editorUiController.applyUiTheme(page);
+            editor.editorUiController.applyUiFont(page);
+        }
+        selected = section;
+        style.setVisible(section == Section.WORKING_COPY || section == Section.HISTORY || section == Section.COMPARE
+            || section == Section.PULL_REQUESTS || section == Section.HUNKS);
+        navigation.setSelected(buttons.get(section), true);
+        if (section == Section.WORKING_COPY || section == Section.HISTORY) {
+            git.setHistoryVisible(section == Section.HISTORY);
+            layout.show(pages, Section.WORKING_COPY.name());
+        } else {
+            layout.show(pages, section.name());
+        }
+        pages.revalidate();
+        pages.repaint();
+    }
+
+    @Override public JPanel component() { return panel; }
+    @Override public void focus() { if (isGitPage()) git.focus(); }
+    @Override public void refreshAppearance() {
+        style.setSelectedIndex(editor.configManager.getDiffStyle().ordinal());
+        git.refreshAppearance();
+    }
+    @Override public void refresh() { if (isGitPage()) git.refresh(); }
+    GitChangesToolPanel git() { return git; }
+
+    private void refreshDiff() {
+        git.reloadDiff();
+        if (sections.get(selected) instanceof GitComparisonPanel comparison) comparison.reloadDiff();
+        if (sections.get(selected) instanceof GitHunksPanel hunks) hunks.reloadDiff();
+        if (sections.get(selected) instanceof GitHubPullRequestsPanel pullRequests) pullRequests.loadDetails();
+    }
+
+    private boolean isGitPage() { return selected == Section.WORKING_COPY || selected == Section.HISTORY; }
+    void observeExternalChanges(Path root, Set<String> recent) { git.observeExternalChanges(root, recent); }
+    @Override public void close() { git.close(); }
 }

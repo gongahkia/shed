@@ -39,8 +39,12 @@ public final class AgentWorkflowDesktopProbe {
         return (WorkspaceBridgeServer)field.get(owner.get(editor));
     }
     private static void capture(String name) throws Exception {
+        capture(name, editor::getRootPane);
+    }
+    private static void capture(String name, java.util.function.Supplier<JRootPane> surface) throws Exception {
         edt(()->{
-            check(editor.isShowing(),"Workbench is not showing");var root=editor.getRootPane();
+            var root=surface.get();
+            check(root!=null&&root.isShowing(),"Workbench is not showing");
             check(root.getWidth()>0&&root.getHeight()>0,"Workbench geometry unavailable");
             root.paintImmediately(root.getVisibleRect());
             var image=SwingComponentCapture.capture(root,0,0,root.getWidth(),root.getHeight(),16_000_000);
@@ -113,12 +117,12 @@ public final class AgentWorkflowDesktopProbe {
         // the Git state remains M while its selected patch changes twice
         Files.writeString(project.resolve("Welcome.txt"),"Git page first\n");
         edt(()->{editor.toolWindowHost.showTab(ToolWindowHost.Tab.GIT);return null;});
-        await(()->{var table=find(editor.getRootPane(),JTable.class,"git.changeFiles");if(table==null)return false;for(int row=0;row<table.getRowCount();row++)if(String.valueOf(table.getValueAt(row,2)).equals("Welcome.txt")){table.setRowSelectionInterval(row,row);return true;}return false;},15);
-        await(()->find(editor.getRootPane(),JTextPane.class,"git.changeDiff").getText().contains("Git page first"),10);
+        await(()->{var table=find(editor.toolWindowHost.gitPanel().component(),JTable.class,"git.changeFiles");if(table==null)return false;for(int row=0;row<table.getRowCount();row++)if(String.valueOf(table.getValueAt(row,2)).equals("Welcome.txt")){table.setRowSelectionInterval(row,row);return true;}return false;},15);
+        await(()->find(editor.toolWindowHost.gitPanel().component(),JTextPane.class,"git.changeDiff").getText().contains("Git page first"),10);
         Files.writeString(project.resolve("Welcome.txt"),"Git page second\n");
-        await(()->find(editor.getRootPane(),JTextPane.class,"git.changeDiff").getText().contains("Git page second"),15);
-        capture("17-git-summary-refreshed-patch");events.add(Map.of("phase","git_same_status_patch_refresh","exact",true));
-        edt(()->{editor.activateEditorPane(modelPane);modelPane.getTextArea().requestFocusInWindow();editor.toolWindowHost.watchAgentChanges("stop","Codex");return null;});
+        await(()->find(editor.toolWindowHost.gitPanel().component(),JTextPane.class,"git.changeDiff").getText().contains("Git page second"),15);
+        capture("17-git-summary-refreshed-patch", () -> SwingUtilities.getRootPane(editor.toolWindowHost.gitPanel().component()));events.add(Map.of("phase","git_same_status_patch_refresh","exact",true));
+        edt(()->{editor.toolWindowHost.dismissPopup(ToolWindowHost.Tab.GIT);editor.activateEditorPane(modelPane);modelPane.getTextArea().requestFocusInWindow();editor.toolWindowHost.watchAgentChanges("stop","Codex");return null;});
     }
     private static void qualifyEditorFirst(Path project)throws Exception {
         edt(()->{

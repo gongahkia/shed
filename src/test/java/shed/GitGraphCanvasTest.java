@@ -29,7 +29,7 @@ class GitGraphCanvasTest {
             ConfigManager config = new ConfigManager();
             SwingUtilities.invokeAndWait(() -> {
                 AtomicReference<GitGraphModel.Commit> selected = new AtomicReference<>();
-                GitGraphDialog.GraphCanvas graph = new GitGraphDialog.GraphCanvas(config,
+                GitGraphCanvas graph = new GitGraphCanvas(config,
                     () -> new Font(Font.DIALOG, Font.PLAIN, UiZoom.scale(13, config.getUiZoom())), selected::set);
                 List<GitGraphModel.Commit> commits = new ArrayList<>();
                 for (int i = 0; i < 30; i++) commits.add(new GitGraphModel.Commit("commit" + i,
@@ -67,11 +67,11 @@ class GitGraphCanvasTest {
         }
     }
 
-    private static void click(GitGraphDialog.GraphCanvas graph, int y) {
+    private static void click(GitGraphCanvas graph, int y) {
         graph.dispatchEvent(new MouseEvent(graph, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0, 20, y, 1, false));
     }
 
-    private static BufferedImage paint(GitGraphDialog.GraphCanvas graph) {
+    private static BufferedImage paint(GitGraphCanvas graph) {
         BufferedImage image = new BufferedImage(graph.getWidth(), graph.getHeight(), BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = image.createGraphics();
         try {

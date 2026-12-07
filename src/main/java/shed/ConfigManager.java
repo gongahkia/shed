@@ -1506,6 +1506,25 @@ public class ConfigManager {
         return GitHubReviewConsent.from(getBoolean("github.review.enabled", DEFAULT_GITHUB_REVIEW_ENABLED), getGitHubReviewConsentGranted());
     }
 
+    void grantGitHubReviewConsent() throws IOException {
+        var consent = Map.of("github.review.enabled", "true", "github.review.consent.granted", "true");
+        var previous = new HashMap<String, String>();
+        consent.forEach((key, value) -> previous.put(key, persistedConfig.put(key, value)));
+        try {
+            writeConfigFile();
+        } catch (IOException error) {
+            previous.forEach((key, value) -> {
+                if (value == null) persistedConfig.remove(key);
+                else persistedConfig.put(key, value);
+            });
+            throw error;
+        }
+        consent.forEach((key, value) -> {
+            config.put(key, value);
+            settings.applyRuntime(key, value);
+        });
+    }
+
     public boolean getUpdatesEnabled() {
         return getUpdateConsent().enabled();
     }

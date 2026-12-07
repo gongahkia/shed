@@ -1664,10 +1664,10 @@ public class TexteditorSwingIntegrationTest {
             });
             assertSame(source, onEdt(editor::getCurrentBuffer));
             assertEquals(bufferCount, onEdt(() -> editor.buffers.size()));
-            assertTrue(onEdt(() -> Arrays.stream(editor.getOwnedWindows())
-                .anyMatch(window -> window instanceof ShedInformationDialog dialog && dialog.isDisplayable())));
-            assertTrue(onEdt(() -> Arrays.stream(editor.getOwnedWindows())
-                .anyMatch(window -> window instanceof GitBranchesDialog dialog && dialog.isDisplayable())));
+            assertEquals(1L, onEdt(() -> Arrays.stream(editor.getOwnedWindows())
+                .filter(editor.toolWindowHost::ownsSourceControlPopup).filter(Window::isShowing).count()));
+            assertTrue(onEdt(() -> descendants(editor.toolWindowHost.sourceControlPanel().component(), GitBranchesPanel.class)
+                .stream().anyMatch(java.awt.Component::isShowing)));
         } finally {
             disposeEditor(editor);
         }
@@ -2507,10 +2507,10 @@ public class TexteditorSwingIntegrationTest {
         Files.writeString(file, "history\n", StandardCharsets.UTF_8);
 
         Texteditor editor = createEditor(home, file);
-        GitHistoryRemoteDialog dialog = null;
+        GitRemotesPanel dialog = null;
         try {
             dialog = onEdt(() -> {
-                GitHistoryRemoteDialog.showFor(editor, new GitHistoryRemoteDialog.Loader() {
+                GitRemotesPanel.showFor(editor, new GitRemotesPanel.Loader() {
                     @Override public GitHistoryModel.Snapshot load(AsyncJobService.JobToken token) {
                         return new GitHistoryModel.Snapshot(GitHistoryModel.State.READY, tempDir.toString(), List.of(), List.of("origin"), "Ready");
                     }
@@ -2519,12 +2519,12 @@ public class TexteditorSwingIntegrationTest {
                         return new GitHistoryModel.RemoteResult(action, true, "Done");
                     }
                 });
-                return Arrays.stream(Window.getWindows()).filter(GitHistoryRemoteDialog.class::isInstance)
-                    .map(GitHistoryRemoteDialog.class::cast).filter(Window::isDisplayable).findFirst().orElseThrow();
+                return descendants(editor.toolWindowHost.sourceControlPanel().component(), GitRemotesPanel.class)
+                    .stream().filter(java.awt.Component::isShowing).findFirst().orElseThrow();
             });
-            GitHistoryRemoteDialog shown = dialog;
+            GitRemotesPanel shown = dialog;
 
-            assertEquals(editor.configManager.getNormalColor(), onEdt(() -> shown.getContentPane().getBackground()));
+            assertEquals(editor.configManager.getNormalColor(), onEdt(() -> shown.getBackground()));
             assertTrue(onEdt(() -> descendants(shown, javax.swing.JList.class).stream()
                 .allMatch(list -> editor.configManager.getFloatingSurfaceColor().equals(list.getBackground()))));
             assertTrue(onEdt(() -> descendants(shown, javax.swing.JTextArea.class).stream()
@@ -2533,13 +2533,11 @@ public class TexteditorSwingIntegrationTest {
             assertEquals(editor.configManager.getNormalColor(), onEdt(() -> UIManager.getColor("FileChooser.background")));
 
             assertEquals("Theme set to dracula", onEdt(() -> editor.setThemeFromCommand("dracula")));
-            assertEquals(editor.configManager.getNormalColor(), onEdt(() -> shown.getContentPane().getBackground()));
+            assertEquals(editor.configManager.getNormalColor(), onEdt(() -> shown.getBackground()));
             assertTrue(onEdt(() -> descendants(shown, javax.swing.JButton.class).stream()
                 .allMatch(button -> editor.configManager.getEditorForeground().equals(button.getForeground()))));
-            assertFalse(onEdt(() -> Color.WHITE.equals(shown.getContentPane().getBackground())));
+            assertFalse(onEdt(() -> Color.WHITE.equals(shown.getBackground())));
         } finally {
-            GitHistoryRemoteDialog currentDialog = dialog;
-            if (currentDialog != null) onEdt(() -> { currentDialog.dispose(); return null; });
             disposeEditor(editor);
         }
     }

@@ -765,7 +765,7 @@ final class PaneBufferController {
 
         if (editor.buffers.size() == 1) {
             if (DocumentLifecycle.needsDiscardConfirmation(buffer, force)) {
-                int result = editor.confirmDiscardChanges("Close the last buffer and quit anyway?");
+                int result = editor.confirmDiscardChanges(buffer.getDisplayName(), "Discard and Quit");
                 if (!DocumentLifecycle.discardConfirmed(result)) {
                     return "Buffer close cancelled";
                 }
@@ -866,7 +866,7 @@ final class PaneBufferController {
             return deleteBuffer(force);
         }
         if (DocumentLifecycle.needsDiscardConfirmation(buffer, force)) {
-            int result = editor.confirmDiscardChanges("Close the last buffer anyway?");
+            int result = editor.confirmDiscardChanges(buffer.getDisplayName(), "Discard and Close");
             if (!DocumentLifecycle.discardConfirmed(result)) {
                 return "Buffer close cancelled";
             }

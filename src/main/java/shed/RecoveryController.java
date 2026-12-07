@@ -185,27 +185,26 @@ final class RecoveryController {
         if (buffer == null || buffer.getFile() == null) {
             return;
         }
+        File source = buffer.getFile();
+        long revision = buffer.documentRevision();
+        ConflictObservation before = observeConflict(buffer, state);
         editor.reloadPromptActive = true;
-        String[] options = {"Keep Mine", "Reload Theirs", "View Both", "Save Mine As"};
-        int result = JOptionPane.showOptionDialog(
-            editor,
-            externalStateDescription(state) + " while modified in editor:\n"
-                + buffer.getDisplayName()
-                + "\nChoose how to resolve this conflict.",
-            "External Change Conflict",
-            JOptionPane.DEFAULT_OPTION,
-            JOptionPane.WARNING_MESSAGE,
-            null,
-            options,
-            options[0]
-        );
-        editor.reloadPromptActive = false;
+        ExternalFilePreviewDialog.Decision decision;
+        try {
+            decision = ExternalFilePreviewDialog.resolve(editor, source.toPath(), buffer.getContent(),
+                externalStateDescription(state), canReloadFromDisk(state), state != FileBuffer.ExternalFileState.UNSUPPORTED);
+        } finally {
+            editor.reloadPromptActive = false;
+        }
+        if (decision == ExternalFilePreviewDialog.Decision.CANCEL) return;
+        if (!source.equals(buffer.getFile()) || revision != buffer.documentRevision()
+            || (decision != ExternalFilePreviewDialog.Decision.SAVE_COPY
+                && (before == null || !before.equals(observeConflict(buffer, buffer.getExternalFileState()))))) {
+            editor.showMessage("The file changed again. Review the latest versions before continuing.");
+            return;
+        }
 
-        if (result == 1) {
-            if (!canReloadFromDisk(state)) {
-                editor.showMessage("Cannot reload: " + externalStateDescription(state) + "; dirty buffer retained");
-                return;
-            }
+        if (decision == ExternalFilePreviewDialog.Decision.RELOAD) {
             try {
                 int caret = buffer == editor.getCurrentBuffer() ? editor.writingArea.getCaretPosition() : 0;
                 buffer.load(editor.configManager);
@@ -219,15 +218,11 @@ final class RecoveryController {
             }
             return;
         }
-        if (result == 2) {
-            showExternalConflictPreview(buffer, state);
-            return;
-        }
-        if (result == 3) {
+        if (decision == ExternalFilePreviewDialog.Decision.SAVE_COPY) {
             saveConflictAs(buffer);
             return;
         }
-        if (result == 0) {
+        if (decision == ExternalFilePreviewDialog.Decision.KEEP) {
             try {
                 buffer.acceptExternalVersionForOverwrite();
                 editor.showMessage("Keeping your buffer; the next save will replace the reviewed disk version");
@@ -254,9 +249,7 @@ final class RecoveryController {
         }
 
         File target = chooser.getSelectedFile().getAbsoluteFile();
-        if (target.exists() && JOptionPane.showConfirmDialog(editor,
-            "Replace the selected file?\n" + target.getAbsolutePath(), "Confirm Save As",
-            JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
+        if (target.exists() && !FileConfirmationDialog.overwrite(editor, target)) {
             editor.showMessage("Save As cancelled; dirty buffer retained");
             return;
         }

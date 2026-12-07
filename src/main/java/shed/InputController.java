@@ -599,9 +599,7 @@ final class InputController {
         File target = chooser.getSelectedFile().getAbsoluteFile();
         if (Files.exists(target.toPath()) && (current == null
             || !target.toPath().toAbsolutePath().normalize().equals(current.toPath().toAbsolutePath().normalize()))) {
-            int answer = JOptionPane.showConfirmDialog(editor, "Replace existing file?\n" + target,
-                "Save As", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
-            if (answer != JOptionPane.YES_OPTION) return;
+            if (!FileConfirmationDialog.overwrite(editor, target)) return;
         }
         if (editor.getCurrentBuffer() != buffer) {
             editor.showMessage("Save As cancelled: active document changed");

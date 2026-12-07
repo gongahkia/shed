@@ -1432,13 +1432,10 @@ final class SessionConfigController {
     }
 
 
-    int confirmDiscardChanges(String prompt) {
+    int confirmDiscardChanges(String filename, String action) {
         editor.cancelLspDefinition(); // modal confirmation can dispatch queued navigation completions
-        return JOptionPane.showConfirmDialog(editor,
-            prompt,
-            "Unsaved Changes",
-            JOptionPane.YES_NO_OPTION,
-            JOptionPane.WARNING_MESSAGE);
+        return FileConfirmationDialog.confirm(editor, "Unsaved Changes", filename,
+            "Unsaved edits will be lost.", action) ? JOptionPane.YES_OPTION : JOptionPane.CLOSED_OPTION;
     }
 
 
@@ -1449,7 +1446,7 @@ final class SessionConfigController {
 
         FileBuffer buffer = editor.getCurrentBuffer();
         if (DocumentLifecycle.needsDiscardConfirmation(buffer, force)) {
-            int result = confirmDiscardChanges("File has unsaved changes. Quit anyway?");
+            int result = confirmDiscardChanges(buffer.getDisplayName(), "Discard and Quit");
             if (!DocumentLifecycle.discardConfirmed(result)) {
                 return "Quit cancelled";
             }
@@ -1466,7 +1463,7 @@ final class SessionConfigController {
         }
         FileBuffer buffer = editor.getCurrentBuffer();
         if (DocumentLifecycle.needsDiscardConfirmation(buffer, force)) {
-            int result = confirmDiscardChanges("File has unsaved changes. Close this window anyway?");
+            int result = confirmDiscardChanges(buffer.getDisplayName(), "Discard and Close");
             if (!DocumentLifecycle.discardConfirmed(result)) {
                 return "Window close cancelled";
             }
@@ -1582,14 +1579,10 @@ final class SessionConfigController {
 
     public String quitAll(boolean force) {
         if (!force) {
-            for (FileBuffer buffer : editor.buffers) {
-                if (DocumentLifecycle.needsDiscardConfirmation(buffer, force)) {
-                    int result = confirmDiscardChanges("There are unsaved changes. Quit anyway?");
-                    if (!DocumentLifecycle.discardConfirmed(result)) {
-                        return "Quit cancelled";
-                    }
-                    break;
-                }
+            var modified = editor.buffers.stream().filter(buffer -> DocumentLifecycle.needsDiscardConfirmation(buffer, false)).toList();
+            if (!modified.isEmpty()) {
+                String files = modified.size() == 1 ? modified.getFirst().getDisplayName() : modified.size() + " modified files";
+                if (!DocumentLifecycle.discardConfirmed(confirmDiscardChanges(files, "Discard and Quit"))) return "Quit cancelled";
             }
         }
         editor.closeEditor();

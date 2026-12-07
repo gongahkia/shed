@@ -138,12 +138,12 @@ public final class WorkbenchJourneyProbe {
         });
         begin(() -> namedAccessible(editor.openEditorsBar, JButton.class, "Close selected editor").doClick());
         JDialog dirty = dialog("Unsaved Changes");
-        edt(() -> { captureRoot(dirty, "dirty-close-confirmation"); button(dirty, "No").doClick(); return null; });
+        edt(() -> { captureRoot(dirty, "dirty-close-confirmation"); button(dirty, "Cancel").doClick(); return null; });
         await("close cancelled", () -> !dirty.isShowing() && current(target));
         edt(() -> { require(editor.getCurrentBuffer().isModified(), "Cancel lost dirty document"); return null; });
         begin(() -> namedAccessible(editor.openEditorsBar, JButton.class, "Close selected editor").doClick());
         JDialog discard = dialog("Unsaved Changes");
-        edt(() -> { button(discard, "Yes").doClick(); return null; });
+        edt(() -> { button(discard, "Discard and Close").doClick(); return null; });
         await("dirty document closed", () -> !editor.documents.isOpen(target));
         require(Files.readString(target).equals("x" + original), "Discard changed the saved file");
         check("workspace/file query/location/native-or-port edit/undo/redo/save/document selection/dirty close with cancel and discard");

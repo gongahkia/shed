@@ -89,7 +89,7 @@ final class OpenEditorsBar extends WorkbenchTabStrip<DocumentWorkspace.Id> {
             return;
         }
         boolean discard = !current.modified() || DocumentLifecycle.discardConfirmed(
-            editor.confirmDiscardChanges("Discard unsaved changes to " + current.name() + " and close it?"));
+            editor.confirmDiscardChanges(current.name(), "Discard and Close"));
         closeDocument(id, discard);
     }
 

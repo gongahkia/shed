@@ -3532,8 +3532,8 @@ public class Texteditor extends JFrame implements KeyListener {
         sessionConfigController.handleQuit(force);
     }
 
-    int confirmDiscardChanges(String prompt) {
-        return sessionConfigController.confirmDiscardChanges(prompt);
+    int confirmDiscardChanges(String filename, String action) {
+        return sessionConfigController.confirmDiscardChanges(filename, action);
     }
 
     public String requestQuit(boolean force) {

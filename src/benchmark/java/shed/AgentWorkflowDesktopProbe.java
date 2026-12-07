@@ -317,11 +317,10 @@ public final class AgentWorkflowDesktopProbe {
         edt(()->{human.getDocument().insertString(0,"// Human unsaved draft\n",null);return null;});
         String draft=edt(human::getContent);long revision=edt(human::documentRevision);
         Files.writeString(human.getFile().toPath(),original+"// External same-file write\n");
-        chooseConflict("View Both");
-        await(()->editor.getCurrentBuffer().isScratch()&&editor.getCurrentBuffer().getContent().contains("===== DISK VERSION ====="),5);
+        reviewDiskConflict("External same-file write", null);
         edt(()->{
             editor.checkForExternalChanges();
-            check(Arrays.stream(editor.getOwnedWindows()).noneMatch(w->w.isShowing()&&w instanceof JDialog d&&"External Change Conflict".equals(d.getTitle())),"Same disk version repeated its conflict prompt");
+            check(Arrays.stream(editor.getOwnedWindows()).noneMatch(w->w.isShowing()&&w instanceof ExternalFilePreviewDialog),"Same disk version repeated its conflict prompt");
             check(human.getContent().equals(draft)&&human.documentRevision()==revision&&human.isModified(),"Conflict altered human draft");
             try{human.save();throw new AssertionError("Ordinary save overwrote external edit");}catch(java.io.IOException expected){}
             human.getUndoManager().undo();check(human.getContent().equals(original),"Conflict lost exact human Undo");
@@ -330,9 +329,8 @@ public final class AgentWorkflowDesktopProbe {
         });
         check(Files.readString(human.getFile().toPath()).equals(original+"// External same-file write\n"),"Conflict modified disk");
         Files.writeString(human.getFile().toPath(),original+"// External same-file write\n// New disk version\n");
-        chooseConflict("View Both");
+        reviewDiskConflict("New disk version", "10-same-file-conflict-both-versions");
         edt(()->{check(human.getContent().equals(draft)&&human.isModified(),"New conflict lost human draft");try{human.save();throw new AssertionError("New disk version was silently accepted");}catch(java.io.IOException expected){}return null;});
-        capture("10-same-file-conflict-both-versions");
         edt(()->{human.load(editor.configManager);editor.loadBufferIntoEditor(human);return null;});
         events.add(Map.of("phase","same_file_conflict_view_both_save_undo_redo","exact",true));
         delayedFollow(project,human);
@@ -455,11 +453,16 @@ public final class AgentWorkflowDesktopProbe {
         Object workbench=((Map<?,?>)surfaces.get(editor.toolWindowHost)).values().stream().filter(value->value instanceof AgentWorkbenchPanel).findFirst().orElseThrow();
         var live=AgentWorkbenchPanel.class.getDeclaredField("liveChanges");live.setAccessible(true);return (LiveChangesPanel)live.get(workbench);
     }
-    private static void chooseConflict(String action)throws Exception {
-        await(()->Arrays.stream(editor.getOwnedWindows()).anyMatch(w->w.isShowing()&&w instanceof JDialog d&&"External Change Conflict".equals(d.getTitle())),10);
-        edt(()->{
-            JDialog dialog=(JDialog)Arrays.stream(editor.getOwnedWindows()).filter(w->w.isShowing()&&w instanceof JDialog d&&"External Change Conflict".equals(d.getTitle())).findFirst().orElseThrow();
-            JButton button=findByText(dialog,action);check(button!=null,"Existing conflict action missing");button.doClick();return null;
+    private static void reviewDiskConflict(String changedText, String captureName) throws Exception {
+        await(() -> Arrays.stream(editor.getOwnedWindows()).anyMatch(w -> w.isShowing() && w instanceof ExternalFilePreviewDialog), 10);
+        var dialog = edt(() -> Arrays.stream(editor.getOwnedWindows()).filter(w -> w.isShowing() && w instanceof ExternalFilePreviewDialog)
+            .map(ExternalFilePreviewDialog.class::cast).findFirst().orElseThrow());
+        await(() -> find(dialog, JTextArea.class, "recovery.disk").getText().contains(changedText), 10);
+        if (captureName != null) capture(captureName, dialog::getRootPane);
+        edt(() -> {
+            check(find(dialog, JTextArea.class, "recovery.draft").getText().contains("Human unsaved draft"), "Draft not shown in the comparison");
+            findByText(dialog, "Cancel").doClick();
+            return null;
         });
     }
     private static JButton findByText(Container parent,String text){

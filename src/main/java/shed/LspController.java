@@ -741,16 +741,23 @@ final class LspController {
         String unavailable = capabilityUnavailable(client, LspCapability.SEMANTIC_TOKENS);
         if (unavailable != null) return unavailable;
         syncLspOpen(buffer);
-        String uri = bufferUri(buffer);
-        Integer version = editor.lspDocumentVersions.get(uri);
-        List<LspClient.SemanticToken> tokens = client.semanticTokens(uri);
-        if (!Objects.equals(version, editor.lspDocumentVersions.get(uri))) return "Semantic tokens became stale; refresh again";
-        StringBuilder text = new StringBuilder("LSP Semantic Tokens\n\n");
-        for (LspClient.SemanticToken token : tokens) text.append(token.line() + 1).append(":").append(token.character() + 1)
-            .append(" length ").append(token.length()).append(" type ").append(token.type()).append("\n");
-        if (tokens.isEmpty()) text.append("No semantic tokens\n");
-        editor.showToolReport(ToolWindowHost.Tab.LANGUAGE, "[lsp semantic]", text.toString());
-        return "Showing semantic tokens";
+        flushPendingLspChange(buffer);
+        EditOrigin origin = editOrigin(buffer);
+        List<LspClient.SemanticToken> tokens = client.semanticTokens(origin.uri());
+        if (!isCurrentEditOrigin(origin)) return "Semantic tokens became stale; refresh again";
+        var rows = tokens.stream().map(token -> {
+            String type = client.semanticTokenTypeName(token.type());
+            return new String[] {type.isBlank() ? Integer.toString(token.type()) : type, Integer.toString(token.line() + 1),
+                Integer.toString(token.character() + 1), Integer.toString(token.length())};
+        }).toList();
+        var popup = new WorkbenchTablePopup(editor, "Semantic Tokens", buffer.getDisplayName(), "No semantic tokens", rows,
+            new String[] {"Token Type", "Line", "Column", "Length"}, 400, 100, 100, 100);
+        for (int column = 1; column <= 3; column++) popup.sortNumerically(column);
+        int selected = popup.showPopup("Go to Token");
+        if (selected < 0) return "Semantic Tokens closed";
+        if (!isCurrentEditOrigin(origin)) return "Semantic tokens became stale; refresh again";
+        var token = tokens.get(selected);
+        return openLspLocation(new LspClient.Location(origin.uri(), token.line(), token.character()), "semantic token");
     }
 
     public String lspInlayHints() {
@@ -761,22 +768,24 @@ final class LspController {
         String unavailable = capabilityUnavailable(client, LspCapability.INLAY_HINTS);
         if (unavailable != null) return unavailable;
         syncLspOpen(buffer);
-        String uri = bufferUri(buffer);
-        try {
-            int lastLine = Math.max(0, editor.writingArea.getLineCount() - 1);
-            int lastCharacter = editor.writingArea.getDocument().getLength() - editor.writingArea.getLineStartOffset(lastLine);
-            Integer version = editor.lspDocumentVersions.get(uri);
-            List<LspClient.InlayHint> hints = client.inlayHints(uri, lastLine, lastCharacter);
-            if (!Objects.equals(version, editor.lspDocumentVersions.get(uri))) return "Inlay hints became stale; refresh again";
-            StringBuilder text = new StringBuilder("LSP Inlay Hints\n\n");
-            for (LspClient.InlayHint hint : hints) text.append(hint.line() + 1).append(":").append(hint.character() + 1)
-                .append("  ").append(hint.label()).append("\n");
-            if (hints.isEmpty()) text.append("No inlay hints\n");
-            editor.showToolReport(ToolWindowHost.Tab.LANGUAGE, "[lsp inlay]", text.toString());
-            return "Showing inlay hints";
-        } catch (BadLocationException error) {
-            return "LSP inlay hints failed: " + error.getMessage();
-        }
+        flushPendingLspChange(buffer);
+        EditOrigin origin = editOrigin(buffer);
+        VersionedTextSnapshot text = buffer.textSnapshot();
+        var end = text.positionAt(text.length());
+        List<LspClient.InlayHint> hints = client.inlayHints(origin.uri(), end.line(), end.character());
+        if (!isCurrentEditOrigin(origin)) return "Inlay hints became stale; refresh again";
+        var rows = hints.stream().map(hint -> new String[] {
+            editor.safePreviewText(hint.label(), 240), Integer.toString(hint.line() + 1), Integer.toString(hint.character() + 1)
+        }).toList();
+        var popup = new WorkbenchTablePopup(editor, "Inlay Hints", buffer.getDisplayName(), "No inlay hints", rows,
+            new String[] {"Hint", "Line", "Column"}, 510, 100, 100);
+        popup.sortNumerically(1);
+        popup.sortNumerically(2);
+        int selected = popup.showPopup("Go to Hint");
+        if (selected < 0) return "Inlay Hints closed";
+        if (!isCurrentEditOrigin(origin)) return "Inlay hints became stale; refresh again";
+        var hint = hints.get(selected);
+        return openLspLocation(new LspClient.Location(origin.uri(), hint.line(), hint.character()), "inlay hint");
     }
 
     public String lspCodeLenses(String selectionArgument) {
@@ -790,22 +799,26 @@ final class LspController {
         if (selectionArgument != null && !selectionArgument.isBlank() && requestedIndex < 1) return "Usage: :lsp codelens [index]";
         syncLspOpen(buffer);
         flushPendingLspChange(buffer);
-        String uri = bufferUri(buffer);
-        Integer version = editor.lspDocumentVersions.get(uri);
-        List<LspClient.CodeLens> lenses = client.codeLenses(uri);
-        if (!Objects.equals(version, editor.lspDocumentVersions.get(uri))) return "Code lenses became stale; refresh again";
+        EditOrigin origin = editOrigin(buffer);
+        List<LspClient.CodeLens> lenses = client.codeLenses(origin.uri());
+        if (!isCurrentEditOrigin(origin)) return "Code lenses became stale; refresh again";
         if (lenses.isEmpty()) return "No code lenses";
         if (requestedIndex < 1) {
-            StringBuilder text = new StringBuilder("LSP Code Lenses\n\n");
-            for (int i = 0; i < lenses.size(); i++) {
-                LspClient.CodeLens lens = lenses.get(i);
-                String title = lens.getTitle().isBlank() ? "(unresolved code lens)" : editor.safePreviewText(lens.getTitle(), 160);
-                text.append(i + 1).append(". ").append(lens.getLine() + 1).append(":").append(lens.getCharacter() + 1)
-                    .append("  ").append(title).append(lens.hasCommand() ? "\n" : "  (no executable command)\n");
+            boolean canExecute = client.supports(LspCapability.EXECUTE_COMMAND);
+            var rows = lenses.stream().map(lens -> new String[] {
+                lens.getTitle().isBlank() ? "Untitled code lens" : editor.safePreviewText(lens.getTitle(), 160),
+                Integer.toString(lens.getLine() + 1),
+                lens.hasCommand() && canExecute ? "Available" : "Unavailable"
+            }).toList();
+            var popup = new WorkbenchTablePopup(editor, "Code Lenses", buffer.getDisplayName(), "No code lenses", rows,
+                new String[] {"Action", "Line", "Status"}, 510, 85, 135);
+            popup.sortNumerically(1);
+            int selected = popup.showPopup("Run Action", row -> canExecute && lenses.get(row).hasCommand());
+            if (selected < 0) return "Code Lenses closed";
+            if (!isCurrentEditOrigin(origin) || existingLspClient(buffer) != client || !client.isAlive()) {
+                return "Code lenses became stale; refresh again";
             }
-            text.append("\nRun :lsp codelens <index> to execute an available lens.\n");
-            editor.showToolReport(ToolWindowHost.Tab.LANGUAGE, "[lsp code lenses]", text.toString());
-            return "Showing " + lenses.size() + " code lens" + (lenses.size() == 1 ? "" : "es");
+            requestedIndex = selected + 1;
         }
         if (requestedIndex > lenses.size()) return "Code lens index out of range: " + requestedIndex;
         LspClient.CodeLens lens = lenses.get(requestedIndex - 1);
@@ -878,24 +891,27 @@ final class LspController {
         if (selectionArgument != null && !selectionArgument.isBlank() && requestedIndex < 1) return "Usage: :lsp links [index]";
         syncLspOpen(buffer);
         flushPendingLspChange(buffer);
-        String uri = bufferUri(buffer);
-        Integer version = editor.lspDocumentVersions.get(uri);
-        List<LspClient.DocumentLink> links = client.documentLinks(uri);
-        if (!Objects.equals(version, editor.lspDocumentVersions.get(uri))) return "Document links became stale; refresh again";
+        EditOrigin origin = editOrigin(buffer);
+        List<LspClient.DocumentLink> links = client.documentLinks(origin.uri());
+        if (!isCurrentEditOrigin(origin)) return "Document links became stale; refresh again";
         if (links.isEmpty()) return "No document links";
         if (requestedIndex < 1) {
-            StringBuilder text = new StringBuilder("LSP Document Links\n\n");
-            for (int i = 0; i < links.size(); i++) {
-                LspClient.DocumentLink link = links.get(i);
-                String target = link.hasTarget() ? editor.safePreviewText(link.getTarget(), 180) : "(unresolved link)";
-                text.append(i + 1).append(". ").append(link.getStartLine() + 1).append(":").append(link.getStartCharacter() + 1)
-                    .append("–").append(link.getEndLine() + 1).append(":").append(link.getEndCharacter() + 1).append("  ").append(target);
-                if (!link.getTooltip().isBlank()) text.append("  — ").append(editor.safePreviewText(link.getTooltip(), 120));
-                text.append('\n');
-            }
-            text.append("\nRun :lsp links <index> to open a resolved link.\n");
-            editor.showToolReport(ToolWindowHost.Tab.LANGUAGE, "[lsp document links]", text.toString());
-            return "Showing " + links.size() + " document link" + (links.size() == 1 ? "" : "s");
+            var rows = links.stream().map(link -> new String[] {
+                link.hasTarget() ? editor.safePreviewText(link.getTarget(), 180) : "Unresolved link",
+                Integer.toString(link.getStartLine() + 1),
+                editor.safePreviewText(link.getTooltip(), 120)
+            }).toList();
+            var popup = new WorkbenchTablePopup(editor, "Document Links", buffer.getDisplayName(), "No document links", rows,
+                new String[] {"Target", "Line", "Description"}, 415, 80, 235);
+            popup.sortNumerically(1);
+            popup.preview("Link target", row -> {
+                LspClient.DocumentLink link = links.get(row);
+                return link.hasTarget() ? editor.safePreviewText(link.getTarget(), 2048) : "The language server did not resolve this link.";
+            });
+            int selected = popup.showPopup("Open Link", row -> links.get(row).hasTarget());
+            if (selected < 0) return "Document Links closed";
+            if (!isCurrentEditOrigin(origin)) return "Document links became stale; refresh again";
+            requestedIndex = selected + 1;
         }
         if (requestedIndex > links.size()) return "Document link index out of range: " + requestedIndex;
         return openLspDocumentLink(buffer, links.get(requestedIndex - 1));
@@ -940,19 +956,22 @@ final class LspController {
         if (unavailable != null) return unavailable;
         syncLspOpen(buffer);
         flushPendingLspChange(buffer);
-        String uri = bufferUri(buffer);
-        Integer version = editor.lspDocumentVersions.get(uri);
-        List<LspClient.DocumentColor> colors = client.documentColors(uri);
-        if (!Objects.equals(version, editor.lspDocumentVersions.get(uri))) return "Document colors became stale; refresh again";
-        StringBuilder text = new StringBuilder("LSP Document Colors\n\n");
-        for (LspClient.DocumentColor color : colors) {
-            text.append(color.startLine() + 1).append(":").append(color.startCharacter() + 1)
-                .append("–").append(color.endLine() + 1).append(":").append(color.endCharacter() + 1)
-                .append("  ").append(color.hexValue()).append('\n');
-        }
-        if (colors.isEmpty()) text.append("No document colors\n");
-        editor.showToolReport(ToolWindowHost.Tab.LANGUAGE, "[lsp document colors]", text.toString());
-        return "Showing " + colors.size() + " document color" + (colors.size() == 1 ? "" : "s");
+        EditOrigin origin = editOrigin(buffer);
+        List<LspClient.DocumentColor> colors = client.documentColors(origin.uri());
+        if (!isCurrentEditOrigin(origin)) return "Document colors became stale; refresh again";
+        var rows = colors.stream().map(color -> new String[] {
+            color.hexValue(), Integer.toString(color.startLine() + 1), Integer.toString(color.startCharacter() + 1)
+        }).toList();
+        var popup = new WorkbenchTablePopup(editor, "Document Colors", buffer.getDisplayName(), "No document colors", rows,
+            new String[] {"Color (RGBA)", "Line", "Column"}, 400, 160, 160);
+        popup.renderColumn(0, new DocumentColorCellRenderer());
+        popup.sortNumerically(1);
+        popup.sortNumerically(2);
+        int selected = popup.showPopup("Go to Color");
+        if (selected < 0) return "Document Colors closed";
+        if (!isCurrentEditOrigin(origin)) return "Document colors became stale; refresh again";
+        var color = colors.get(selected);
+        return openLspLocation(new LspClient.Location(origin.uri(), color.startLine(), color.startCharacter()), "color");
     }
 
     public String lspPullDiagnostics() {
@@ -1012,21 +1031,24 @@ final class LspController {
         if (unavailable != null) return unavailable;
         syncLspOpen(buffer);
         flushPendingLspChange(buffer);
-        String uri = bufferUri(buffer);
-        Integer version = editor.lspDocumentVersions.get(uri);
-        List<LspClient.FoldingRange> ranges = client.foldingRanges(uri);
-        if (!Objects.equals(version, editor.lspDocumentVersions.get(uri))) return "Folding ranges became stale; refresh again";
-        StringBuilder text = new StringBuilder("LSP Folding Ranges\n\n");
-        for (LspClient.FoldingRange range : ranges) {
-            text.append(range.startLine() + 1).append(":").append(range.startCharacter() < 0 ? 1 : range.startCharacter() + 1)
-                .append("–").append(range.endLine() + 1).append(":").append(range.endCharacter() < 0 ? "end" : range.endCharacter() + 1);
-            if (range.kind() != null && !range.kind().isBlank()) text.append("  ").append(editor.safePreviewText(range.kind(), 80));
-            text.append('\n');
-        }
-        if (ranges.isEmpty()) text.append("No folding ranges\n");
-        text.append("\nThese ranges are informational; the current editor fold model remains Markdown-heading-only.\n");
-        editor.showToolReport(ToolWindowHost.Tab.LANGUAGE, "[lsp folding ranges]", text.toString());
-        return "Showing " + ranges.size() + " folding range" + (ranges.size() == 1 ? "" : "s");
+        EditOrigin origin = editOrigin(buffer);
+        List<LspClient.FoldingRange> ranges = client.foldingRanges(origin.uri());
+        if (!isCurrentEditOrigin(origin)) return "Folding ranges became stale; refresh again";
+        var rows = ranges.stream().map(range -> new String[] {
+            Integer.toString(range.startLine() + 1), Integer.toString(Math.max(0, range.startCharacter()) + 1),
+            Integer.toString(range.endLine() + 1), range.endCharacter() < 0 ? "Line end" : Integer.toString(range.endCharacter() + 1),
+            range.kind() == null ? "" : editor.safePreviewText(range.kind(), 80)
+        }).toList();
+        var popup = new WorkbenchTablePopup(editor, "Folding Ranges", buffer.getDisplayName(), "No folding ranges", rows,
+            new String[] {"Start Line", "Start Column", "End Line", "End Column", "Kind"}, 115, 120, 115, 120, 250);
+        popup.sortNumerically(0);
+        popup.sortNumerically(1);
+        popup.sortNumerically(2);
+        int selected = popup.showPopup("Go to Start");
+        if (selected < 0) return "Folding Ranges closed";
+        if (!isCurrentEditOrigin(origin)) return "Folding ranges became stale; refresh again";
+        var range = ranges.get(selected);
+        return openLspLocation(new LspClient.Location(origin.uri(), range.startLine(), Math.max(0, range.startCharacter())), "folding range");
     }
 
     public String lspFormat() {

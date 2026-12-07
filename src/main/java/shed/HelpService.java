@@ -51,6 +51,7 @@ public class HelpService {
                    "  :bn / :bp      Next/previous buffer\n" +
                    "  :bd            Delete buffer\n" +
                    "  :recent        Search and reopen recent files\n" +
+                   "  :recover       Review deferred crash recovery snapshots\n" +
                    "  :back/:forward Navigate locations across open documents\n" +
                    "  :findinfiles   Find text across workspace files\n" +
                    "  :settings      Open user settings file\n" +

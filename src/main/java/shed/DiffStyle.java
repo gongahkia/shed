@@ -41,6 +41,17 @@ enum DiffStyle {
     }
 
     String format(String before, String after) {
+        var diff = compare(before, after);
+        var output = new ByteArrayOutputStream();
+        try (var formatter = new DiffFormatter(output)) {
+            formatter.format(diff.edits(), diff.left(), diff.right());
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+        return output.toString(StandardCharsets.UTF_8);
+    }
+
+    TextDiff compare(String before, String after) {
         if (before.codePoints().anyMatch(DiffStyle::unpairedSurrogate)
             || after.codePoints().anyMatch(DiffStyle::unpairedSurrogate)) {
             before = escapeMalformedText(before);
@@ -57,14 +68,10 @@ enum DiffStyle {
         } else {
             edits = DiffAlgorithm.getAlgorithm(algorithm).diff(comparator, left, right);
         }
-        var output = new ByteArrayOutputStream();
-        try (var formatter = new DiffFormatter(output)) {
-            formatter.format(edits, left, right);
-        } catch (IOException error) {
-            throw new UncheckedIOException(error);
-        }
-        return output.toString(StandardCharsets.UTF_8);
+        return new TextDiff(left, right, edits);
     }
+
+    record TextDiff(RawText left, RawText right, EditList edits) { }
 
     private static boolean unpairedSurrogate(int codePoint) {
         return codePoint >= Character.MIN_SURROGATE && codePoint <= Character.MAX_SURROGATE;

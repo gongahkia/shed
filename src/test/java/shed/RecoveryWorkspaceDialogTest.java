@@ -50,4 +50,52 @@ public class RecoveryWorkspaceDialogTest {
         assertEquals(prefix + "\n\n[Preview truncated]", FileVersionPreview.readDisk(file));
         assertEquals(original, Files.readString(file));
     }
+    @Test
+    void usesTheSelectedAlignmentForDiskToDraftChanges() throws Exception {
+        Path file = tempDir.resolve("repeated.txt");
+        String disk = "flush();\n}\nclose();\naudit();\nstart();\nstart();\nflush();\nflush();\n}\nclose();\naudit();\nif (x) {\n";
+        String draft = "start();\nflush();\n}\nclose();\naudit();\n";
+        Files.writeString(file, disk);
+        var view = RecoveryWorkspaceDialog.viewFor(new RecoveryJournal.Entry("file-1", "repeated.txt", file.toString(), draft));
+
+        assertEquals(DiffStyle.AMP.format(disk, draft), view.patch(DiffStyle.AMP));
+        assertEquals(DiffStyle.GIT.format(disk, draft), view.patch(DiffStyle.GIT));
+        org.junit.jupiter.api.Assertions.assertNotEquals(view.patch(DiffStyle.AMP), view.patch(DiffStyle.GIT));
+    }
+
+    @Test
+    void alignsSideBySideChangesAndMarksOnlyRealEdits() {
+        var comparison = FileVersionPreview.SideBySide.compare(
+            FileVersionPreview.bound("old title\nshared\nremoved\nlast\n"),
+            FileVersionPreview.bound("new title\nshared\nlast\nadded\n"));
+
+        assertEquals("old title\nshared\nremoved\nlast\n\n", comparison.disk().text());
+        assertEquals("new title\nshared\n\nlast\nadded\n", comparison.draft().text());
+        assertEquals(List.of("old title\n", "removed\n"), changedText(comparison.disk()));
+        assertEquals(List.of("new title\n", "added\n"), changedText(comparison.draft()));
+    }
+
+    @Test
+    void showsMissingNewlineOnTheAffectedSide() {
+        var comparison = FileVersionPreview.SideBySide.compare(
+            FileVersionPreview.bound("same\n"), FileVersionPreview.bound("same"));
+
+        assertEquals("same\n", comparison.disk().text());
+        assertEquals("same\n\\ No newline at end of file\n", comparison.draft().text());
+        assertEquals(List.of("same\n"), changedText(comparison.draft()));
+    }
+
+    private static List<String> changedText(FileVersionPreview.ComparisonColumn column) {
+        return column.changes().stream().map(change -> column.text().substring(change.start(), change.end())).toList();
+    }
+
+    @Test
+    void reportsEqualBoundedPreviewsWithoutClaimingTheEntireFilesMatch() throws Exception {
+        Path file = tempDir.resolve("large.txt");
+        String shared = "a".repeat(128 * 1024);
+        Files.writeString(file, shared + "disk ending");
+        var view = RecoveryWorkspaceDialog.viewFor(new RecoveryJournal.Entry("file-1", "large.txt",
+            file.toString(), shared + "recovered ending"));
+        assertEquals("No differences in the previewed text.", view.patch(DiffStyle.AMP));
+    }
 }

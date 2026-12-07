@@ -70,6 +70,7 @@ final class PaletteController {
         action("Settings", "settings", "Open the Settings inspector, including font and Markdown-preview settings."),
         action("Open Settings TOML", "settings file", "Open the persisted settings.toml buffer."),
         action("Configuration Status", "config status", "Show configuration loading and recovery details."),
+        action("Crash Recovery", "recover", "Review deferred recovery snapshots."),
         action("Apply Suggested Config Repairs", "config heal", "Persist the reviewed deterministic configuration repairs."),
         action("Reload Configuration", "config reload", "Reload configuration from disk."),
         action("Keymap Inspector", "keymap inspector", "Inspect and edit validated keymap overlays."),

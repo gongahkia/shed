@@ -14,6 +14,8 @@ final class RecoveryController {
     private boolean recoveryJournalDeferred;
     private boolean recoveryJournalDiscardConfirmed;
     private boolean recoveryJournalLoading;
+    private String reviewedJournal;
+    private final Set<String> restoredEntries = new HashSet<>();
     private int lastWarnedDroppedEntries = -1;
     private Timer snapshotCaptureTimer;
     private final Map<FileBuffer, FileWatcherService.WatchRegistration> fileWatches = new IdentityHashMap<>();
@@ -431,8 +433,15 @@ final class RecoveryController {
     }
 
 
+    String openDeferredRecovery() {
+        if (recoveryJournalLoading) return "Crash Recovery is already open or loading.";
+        if (!recoveryJournalDeferred) return "No deferred crash recovery snapshots.";
+        promptRecoveryRestoreIfAvailable();
+        return "Opening Crash Recovery…";
+    }
+
     void promptRecoveryRestoreIfAvailable() {
-        if (editor.recoveryStoreDir == null) {
+        if (editor.recoveryStoreDir == null || recoveryJournalLoading) {
             return;
         }
         java.nio.file.Path directory = editor.recoveryStoreDir.toPath();
@@ -443,6 +452,9 @@ final class RecoveryController {
                 try {
                     if (error != null) {
                         editor.showMessage("Recovery journal rejected: " + error.getMessage());
+                    } else if (journal == null || journal.entries().isEmpty()) {
+                        if (recoveryJournalDeferred) editor.showMessage("No deferred crash recovery snapshots.");
+                        recoveryJournalDeferred = false;
                     } else {
                         restoreRecoveryJournal(journal);
                     }
@@ -467,7 +479,18 @@ final class RecoveryController {
         if (journal.entries().isEmpty()) {
             return;
         }
-        RecoveryWorkspaceDialog.Result result = RecoveryWorkspaceDialog.showFor(editor, journal);
+        if (!Objects.equals(reviewedJournal, journal.writtenAt())) {
+            reviewedJournal = journal.writtenAt();
+            restoredEntries.clear();
+        }
+        var pending = journal.entries().stream().filter(entry -> !restoredEntries.contains(entry.id())).toList();
+        if (pending.isEmpty()) {
+            recoveryJournalDeferred = false;
+            editor.showMessage("No deferred crash recovery snapshots.");
+            return;
+        }
+        var review = new RecoveryJournal.Journal(journal.writtenAt(), journal.workspace(), pending, journal.retention());
+        RecoveryWorkspaceDialog.Result result = RecoveryWorkspaceDialog.showFor(editor, review);
         if (result.decision() == RecoveryWorkspaceDialog.Decision.DEFER) {
             recoveryJournalDeferred = true;
             return;
@@ -482,17 +505,24 @@ final class RecoveryController {
 
         int restored = 0;
         FileBuffer lastRestored = null;
-        recoveryJournalDeferred = result.entries().size() != journal.entries().size();
         recoveryJournalDiscardConfirmed = false;
+        int dirtyConflicts = 0;
         for (RecoveryJournal.Entry entry : result.entries()) {
-            FileBuffer restoredBuffer = restoreRecoveryEntry(entry);
+            FileBuffer existing = entry.path() == null || entry.path().isBlank() ? null : editor.findBufferByPath(new File(entry.path()));
+            if (existing != null && existing.isModified() && !entry.content().equals(existing.getContent())) {
+                dirtyConflicts++;
+                continue;
+            }
+            FileBuffer restoredBuffer = existing != null && existing.isModified() ? existing : restoreRecoveryEntry(entry);
             if (restoredBuffer != null) {
                 restored++;
+                restoredEntries.add(entry.id());
                 lastRestored = restoredBuffer;
             }
         }
-        boolean restoredActive = result.entries().stream().anyMatch(entry -> journal.workspace().activePath() != null
-            && journal.workspace().activePath().equals(entry.path()));
+        recoveryJournalDeferred = restored < pending.size();
+        boolean restoredActive = result.entries().stream().anyMatch(entry -> restoredEntries.contains(entry.id())
+            && journal.workspace().activePath() != null && journal.workspace().activePath().equals(entry.path()));
         FileBuffer workspaceActive = !restoredActive || journal.workspace().activePath() == null ? null
             : editor.findBufferByPath(new File(journal.workspace().activePath()));
         if (workspaceActive != null) {
@@ -501,12 +531,12 @@ final class RecoveryController {
         } else if (lastRestored != null) {
             editor.loadBufferIntoEditor(lastRestored);
         }
-        if (restored == journal.entries().size()) {
-            persistRecoverySnapshotsSafely();
-        }
-        if (restored > 0) {
-            String retained = result.entries().size() == journal.entries().size() ? "" : "; unselected snapshots remain deferred";
-            editor.showMessage("Recovered " + restored + " buffer" + (restored == 1 ? "" : "s") + " from crash snapshots" + retained);
+        if (dirtyConflicts > 0) {
+            editor.showMessage("Save current edits before restoring " + dirtyConflicts + " conflicting recovery snapshot"
+                + (dirtyConflicts == 1 ? "." : "s."));
+        } else if (restored > 0) {
+            String retained = recoveryJournalDeferred ? ". Remaining snapshots are deferred." : ".";
+            editor.showMessage("Recovered " + restored + " buffer" + (restored == 1 ? "" : "s") + retained);
         }
     }
 

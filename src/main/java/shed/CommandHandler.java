@@ -154,6 +154,7 @@ public class CommandHandler {
         registerCommand((args, range, force) -> editor.handleGitHubCommand(args), "github", "gh");
         registerCommand((args, range, force) -> editor.handleUpdateCommand(args), "update", "updates");
         registerCommand((args, range, force) -> handleHelp(args), "help", "h");
+        registerCommand((args, range, force) -> editor.recoveryController.openDeferredRecovery(), "recover");
         registerCommand((args, range, force) -> handleWordCount(), "wc", "wordcount");
         registerCommand((args, range, force) -> editor.showRecentFiles(), "recent");
         registerCommand((args, range, force) -> handleDelete(range), "d", "delete");

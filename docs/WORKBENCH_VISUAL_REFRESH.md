@@ -234,8 +234,9 @@ popup with Copy Details.
 
 ## Recovery
 
-Crash Recovery shows the selected draft first. Compare with Disk reveals the
-original alongside the draft when the snapshot has a file path. Restore
-Selected follows the checked rows, Defer keeps the journal, and Discard All
-requires confirmation under More. External-file comparisons use a read-only
+Crash Recovery automatically compares the selected draft with disk. Amp-style
+is the default, with Git-style and aligned, color-coded Side by Side views. Restore
+Selected follows the checked rows. Defer keeps the journal, which you can
+reopen with Crash Recovery in the command palette. Discard All requires
+confirmation under More. External-file comparisons use a read-only
 popup with the same side-by-side layout.

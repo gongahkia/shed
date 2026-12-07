@@ -323,3 +323,16 @@ Status in one popup. The command-palette entries open their corresponding
 tabs. Catalog keeps detection, configuration, install reviews, and Mason in
 the same window. Managed Status shows cached detection and install availability
 and opens the selected server in Catalog through Manage Server.
+
+### macOS review
+
+The Language Services modal opens centered over the editor. Catalog opens
+with the service list focused, and the direct palette entries focus their
+tab's filter. Escape returns focus to the editor. The entrance fades with
+motion enabled and opens at full opacity with Reduce Motion. Filtering
+Managed Status for Pyright and choosing Manage Server selects Python in the
+same modal.
+
+Apple clangd returned live contextual hover results and folding ranges on
+macOS. Go to Start jumped to the selected folding range. Document Colors
+requires a server that advertises that capability.

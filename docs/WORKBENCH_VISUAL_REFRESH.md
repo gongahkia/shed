@@ -114,7 +114,8 @@ keyboard navigation. Show a topic count during search and keep Close in a
 compact footer.
 Give topic group headings more room above their first topic. Every Help topic
 uses the active palette, starts with a practical workflow or worked example,
-and links to related guides. Use command tables for reference material.
+and links to related guides. Search help also filters documented command names
+and descriptions in the All commands topic.
 
 ## Local History
 

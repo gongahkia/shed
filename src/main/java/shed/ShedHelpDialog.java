@@ -79,6 +79,7 @@ final class ShedHelpDialog extends JDialog {
     private final JEditorPane article = new JEditorPane();
     private final JScrollPane articleScroll = new JScrollPane(article);
     private final JLabel resultCount = new JLabel();
+    private List<String> matchingCommands = List.of();
     private Topic selected;
     private String renderedAppearance;
     private boolean updatingTopics;
@@ -127,8 +128,8 @@ final class ShedHelpDialog extends JDialog {
         sidebar.setBorder(BorderFactory.createEmptyBorder(px(12), px(12), px(8), px(8)));
         sidebar.setMinimumSize(new Dimension(px(138), 0));
         search.setName("help.search");
-        search.setToolTipText("Search topics and their contents (Ctrl/Cmd+F)");
-        AccessibilitySupport.describe(search, "Search help", "Filter help topics by title, summary, or content.");
+        search.setToolTipText("Search help topics and documented commands (Ctrl/Cmd+F)");
+        AccessibilitySupport.describe(search, "Search help", "Filter help topics and documented commands.");
         search.getDocument().addDocumentListener(new DocumentListener() {
             @Override public void insertUpdate(DocumentEvent event) { searchChanged(); }
             @Override public void removeUpdate(DocumentEvent event) { searchChanged(); }
@@ -223,6 +224,10 @@ final class ShedHelpDialog extends JDialog {
             updatingTopics = false;
         }
         filterTopics(topic);
+        if (topic.id().equals("reference")) SwingUtilities.invokeLater(() -> {
+            search.requestFocusInWindow();
+            search.selectAll();
+        });
     }
 
     private void searchChanged() {
@@ -231,6 +236,7 @@ final class ShedHelpDialog extends JDialog {
 
     private void filterTopics(Topic preferred) {
         String query = search.getText().trim().toLowerCase(Locale.ROOT);
+        matchingCommands = query.isEmpty() ? List.of() : findCommands(query);
         updatingTopics = true;
         try {
             topicModel.clear();
@@ -254,6 +260,7 @@ final class ShedHelpDialog extends JDialog {
 
     private boolean matches(Topic topic, String query) {
         if (query.isEmpty()) return true;
+        if (topic.id().equals("reference") && !matchingCommands.isEmpty()) return true;
         String content = switch (topic.id()) {
             case "start" -> INTRO_SEARCH;
             case "settings" -> SETTINGS_SEARCH;
@@ -275,6 +282,8 @@ final class ShedHelpDialog extends JDialog {
         article.setBackground(editor.configManager.getNormalColor());
         if (selected == null) {
             article.setText(page("No results", "Try another word or a command name, such as :lsp.", ""));
+        } else if (selected.id().equals("reference") && !matchingCommands.isEmpty()) {
+            article.setText(page(selected.title(), "Documented commands matching your search.", commandResults()));
         } else {
             String content = switch (selected.id()) {
                 case "start" -> intro();
@@ -292,6 +301,39 @@ final class ShedHelpDialog extends JDialog {
         return editor.configManager.getThemeId() + ":" + editor.configManager.getEditorForeground().getRGB()
             + ":" + editor.configManager.getNormalColor().getRGB() + ":" + editor.configManager.getUiZoom()
             + ":" + editor.configManager.getUiFontFamily() + ":" + editor.configManager.getUiFontSize();
+    }
+
+    private List<String> findCommands(String query) {
+        String[] words = query.split("\\s+");
+        var rows = new java.util.LinkedHashSet<String>();
+        for (var topic : TOPICS) {
+            String reference = editor.helpService.getHelpText(topic.id().equals("reference") ? "" : topic.id(), editor.VERSION);
+            boolean inExample = false;
+            for (String source : reference.split("\\R")) {
+                String line = source.strip();
+                if (line.equals("```")) {
+                    inExample = !inExample;
+                    continue;
+                }
+                if (inExample || !line.startsWith(":")) continue;
+                String searchable = line.toLowerCase(Locale.ROOT);
+                if (java.util.Arrays.stream(words).allMatch(searchable::contains)) rows.add(line);
+            }
+        }
+        return List.copyOf(rows);
+    }
+
+    private String commandResults() {
+        var cells = new ArrayList<String>();
+        for (String line : matchingCommands) {
+            String[] columns = line.split("\\s{2,}", 2);
+            cells.add("<tr><td class='command' valign='top'><code>" + mark(columns[0])
+                + "</code></td><td>" + (columns.length == 2 ? mark(columns[1]) : "") + "</td></tr>");
+        }
+        int count = matchingCommands.size();
+        var html = new StringBuilder("<h2>").append(count).append(count == 1 ? " match" : " matches").append("</h2>");
+        flushRows(cells, html);
+        return html.toString();
     }
 
     private String referenceContent(Topic topic) {

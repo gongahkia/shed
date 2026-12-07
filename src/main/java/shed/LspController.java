@@ -40,12 +40,17 @@ final class LspController {
     private LspDefinitionRequests definitionRequests;
     private int codeActionJobId = -1;
     private long codeActionGeneration;
+    private int renameJobId = -1;
+    private long renameGeneration;
+    private PendingEditReview pendingRename;
+    private PendingEditReview pendingCodeAction;
+    private WorkbenchTablePopup serverEditReview;
     private final Map<LspServerKey, Integer> automaticLaunchJobs = new HashMap<>();
     private final Set<LspServerKey> failedAutomaticLaunches = new HashSet<>();
 
-    private record CodeActionRequest(FileBuffer buffer, LspClient client, String uri, Integer version, int caretOffset,
-                                     int line, int column, List<LspClient.Diagnostic> diagnostics, int requestedIndex, long generation) { }
-    private record CodeActionResult(CodeActionRequest request, List<LspClient.CodeAction> actions) { }
+    private record EditOrigin(FileBuffer buffer, String uri, Integer version, long revision, int caret) { }
+    private record PendingEditReview(EditOrigin origin, String label, List<LspClient.WorkspaceEditOperation> operations,
+                                     WorkbenchTablePopup popup) { }
     private record AutomaticLspStart(LspClient client, RemoteLspEndpoint endpoint) { }
 
     LspController(Texteditor editor) {
@@ -124,7 +129,7 @@ final class LspController {
         flushPendingLspChange(editor.getCurrentBuffer());
         String trimmed = argument == null ? "" : argument.trim();
         if (trimmed.isEmpty() || "help".equals(trimmed)) {
-            return "Usage: :lsp completion|definition|type definition|implementation|highlights [clear]|calls incoming|outgoing|typehierarchy supertypes|subtypes|hover|semantic|inlay|codelens [index]|selection [expand]|links [index]|colors|folding|pulldiagnostics|workspacediagnostics|references|rename <newName>|renameapply|renamecancel|codeaction [index]";
+            return "Usage: :lsp completion|definition|type definition|implementation|highlights [clear]|calls incoming|outgoing|typehierarchy supertypes|subtypes|hover|semantic|inlay|codelens [index]|selection [expand]|links [index]|colors|folding|pulldiagnostics|workspacediagnostics|references|rename [newName]|renameapply|renamecancel|codeaction [index]";
         }
         int split = trimmed.indexOf(' ');
         String subcommand = split < 0 ? trimmed.toLowerCase() : trimmed.substring(0, split).toLowerCase();
@@ -1127,7 +1132,8 @@ final class LspController {
         result.sort(Comparator.comparing(LspClient.NavigationSymbol::getName, String.CASE_INSENSITIVE_ORDER)
             .thenComparing(LspClient.NavigationSymbol::getUri, String.CASE_INSENSITIVE_ORDER)
             .thenComparingInt(LspClient.NavigationSymbol::getLine));
-        return result.size() <= 300 ? result : new ArrayList<>(result.subList(0, 300));
+        int limit = WorkspaceSymbolService.DEFAULT_MAX_RESULTS + 1;
+        return result.size() <= limit ? result : new ArrayList<>(result.subList(0, limit));
     }
 
     String openLspSymbol(LspClient.NavigationSymbol symbol) {
@@ -1137,122 +1143,98 @@ final class LspController {
 
 
     public String lspRename(String newName) {
-        if (newName == null || newName.isBlank()) {
-            return "Usage: :lsp rename <newName>";
-        }
         FileBuffer buffer = editor.getCurrentBuffer();
-        if (buffer == null || !buffer.hasFilePath()) {
+        if (buffer == null || !buffer.hasFilePath() || buffer.isLargeFile()) {
             return "LSP rename requires a file-backed buffer";
         }
         LspClient client = resolveLspClient(buffer);
-        if (client == null) {
-            return "LSP unavailable";
-        }
+        if (client == null) return "LSP unavailable";
         String unavailable = capabilityUnavailable(client, LspCapability.RENAME);
         if (unavailable != null) return unavailable;
         syncLspOpen(buffer);
-        String uri = bufferUri(buffer);
+        flushPendingLspChange(buffer);
+        EditOrigin origin = editOrigin(buffer);
+        String requested = newName == null || newName.isBlank()
+            ? RenameSymbolDialog.requestName(editor, buffer.getDisplayName(), getWordAtCaret()) : newName.strip();
+        if (requested == null) return "Rename cancelled";
+        if (!RenameSymbolDialog.isValidNameInput(requested)) return "Enter a valid new name";
+        if (!isCurrentEditOrigin(origin)) return "Rename became stale; request it again";
         try {
-            int line = editor.writingArea.getLineOfOffset(editor.writingArea.getCaretPosition());
-            int column = editor.writingArea.getCaretPosition() - editor.writingArea.getLineStartOffset(line);
-            List<LspClient.TextEdit> edits = client.rename(uri, line, column, newName.trim());
-            if (edits.isEmpty()) {
-                return "No rename edits returned";
-            }
-            editor.pendingLspRenameEdits = new ArrayList<>(edits);
-            editor.pendingLspRenameTarget = newName.trim();
-            editor.showComparison("Rename preview", buildLspRenamePreview(editor.pendingLspRenameTarget, editor.pendingLspRenameEdits));
-            return "Prepared rename preview (" + edits.size() + " edit" + (edits.size() == 1 ? "" : "s") + "). Run :lsp renameapply to confirm.";
-        } catch (BadLocationException e) {
-            return "LSP rename failed: " + e.getMessage();
+            int line = editor.writingArea.getLineOfOffset(origin.caret());
+            int column = origin.caret() - editor.writingArea.getLineStartOffset(line);
+            clearRename();
+            long generation = ++renameGeneration;
+            renameJobId = editor.asyncJobService.submit("LSP rename", token -> client.rename(origin.uri(), line, column, requested),
+                (job, edits, error) -> {
+                    if (generation != renameGeneration || editor.closingDown) return;
+                    renameJobId = -1;
+                    if (job.getStatus() == AsyncJobService.Status.CANCELLED) return;
+                    if (!isCurrentEditOrigin(origin)) { editor.showMessage("Rename became stale; request it again"); return; }
+                    if (error != null) { editor.showMessage("Rename failed: " + error.getMessage()); return; }
+                    if (edits == null || edits.isEmpty()) { editor.showMessage("No rename edits returned"); return; }
+                    var operations = edits.stream().map(LspClient.WorkspaceEditOperation::textEdit).toList();
+                    var popup = editReview("Rename Preview", "New name: " + requested, operations);
+                    pendingRename = new PendingEditReview(origin, requested, operations, popup);
+                    popup.addWindowListener(new java.awt.event.WindowAdapter() {
+                        @Override public void windowClosed(java.awt.event.WindowEvent event) {
+                            if (pendingRename != null && pendingRename.popup() == popup) pendingRename = null;
+                        }
+                    });
+                    popup.showReview("Apply Rename", () -> editor.showMessage(lspRenameApply()));
+                });
+            return "Loading rename preview…";
+        } catch (BadLocationException error) {
+            return "LSP rename failed: " + error.getMessage();
         }
     }
-
 
     public String lspRenameApply() {
-        if (editor.pendingLspRenameEdits == null || editor.pendingLspRenameEdits.isEmpty()) {
-            return "No pending rename preview (run :lsp rename <newName> first)";
+        var review = pendingRename;
+        if (review == null || !review.popup().isDisplayable()) return "No pending rename preview";
+        clearRename();
+        if (!editOriginUnchanged(review.origin())) return "Rename preview is stale; request it again";
+        var result = applyWorkspaceOperations(review.operations(), review.origin().buffer());
+        if (result.appliedEditCount <= 0) {
+            return result.failureReason == null || result.failureReason.isBlank()
+                ? "Pending rename had no applicable edits" : "Rename failed: " + result.failureReason;
         }
-        WorkspaceEditApplyResult applyResult = applyWorkspaceTextEdits(editor.pendingLspRenameEdits);
-        if (applyResult.appliedEditCount <= 0) {
-            editor.pendingLspRenameEdits = null;
-            editor.pendingLspRenameTarget = null;
-            return applyResult.failureReason == null || applyResult.failureReason.isBlank()
-                ? "Pending rename had no applicable edits" : "Rename failed: " + applyResult.failureReason;
-        }
-        StringBuilder message = new StringBuilder();
-        message.append("Applied ")
-            .append(applyResult.appliedEditCount)
-            .append(" rename edit")
-            .append(applyResult.appliedEditCount == 1 ? "" : "s")
-            .append(" across ")
-            .append(applyResult.touchedFiles)
-            .append(" file")
-            .append(applyResult.touchedFiles == 1 ? "" : "s");
-        if (applyResult.failedFiles > 0) {
-            message.append(" (").append(applyResult.failedFiles).append(" file failures)");
-        }
-        if (!applyResult.recoveryNotice.isEmpty()) message.append("; ").append(applyResult.recoveryNotice);
-        editor.pendingLspRenameEdits = null;
-        editor.pendingLspRenameTarget = null;
-        return message.toString();
+        String message = "Applied " + result.appliedEditCount + (result.appliedEditCount == 1 ? " rename edit" : " rename edits")
+            + " across " + result.touchedFiles + (result.touchedFiles == 1 ? " file" : " files");
+        return result.recoveryNotice.isEmpty() ? message : message + "; " + result.recoveryNotice;
     }
 
-
     public String lspRenameCancel() {
-        editor.pendingLspRenameEdits = null;
-        editor.pendingLspRenameTarget = null;
+        clearRename();
         return "Cleared pending rename preview";
     }
 
-
-    String buildLspRenamePreview(String targetName, List<LspClient.TextEdit> edits) {
-        StringBuilder builder = new StringBuilder();
-        builder.append("LSP Rename Preview\n");
-        builder.append("=".repeat(40)).append("\n\n");
-        builder.append("Target name: ").append(targetName == null ? "" : targetName).append("\n");
-        builder.append("Total edits: ").append(edits == null ? 0 : edits.size()).append("\n\n");
-        if (edits == null || edits.isEmpty()) {
-            builder.append("(no edits)\n");
-            return builder.toString();
+    private void clearRename() {
+        if (renameJobId >= 0) {
+            renameGeneration++;
+            editor.asyncJobService.cancel(renameJobId);
+            renameJobId = -1;
         }
-        Map<String, List<LspClient.TextEdit>> byFile = new LinkedHashMap<>();
-        for (LspClient.TextEdit edit : edits) {
-            String path = filePathFromUri(edit.getUri());
-            if (path == null || path.isBlank()) {
-                path = edit.getUri();
-            }
-            byFile.computeIfAbsent(path, key -> new ArrayList<>()).add(edit);
-        }
-        for (Map.Entry<String, List<LspClient.TextEdit>> entry : byFile.entrySet()) {
-            builder.append(entry.getKey()).append("\n");
-            List<LspClient.TextEdit> fileEdits = entry.getValue();
-            fileEdits.sort((a, b) -> {
-                if (a.getStartLine() != b.getStartLine()) {
-                    return Integer.compare(a.getStartLine(), b.getStartLine());
-                }
-                return Integer.compare(a.getStartCharacter(), b.getStartCharacter());
-            });
-            int limit = Math.min(8, fileEdits.size());
-            for (int i = 0; i < limit; i++) {
-                LspClient.TextEdit edit = fileEdits.get(i);
-                builder.append("  - ")
-                    .append(edit.getStartLine() + 1)
-                    .append(":")
-                    .append(edit.getStartCharacter() + 1)
-                    .append(" -> ")
-                    .append(editor.safePreviewText(edit.getNewText(), 60))
-                    .append("\n");
-            }
-            if (fileEdits.size() > limit) {
-                builder.append("  ... ").append(fileEdits.size() - limit).append(" more edits\n");
-            }
-            builder.append("\n");
-        }
-        builder.append("Run :lsp renameapply to apply, or :lsp renamecancel to discard.\n");
-        return builder.toString();
+        var previous = pendingRename;
+        pendingRename = null;
+        if (previous != null) previous.popup().dispose();
     }
 
+    private EditOrigin editOrigin(FileBuffer buffer) {
+        String uri = bufferUri(buffer);
+        return new EditOrigin(buffer, uri, editor.lspDocumentVersions.get(uri), buffer.documentRevision(),
+            editor.writingArea.getCaretPosition());
+    }
+
+    private boolean editOriginUnchanged(EditOrigin origin) {
+        return editor.buffers.contains(origin.buffer()) && Objects.equals(bufferUri(origin.buffer()), origin.uri())
+            && origin.buffer().documentRevision() == origin.revision()
+            && Objects.equals(editor.lspDocumentVersions.get(origin.uri()), origin.version());
+    }
+
+    private boolean isCurrentEditOrigin(EditOrigin origin) {
+        return editor.getCurrentBuffer() == origin.buffer() && editor.writingArea.getCaretPosition() == origin.caret()
+            && editOriginUnchanged(origin);
+    }
 
     public String lspCodeActions(String selectionArgument) {
         FileBuffer buffer = editor.getCurrentBuffer();
@@ -1269,83 +1251,89 @@ final class LspController {
         if (selectionArgument != null && !selectionArgument.isBlank() && requestedIndex < 1) return "Usage: :lsp codeaction [index]";
         syncLspOpen(buffer);
         flushPendingLspChange(buffer);
-        String uri = bufferUri(buffer);
+        EditOrigin origin = editOrigin(buffer);
         try {
-            int caret = editor.writingArea.getCaretPosition();
-            int line = editor.writingArea.getLineOfOffset(caret);
-            int column = caret - editor.writingArea.getLineStartOffset(line);
-            List<LspClient.Diagnostic> diagnostics = collectCursorDiagnostics(client, uri, line, column);
+            int line = editor.writingArea.getLineOfOffset(origin.caret());
+            int column = origin.caret() - editor.writingArea.getLineStartOffset(line);
+            List<LspClient.Diagnostic> diagnostics = List.copyOf(collectCursorDiagnostics(client, origin.uri(), line, column));
             if (diagnostics.isEmpty()) return "No diagnostic at caret";
             long generation = ++codeActionGeneration;
             if (codeActionJobId >= 0) editor.asyncJobService.cancel(codeActionJobId);
-            CodeActionRequest request = new CodeActionRequest(buffer, client, uri, editor.lspDocumentVersions.get(uri), caret, line, column,
-                List.copyOf(diagnostics), requestedIndex, generation);
-            codeActionJobId = editor.asyncJobService.submit("LSP code actions", token -> new CodeActionResult(request,
-                client.codeActions(uri, line, column, request.diagnostics())), this::completeCodeActions);
+            clearCodeAction();
+            codeActionJobId = editor.asyncJobService.submit("LSP code actions",
+                token -> client.codeActions(origin.uri(), line, column, diagnostics),
+                (job, actions, error) -> {
+                    if (generation != codeActionGeneration || editor.closingDown) return;
+                    codeActionJobId = -1;
+                    if (job.getStatus() == AsyncJobService.Status.CANCELLED) return;
+                    if (error != null) { editor.showMessage("Code actions failed: " + error.getMessage()); return; }
+                    if (!isCurrentEditOrigin(origin)) { editor.showMessage("Code actions became stale"); return; }
+                    if (actions == null || actions.isEmpty()) { editor.showMessage("No code actions"); return; }
+                    if (requestedIndex > actions.size()) {
+                        editor.showMessage("Code action index out of range: " + requestedIndex);
+                        return;
+                    }
+                    int selected = requestedIndex > 0 ? requestedIndex - 1
+                        : actions.size() == 1 ? 0 : pickCodeAction(origin, actions);
+                    if (selected < 0 || generation != codeActionGeneration) return;
+                    if (!isCurrentEditOrigin(origin)) { editor.showMessage("Code actions became stale"); return; }
+                    prepareCodeActionPreview(origin, actions.get(selected));
+                });
             return "Loading code actions…";
-        } catch (BadLocationException e) {
-            return "LSP code actions failed: " + e.getMessage();
-        }
-    }
-
-    private void completeCodeActions(AsyncJobService.JobSnapshot job, CodeActionResult result, Exception error) {
-        if (result == null || result.request().generation() != codeActionGeneration) return;
-        codeActionJobId = -1;
-        if (job.getStatus() == AsyncJobService.Status.CANCELLED) return;
-        if (error != null) { editor.showMessage("Code actions failed: " + error.getMessage()); return; }
-        CodeActionRequest request = result.request();
-        if (editor.getCurrentBuffer() != request.buffer() || !Objects.equals(editor.lspDocumentVersions.get(request.uri()), request.version())
-            || editor.writingArea.getCaretPosition() != request.caretOffset()) {
-            editor.showMessage("Code actions became stale");
-            return;
-        }
-        List<LspClient.CodeAction> actions = result.actions() == null ? List.of() : result.actions();
-        if (actions.isEmpty()) { editor.showMessage("No code actions"); return; }
-        if (request.requestedIndex() > 0) {
-            if (request.requestedIndex() > actions.size()) { editor.showMessage("Code action index out of range: " + request.requestedIndex()); return; }
-            prepareCodeActionPreview(actions.get(request.requestedIndex() - 1));
-            return;
-        }
-        showCodeActionPicker(actions);
-    }
-
-    private void showCodeActionPicker(List<LspClient.CodeAction> actions) {
-        JPopupMenu popup = new JPopupMenu();
-        popup.setBorder(BorderFactory.createLineBorder(editor.configManager.getSelectionColor()));
-        for (LspClient.CodeAction action : actions) {
-            String label = action.getTitle() + (action.isPreferred() ? "  ★" : "");
-            JMenuItem item = new JMenuItem(label);
-            item.setFont(editor.resolveUiFont());
-            item.addActionListener(event -> prepareCodeActionPreview(action));
-            popup.add(item);
-        }
-        editor.editorUiController.applyUiTheme(popup);
-        try {
-            java.awt.Rectangle bounds = editor.writingArea.modelToView2D(editor.writingArea.getCaretPosition()).getBounds();
-            popup.show(editor.writingArea, bounds.x, bounds.y + bounds.height);
         } catch (BadLocationException error) {
-            editor.showMessage("Code action picker failed: " + error.getMessage());
+            return "LSP code actions failed: " + error.getMessage();
         }
     }
 
-    private void prepareCodeActionPreview(LspClient.CodeAction action) {
-        editor.pendingLspCodeAction = action;
-        ShedInformationDialog.showFor(editor, "Code Action Preview", buildWorkspaceEditPreview(action.getTitle(), action.getOperations(), new WorkspaceEditApplyResult())
-            + "\nReview the edits before applying this code action.\n", "Apply code action",
-            () -> editor.showMessage(lspCodeActionApply()));
-        editor.showMessage("Prepared code action preview. Run :lsp codeaction apply to confirm.");
+    private int pickCodeAction(EditOrigin origin, List<LspClient.CodeAction> actions) {
+        var rows = actions.stream().map(action -> new String[] {
+            editor.safePreviewText(action.getTitle(), 180),
+            switch (action.getKind()) {
+                case "quickfix" -> "Quick Fix";
+                case "source.organizeImports" -> "Organize Imports";
+                case "" -> "";
+                default -> action.getKind();
+            },
+            action.isPreferred() ? "Preferred" : ""
+        }).toList();
+        return new WorkbenchTablePopup(editor, "Code Actions", origin.buffer().getDisplayName(), "No code actions", rows,
+            new String[] {"Action", "Kind", "Recommendation"}, 460, 135, 140).showPopup("Review Changes");
+    }
+
+    private void prepareCodeActionPreview(EditOrigin origin, LspClient.CodeAction action) {
+        var operations = action.getOperations();
+        var popup = editReview("Code Action Preview", action.getTitle(), operations);
+        if (operations.isEmpty()) {
+            popup.showReview(null, null);
+            return;
+        }
+        pendingCodeAction = new PendingEditReview(origin, action.getTitle(), operations, popup);
+        popup.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override public void windowClosed(java.awt.event.WindowEvent event) {
+                if (pendingCodeAction != null && pendingCodeAction.popup() == popup) pendingCodeAction = null;
+            }
+        });
+        popup.showReview("Apply Changes", () -> editor.showMessage(lspCodeActionApply()));
     }
 
     public String lspCodeActionApply() {
-        LspClient.CodeAction action = editor.pendingLspCodeAction;
-        if (action == null) return "No pending code action preview";
-        WorkspaceEditApplyResult applyResult = applyWorkspaceOperations(action.getOperations());
-        editor.pendingLspCodeAction = null;
-        if (applyResult.appliedEditCount == 0 && applyResult.appliedResourceOperationCount == 0) {
-            return applyResult.failureReason == null || applyResult.failureReason.isBlank() ? "Code action produced no applicable edit" : "Code action failed: " + applyResult.failureReason;
+        var review = pendingCodeAction;
+        if (review == null || !review.popup().isDisplayable()) return "No pending code action preview";
+        clearCodeAction();
+        if (!editOriginUnchanged(review.origin())) return "Code action preview is stale; request it again";
+        WorkspaceEditApplyResult result = applyWorkspaceOperations(review.operations(), review.origin().buffer());
+        if (result.appliedEditCount == 0 && result.appliedResourceOperationCount == 0) {
+            return result.failureReason == null || result.failureReason.isBlank() ? "Code action produced no applicable edit"
+                : "Code action failed: " + result.failureReason;
         }
-        return "Applied code action: " + action.getTitle()
-            + (applyResult.recoveryNotice.isEmpty() ? "" : "; " + applyResult.recoveryNotice);
+        return "Applied code action: " + review.label()
+            + (result.recoveryNotice.isEmpty() ? "" : "; " + result.recoveryNotice);
+    }
+
+    private void clearCodeAction() {
+        var previous = pendingCodeAction;
+        pendingCodeAction = null;
+        if (previous != null) previous.popup().dispose();
     }
 
 
@@ -1549,9 +1537,17 @@ final class LspController {
 
     LspClient.WorkspaceEditResponse applyWorkspaceEditFromServer(String label, List<LspClient.WorkspaceEditOperation> operations) {
         return requestWorkspaceEditReview(() -> {
-            if (!editor.closingDown) ShedInformationDialog.showFor(editor, "Workspace Edit Review",
-                buildWorkspaceEditPreview(label, operations, new WorkspaceEditApplyResult())
-                    + "\nServer-originated workspace edits require review and were not applied.\n");
+            if (editor.closingDown) return;
+            if (serverEditReview != null) serverEditReview.dispose();
+            String context = label == null || label.isBlank() ? "Requested by the language server" : label;
+            var popup = editReview("Workspace Edit Review", context + " · Review only", operations);
+            serverEditReview = popup;
+            popup.addWindowListener(new java.awt.event.WindowAdapter() {
+                @Override public void windowClosed(java.awt.event.WindowEvent event) {
+                    if (serverEditReview == popup) serverEditReview = null;
+                }
+            });
+            popup.showReview(null, null);
         });
     }
 
@@ -1563,11 +1559,15 @@ final class LspController {
 
 
     WorkspaceEditApplyResult applyWorkspaceOperations(List<LspClient.WorkspaceEditOperation> operations) {
+        return applyWorkspaceOperations(operations, editor == null ? null : editor.getCurrentBuffer());
+    }
+
+    private WorkspaceEditApplyResult applyWorkspaceOperations(List<LspClient.WorkspaceEditOperation> operations, FileBuffer source) {
         WorkspaceEditApplyResult result = new WorkspaceEditApplyResult();
         if (operations == null || operations.isEmpty()) {
             return result;
         }
-        WorkspaceEditPlan plan = buildWorkspaceEditPlan(operations, result);
+        WorkspaceEditPlan plan = buildWorkspaceEditPlan(operations, result, source);
         if (plan == null || result.failedFiles > 0) {
             if (result.failureReason == null || result.failureReason.isBlank()) {
                 result.failureReason = "workspace edit preflight failed";
@@ -1602,6 +1602,11 @@ final class LspController {
 
 
     WorkspaceEditPlan buildWorkspaceEditPlan(List<LspClient.WorkspaceEditOperation> operations, WorkspaceEditApplyResult result) {
+        return buildWorkspaceEditPlan(operations, result, editor == null ? null : editor.getCurrentBuffer());
+    }
+
+    private WorkspaceEditPlan buildWorkspaceEditPlan(List<LspClient.WorkspaceEditOperation> operations, WorkspaceEditApplyResult result,
+                                                       FileBuffer source) {
         WorkspaceEditPlan plan = new WorkspaceEditPlan();
         for (int i = 0; i < operations.size(); i++) {
             LspClient.WorkspaceEditOperation operation = operations.get(i);
@@ -1621,7 +1626,7 @@ final class LspController {
                         i++;
                         group.add(operations.get(i).getTextEdit());
                     }
-                    Path path = workspacePathFromUri(first.getUri());
+                    Path path = workspacePathFromUri(first.getUri(), source);
                     if (path == null) {
                         failWorkspacePreflight(result, "text edit outside workspace: " + first.getUri());
                         return null;
@@ -1649,7 +1654,7 @@ final class LspController {
                     break;
                 }
                 case CREATE: {
-                    Path path = workspacePathFromUri(operation.getUri());
+                    Path path = workspacePathFromUri(operation.getUri(), source);
                     if (path == null) {
                         failWorkspacePreflight(result, "create outside workspace: " + operation.getUri());
                         return null;
@@ -1672,8 +1677,8 @@ final class LspController {
                     break;
                 }
                 case RENAME: {
-                    Path oldPath = workspacePathFromUri(operation.getOldUri());
-                    Path newPath = workspacePathFromUri(operation.getNewUri());
+                    Path oldPath = workspacePathFromUri(operation.getOldUri(), source);
+                    Path newPath = workspacePathFromUri(operation.getNewUri(), source);
                     if (oldPath == null || newPath == null) {
                         failWorkspacePreflight(result, "rename outside workspace");
                         return null;
@@ -1706,7 +1711,7 @@ final class LspController {
                     break;
                 }
                 case DELETE: {
-                    Path path = workspacePathFromUri(operation.getUri());
+                    Path path = workspacePathFromUri(operation.getUri(), source);
                     if (path == null) {
                         failWorkspacePreflight(result, "delete outside workspace: " + operation.getUri());
                         return null;
@@ -1882,14 +1887,14 @@ final class LspController {
     }
 
 
-    private Path workspacePathFromUri(String uri) {
+    private Path workspacePathFromUri(String uri, FileBuffer source) {
         String filePath = filePathFromUri(uri);
         if (filePath == null || filePath.isBlank()) {
             return null;
         }
         try {
             Path candidate = Path.of(filePath).toAbsolutePath().normalize();
-            Path root = editor == null ? resolveWorkspaceRoot(candidate.getParent()) : workspaceRootPath(editor.getCurrentBuffer());
+            Path root = editor == null ? resolveWorkspaceRoot(candidate.getParent()) : workspaceRootPath(source);
             if (!candidate.startsWith(root)) {
                 return null;
             }
@@ -1967,46 +1972,55 @@ final class LspController {
     }
 
 
-    String buildWorkspaceEditPreview(String label, List<LspClient.WorkspaceEditOperation> operations, WorkspaceEditApplyResult result) {
-        StringBuilder builder = new StringBuilder();
-        builder.append("LSP Workspace Edit\n");
-        builder.append("=".repeat(40)).append("\n\n");
-        if (label != null && !label.isBlank()) {
-            builder.append("Label: ").append(label).append("\n");
-        }
-        builder.append("Applied text edits: ").append(result == null ? 0 : result.appliedEditCount).append("\n");
-        builder.append("Applied resource ops: ").append(result == null ? 0 : result.appliedResourceOperationCount).append("\n");
-        if (result != null && result.failureReason != null && !result.failureReason.isBlank()) {
-            builder.append("Failure: ").append(result.failureReason).append("\n");
-        }
-        builder.append("\n");
+    private WorkbenchTablePopup editReview(String title, String label, List<LspClient.WorkspaceEditOperation> operations) {
+        var changes = new ArrayList<EditReviewRow>();
         if (operations != null) {
-            for (LspClient.WorkspaceEditOperation operation : operations) {
-                if (operation == null) {
-                    continue;
-                }
-                switch (operation.getKind()) {
-                    case CREATE:
-                        builder.append("create ").append(filePathFromUri(operation.getUri())).append("\n");
-                        break;
-                    case RENAME:
-                        builder.append("rename ").append(filePathFromUri(operation.getOldUri())).append(" -> ").append(filePathFromUri(operation.getNewUri())).append("\n");
-                        break;
-                    case DELETE:
-                        builder.append("delete ").append(filePathFromUri(operation.getUri())).append("\n");
-                        break;
-                    case TEXT_EDIT:
-                        LspClient.TextEdit edit = operation.getTextEdit();
-                        if (edit != null) {
-                            builder.append("edit ").append(filePathFromUri(edit.getUri())).append(":")
-                                .append(edit.getStartLine() + 1).append(":").append(edit.getStartCharacter() + 1)
-                                .append(" -> ").append(editor.safePreviewText(edit.getNewText(), 60)).append("\n");
-                        }
-                        break;
-                }
+            for (var operation : operations) {
+                if (operation == null) continue;
+                var row = editReviewRow(operation);
+                if (row != null) changes.add(row);
             }
         }
-        return builder.toString();
+        var rows = changes.stream().map(change -> new String[] {
+            change.file(), change.location(), change.action(), editor.safePreviewText(change.details(), 120)
+        }).toList();
+        String context = label + " · " + rows.size() + (rows.size() == 1 ? " change" : " changes");
+        var popup = new WorkbenchTablePopup(editor, title, context, "No file changes were provided", rows,
+            new String[] {"File", "Location", "Change", "Details"}, 280, 100, 115, 235);
+        if (!rows.isEmpty()) popup.preview("Selected Change", row -> FileVersionPreview.bound(changes.get(row).details()).display());
+        return popup;
+    }
+
+    private record EditReviewRow(String file, String location, String action, String details) { }
+
+    private EditReviewRow editReviewRow(LspClient.WorkspaceEditOperation operation) {
+        return switch (operation.getKind()) {
+            case TEXT_EDIT -> {
+                var edit = operation.getTextEdit();
+                if (edit == null) yield null;
+                String location = (edit.getStartLine() + 1) + ":" + (edit.getStartCharacter() + 1);
+                boolean replacesText = edit.getStartLine() != edit.getEndLine() || edit.getStartCharacter() != edit.getEndCharacter();
+                String action = replacesText ? edit.getNewText().isEmpty() ? "Remove text" : "Replace text" : "Insert text";
+                if (replacesText) location += "–" + (edit.getEndLine() + 1) + ":" + (edit.getEndCharacter() + 1);
+                yield new EditReviewRow(reviewPath(edit.getUri()), location, action, edit.getNewText());
+            }
+            case CREATE -> new EditReviewRow(reviewPath(operation.getUri()), "", "Create file",
+                operation.isOverwrite() ? "Replace any existing file" : "");
+            case RENAME -> new EditReviewRow(reviewPath(operation.getOldUri()), "", "Rename file",
+                "Destination: " + reviewPath(operation.getNewUri())
+                    + (operation.isOverwrite() ? "\nReplace any existing file at the destination" : ""));
+            case DELETE -> new EditReviewRow(reviewPath(operation.getUri()), "", "Delete file",
+                operation.isRecursive() ? "Include contents of the directory" : "");
+        };
+    }
+
+    private String reviewPath(String uri) {
+        String path = filePathFromUri(uri);
+        if (path == null || path.isBlank()) return uri == null ? "" : uri;
+        Path file = Path.of(path).toAbsolutePath().normalize();
+        Path root = editor.workspaceRoots.all().stream().filter(file::startsWith)
+            .max(Comparator.comparingInt(Path::getNameCount)).orElse(null);
+        return root == null ? path : root.relativize(file).toString();
     }
 
 
@@ -2623,6 +2637,10 @@ final class LspController {
 
     void shutdown() {
         if (definitionRequests != null) definitionRequests.close();
+        clearRename();
+        clearCodeAction();
+        if (codeActionJobId >= 0) editor.asyncJobService.cancel(codeActionJobId);
+        if (serverEditReview != null) serverEditReview.dispose();
         cancelAutomaticLaunches(key -> true);
         workspaceSymbolCoordinator.close();
         if (editor.diagnosticRefreshTimer != null) editor.diagnosticRefreshTimer.stop();

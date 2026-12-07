@@ -211,9 +211,6 @@ public class Texteditor extends JFrame implements KeyListener {
     Map<LspServerKey, LspClient> lspClients;
     Map<String, Integer> lspDocumentVersions;
     Map<LspServerKey, String> lspErrors;
-    List<LspClient.TextEdit> pendingLspRenameEdits;
-    String pendingLspRenameTarget;
-    LspClient.CodeAction pendingLspCodeAction;
     FileExplorerSidebar explorerSidebar;
     FileTreePanel fileExplorer;
     EditorPane treePane;
@@ -570,8 +567,6 @@ public class Texteditor extends JFrame implements KeyListener {
         lspClients = new HashMap<>();
         lspDocumentVersions = new HashMap<>();
         lspErrors = new HashMap<>();
-        pendingLspRenameEdits = null;
-        pendingLspRenameTarget = null;
         keymapReplayDepth = 0;
         yankRing = new ArrayList<>();
         ptyTerminalPanes = new HashMap<>();
@@ -2555,10 +2550,6 @@ public class Texteditor extends JFrame implements KeyListener {
 
     public String lspRenameCancel() {
         return lspController.lspRenameCancel();
-    }
-
-    String buildLspRenamePreview(String targetName, List<LspClient.TextEdit> edits) {
-        return lspController.buildLspRenamePreview(targetName, edits);
     }
 
     public String lspCodeActions(String selectionArgument) {

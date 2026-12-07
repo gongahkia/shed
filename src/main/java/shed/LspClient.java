@@ -331,18 +331,25 @@ public class LspClient {
         private final int endCharacter;
         private final int severity;
         private final String message;
+        private final Map<String, Object> context;
 
         public Diagnostic(int line, int character, int severity, String message) {
             this(line, character, line, character + 1, severity, message);
         }
 
         public Diagnostic(int line, int character, int endLine, int endCharacter, int severity, String message) {
+            this(line, character, endLine, endCharacter, severity, message, Map.of());
+        }
+
+        private Diagnostic(int line, int character, int endLine, int endCharacter, int severity, String message,
+                           Map<String, Object> context) {
             this.line = line;
             this.character = character;
             this.endLine = Math.max(line, endLine);
             this.endCharacter = Math.max(0, endCharacter);
             this.severity = severity;
             this.message = message;
+            this.context = context;
         }
 
         public int getLine() {
@@ -363,6 +370,15 @@ public class LspClient {
 
         public String getMessage() {
             return message;
+        }
+
+        Map<String, Object> codeActionPayload() {
+            var payload = new LinkedHashMap<>(context);
+            payload.put("range", Map.of("start", Map.of("line", line, "character", character),
+                "end", Map.of("line", endLine, "character", endCharacter)));
+            payload.put("severity", severity);
+            payload.put("message", message);
+            return payload;
         }
     }
 
@@ -1575,20 +1591,7 @@ public class LspClient {
                 if (diagnostic == null) {
                     continue;
                 }
-                Map<String, Object> diagnosticRangeStart = new LinkedHashMap<>();
-                diagnosticRangeStart.put("line", diagnostic.getLine());
-                diagnosticRangeStart.put("character", diagnostic.getCharacter());
-                Map<String, Object> diagnosticRangeEnd = new LinkedHashMap<>();
-                diagnosticRangeEnd.put("line", diagnostic.getEndLine());
-                diagnosticRangeEnd.put("character", diagnostic.getEndCharacter());
-                Map<String, Object> diagnosticRange = new LinkedHashMap<>();
-                diagnosticRange.put("start", diagnosticRangeStart);
-                diagnosticRange.put("end", diagnosticRangeEnd);
-                Map<String, Object> diagnosticEntry = new LinkedHashMap<>();
-                diagnosticEntry.put("range", diagnosticRange);
-                diagnosticEntry.put("severity", diagnostic.getSeverity());
-                diagnosticEntry.put("message", diagnostic.getMessage());
-                diagnostics.add(diagnosticEntry);
+                diagnostics.add(diagnostic.codeActionPayload());
             }
         }
 
@@ -1599,7 +1602,7 @@ public class LspClient {
         params.put("range", range);
         params.put("context", context);
 
-        Map<String, Object> response = sendRequest("textDocument/codeAction", params, 2500L);
+        Map<String, Object> response = sendRequest("textDocument/codeAction", params, 12000L);
         if (response == null) {
             return List.of();
         }
@@ -1785,6 +1788,7 @@ public class LspClient {
         Map<String, Object> diagnosticsCapability = new LinkedHashMap<>();
         diagnosticsCapability.put("relatedInformation", Boolean.FALSE);
         diagnosticsCapability.put("versionSupport", Boolean.TRUE);
+        diagnosticsCapability.put("dataSupport", Boolean.TRUE);
         Map<String, Object> changeAnnotationSupport = new LinkedHashMap<>();
         changeAnnotationSupport.put("groupsOnLabel", Boolean.TRUE);
         Map<String, Object> workspaceEdit = new LinkedHashMap<>();
@@ -1807,6 +1811,8 @@ public class LspClient {
         textDocument.put("typeHierarchy", Map.of("dynamicRegistration", Boolean.FALSE));
         textDocument.put("documentSymbol", Map.of("hierarchicalDocumentSymbolSupport", Boolean.TRUE));
         textDocument.put("publishDiagnostics", diagnosticsCapability);
+        textDocument.put("codeAction", Map.of("codeActionLiteralSupport", Map.of("codeActionKind",
+            Map.of("valueSet", List.of("quickfix", "refactor", "source")))));
         textDocument.put("semanticTokens", semanticTokens);
         textDocument.put("inlayHint", inlayHint);
         textDocument.put("codeLens", codeLens);
@@ -2120,7 +2126,13 @@ public class LspClient {
             int endCharacter = end == null || MiniJson.asInt(end.get("character")) == null ? character + 1 : MiniJson.asInt(end.get("character"));
             int severity = MiniJson.asInt(entry.get("severity")) == null ? 0 : MiniJson.asInt(entry.get("severity"));
             String messageText = MiniJson.asString(entry.get("message"));
-            parsed.add(new Diagnostic(line, character, endLine, endCharacter, severity, messageText == null ? "" : messageText));
+            var context = new LinkedHashMap<String, Object>();
+            for (String key : List.of("code", "source", "data")) {
+                Object value = entry.get(key);
+                if (value != null) context.put(key, value);
+            }
+            parsed.add(new Diagnostic(line, character, endLine, endCharacter, severity, messageText == null ? "" : messageText,
+                Map.copyOf(context)));
         }
         return List.copyOf(parsed);
     }

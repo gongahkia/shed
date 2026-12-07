@@ -6,6 +6,16 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 class LspTransportConcurrencyTest {
+    @Test void codeActionDiagnosticPreservesTheServerCodeAndOpaqueData() {
+        var data = java.util.Map.of("fixId", "add-import");
+        var range = java.util.Map.of("start", java.util.Map.of("line", 2, "character", 19),
+            "end", java.util.Map.of("line", 2, "character", 28));
+        var original = java.util.Map.<String, Object>of("range", range, "severity", 1,
+            "message", "ArrayList cannot be resolved to a type", "code", "16777218", "source", "Java", "data", data);
+        var diagnostics = LspClient.parseDiagnostics(java.util.List.of(original));
+        assertEquals(original, diagnostics.getFirst().codeActionPayload());
+    }
+
     @Test void pullDiagnosticsReuseTheResultIdButRejectALateResponseForAnOlderVersion() throws Exception {
         try (var peer = new InProcessLspFixture(true);
              var worker = java.util.concurrent.Executors.newSingleThreadExecutor()) {

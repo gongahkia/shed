@@ -133,6 +133,7 @@ final class PaletteController {
         action("Show Hover Information", "lsp hover", "Show language-service hover information at the caret."),
         action("Find References", "lsp references", "Find references for the symbol at the caret."),
         action("Code Actions", "lsp codeaction", "Show diagnostic-anchored code actions at the caret."),
+        action("Rename Symbol", "lsp rename", "Enter a new name for the symbol at the caret and review the proposed edits."),
         action("Incoming Call Hierarchy", "lsp calls incoming", "Open the incoming-call hierarchy for the symbol at the caret."),
         action("Outgoing Call Hierarchy", "lsp calls outgoing", "Open the outgoing-call hierarchy for the symbol at the caret."),
         action("Type Supertypes", "lsp typehierarchy supertypes", "Open the supertype hierarchy for the symbol at the caret."),

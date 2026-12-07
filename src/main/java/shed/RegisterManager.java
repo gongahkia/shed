@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 public class RegisterManager {
+    record DisplayEntry(char key, RegisterContent content) { }
     private final Map<Character, RegisterContent> namedRegisters;
     private RegisterContent unnamedRegister;
     private RegisterContent lastYankRegister;
@@ -96,30 +97,33 @@ public class RegisterManager {
     }
 
     public List<String> getDisplayLines() {
-        List<String> lines = new ArrayList<>();
-        appendLine(lines, '"', unnamedRegister);
-        appendLine(lines, '0', lastYankRegister);
+        return displayEntries().stream().map(entry -> entry.key() + " " + entry.content().displayText()).toList();
+    }
+
+    List<DisplayEntry> displayEntries() {
+        List<DisplayEntry> entries = new ArrayList<>();
+        addEntry(entries, '"', unnamedRegister);
+        addEntry(entries, '0', lastYankRegister);
         for (int i = 0; i < 9; i++) {
-            appendLine(lines, (char) ('1' + i), numberedRegisters[i]);
+            addEntry(entries, (char) ('1' + i), numberedRegisters[i]);
         }
-        appendLine(lines, '%', RegisterContent.characterWise(currentFilename));
-        appendLine(lines, ':', RegisterContent.characterWise(lastCommand));
-        appendLine(lines, '.', RegisterContent.characterWise(lastInserted));
-        appendLine(lines, '+', RegisterContent.characterWise(readSystemClipboard()));
+        addEntry(entries, '%', RegisterContent.characterWise(currentFilename));
+        addEntry(entries, ':', RegisterContent.characterWise(lastCommand));
+        addEntry(entries, '.', RegisterContent.characterWise(lastInserted));
+        addEntry(entries, '+', RegisterContent.characterWise(readSystemClipboard()));
 
         List<Character> keys = new ArrayList<>(namedRegisters.keySet());
         keys.sort(Character::compareTo);
         for (Character key : keys) {
-            appendLine(lines, key, namedRegisters.get(key));
+            addEntry(entries, key, namedRegisters.get(key));
         }
-        return lines;
+        return entries;
     }
 
-    private void appendLine(List<String> lines, char key, RegisterContent content) {
-        if (content == null || content.getText().isEmpty()) {
-            return;
+    private void addEntry(List<DisplayEntry> entries, char key, RegisterContent content) {
+        if (content != null && (content.isMacro() || !content.getText().isEmpty())) {
+            entries.add(new DisplayEntry(key, content));
         }
-        lines.add(key + " " + content.displayText());
     }
 
     private void set(Character register, RegisterContent content) {

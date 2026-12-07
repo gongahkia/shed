@@ -1094,28 +1094,56 @@ final class PaletteController {
 
 
     public String showRegisters() {
-        List<String> lines = editor.registerManager.getDisplayLines();
-        if (lines.isEmpty()) {
-            ShedInformationDialog.showFor(editor, "Registers", "No registers populated yet.");
-            return "Showing registers";
+        var registers = editor.registerManager.displayEntries();
+        var rows = registers.stream().map(entry -> {
+            var content = entry.content();
+            String kind = content.isMacro() ? "Macro" : content.isLineWise() ? "Linewise" : "Characterwise";
+            return new String[] {Character.toString(entry.key()), kind, content.displayText()};
+        }).toList();
+        var popup = new WorkbenchTablePopup(editor, "Registers", "", "No registers populated yet", rows,
+            new String[] {"Register", "Type", "Contents"}, 85, 125, 515);
+        if (!registers.isEmpty()) {
+            popup.preview("Register Contents", row -> {
+                var content = registers.get(row).content();
+                return content.isMacro() ? content.displayText() : FileVersionPreview.bound(content.getText()).display();
+            });
         }
-        ShedInformationDialog.showFor(editor, "Registers", String.join("\n", lines));
+        popup.showPopup(null);
         return "Showing registers";
     }
 
 
     public String showMarks() {
         FileBuffer buffer = editor.getCurrentBuffer();
-        if (buffer == null || buffer.getMarks().isEmpty()) {
-            ShedInformationDialog.showFor(editor, "Marks", "No marks set in the current buffer.");
-            return "Showing marks";
+        List<Character> marks = buffer == null ? List.of() : buffer.getMarks().keySet().stream().sorted().toList();
+        var rows = marks.stream().map(mark -> {
+            int offset = Math.min(buffer.getMark(mark), editor.writingArea.getDocument().getLength());
+            return new String[] {Character.toString(mark), describeOffset(offset), markLinePreview(offset)};
+        }).toList();
+        var popup = new WorkbenchTablePopup(editor, "Marks", buffer == null ? "" : buffer.getDisplayName(),
+            "No marks set in the current file", rows, new String[] {"Mark", "Line:Column", "Source Line"}, 80, 120, 525);
+        int selected = popup.showPopup("Go to Mark");
+        if (selected >= 0 && buffer == editor.getCurrentBuffer()) {
+            var offset = buffer.getMark(marks.get(selected));
+            if (offset != null) {
+                editor.recordJumpPosition();
+                editor.writingArea.setCaretPosition(Math.min(offset, editor.writingArea.getDocument().getLength()));
+                editor.writingArea.requestFocusInWindow();
+            }
         }
-        List<String> lines = new ArrayList<>();
-        for (java.util.Map.Entry<Character, Integer> entry : buffer.getMarks().entrySet()) {
-            lines.add(entry.getKey() + " " + describeOffset(entry.getValue()));
-        }
-        ShedInformationDialog.showFor(editor, "Marks", String.join("\n", lines));
         return "Showing marks";
+    }
+
+    private String markLinePreview(int offset) {
+        try {
+            var area = editor.writingArea;
+            int line = area.getLineOfOffset(offset);
+            int start = area.getLineStartOffset(line);
+            int length = area.getLineEndOffset(line) - start;
+            return area.getDocument().getText(start, Math.min(length, 180)).strip() + (length > 180 ? "…" : "");
+        } catch (BadLocationException unavailable) {
+            return "";
+        }
     }
 
 

@@ -4,10 +4,26 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import javax.swing.text.PlainDocument;
 import org.junit.jupiter.api.Test;
 
 public class BoundedUndoManagerTest {
+    @Test
+    void historyListsRetainedEditsAndIdentifiesTheNextUndoAndRedo() throws Exception {
+        var document = new PlainDocument();
+        var manager = new BoundedUndoManager(new UndoHistoryPolicy(3, 1024));
+        document.addUndoableEditListener(manager);
+        for (String edit : List.of("a", "b", "c", "d")) append(document, edit);
+        manager.undo();
+
+        var history = manager.recentHistory(2);
+        assertEquals(List.of(3, 2), history.stream().map(BoundedUndoManager.HistoryEntry::number).toList());
+        assertEquals(List.of("Next redo", "Next undo"), history.stream().map(BoundedUndoManager.HistoryEntry::position).toList());
+        assertTrue(history.stream().noneMatch(entry -> entry.edit().isBlank()));
+        assertEquals("abc", document.getText(0, document.getLength()));
+    }
+
     @Test
     void evictsOldestEditsAtEntryLimitWhileRetainedUndoRemainsValid() throws Exception {
         PlainDocument document = new PlainDocument();

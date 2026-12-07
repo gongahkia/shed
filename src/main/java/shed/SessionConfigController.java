@@ -1534,22 +1534,24 @@ final class SessionConfigController {
 
 
     public String showUndoHistory() {
-        StringBuilder sb = new StringBuilder();
-        sb.append("Undo History\n");
-        sb.append("=".repeat(40)).append("\n\n");
-        javax.swing.undo.UndoManager um = editor.undoManager;
-        if (um instanceof BoundedUndoManager bounded) {
-            UndoHistoryPolicy policy = bounded.policy();
-            sb.append("Retained edits: ").append(bounded.retainedEditCount()).append(" / ")
-                .append(policy.maxEntries()).append("\n");
-            sb.append("Estimated bytes: ").append(bounded.retainedBytes()).append(" / ")
-                .append(policy.maxBytes()).append("\n");
+        var buffer = editor.getCurrentBuffer();
+        String context = buffer == null ? "" : buffer.getDisplayName();
+        var rows = new ArrayList<String[]>();
+        var history = editor.undoManager;
+        if (history instanceof BoundedUndoManager bounded) {
+            var entries = bounded.recentHistory(1_000);
+            for (var entry : entries) {
+                rows.add(new String[] {Integer.toString(entry.number()), entry.edit(), entry.position()});
+            }
+            int retained = bounded.retainedEditCount();
+            context += (context.isBlank() ? "" : " · ") + (retained > entries.size() ? entries.size() + " of " : "")
+                + retained + " retained edits";
+        } else if (history != null) {
+            if (history.canUndo()) rows.add(new String[] {"", history.getUndoPresentationName(), "Next undo"});
+            if (history.canRedo()) rows.add(new String[] {"", history.getRedoPresentationName(), "Next redo"});
         }
-        sb.append("Can undo: ").append(um.canUndo()).append("\n");
-        sb.append("Can redo: ").append(um.canRedo()).append("\n\n");
-        sb.append("  u     = undo one step\n");
-        sb.append("  Ctrl+r = redo one step\n");
-        ShedInformationDialog.showFor(editor, "Undo History", sb.toString());
+        new WorkbenchTablePopup(editor, "Undo History", context, "No edits in undo history", rows,
+            new String[] {"Edit #", "Edit", "Position"}, 92, 440, 194).showPopup(null);
         return "Showing undo history";
     }
 

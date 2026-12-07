@@ -1,6 +1,8 @@
 package shed;
 
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import javax.swing.event.DocumentEvent;
 import javax.swing.undo.UndoManager;
@@ -8,6 +10,7 @@ import javax.swing.undo.UndoableEdit;
 import javax.swing.undo.CompoundEdit;
 
 final class BoundedUndoManager extends UndoManager {
+    record HistoryEntry(int number, String edit, String position) { }
     private static final long EDIT_OVERHEAD_BYTES = 64L;
     private final Map<UndoableEdit, Long> editBytes = new IdentityHashMap<>();
     private long maxBytes = UndoHistoryPolicy.DEFAULT_MAX_BYTES;
@@ -33,6 +36,20 @@ final class BoundedUndoManager extends UndoManager {
 
     synchronized long retainedBytes() {
         return totalBytes();
+    }
+
+    synchronized List<HistoryEntry> recentHistory(int limit) {
+        var undo = editToBeUndone();
+        var redo = editToBeRedone();
+        var history = new ArrayList<HistoryEntry>();
+        for (int index = edits.size() - 1; index >= Math.max(0, edits.size() - limit); index--) {
+            var edit = edits.get(index);
+            String name = edit.getPresentationName();
+            if (name.isBlank()) name = edit instanceof CompoundEdit ? "Grouped edit" : "Edit";
+            String position = edit == undo ? "Next undo" : edit == redo ? "Next redo" : "";
+            history.add(new HistoryEntry(index + 1, name, position));
+        }
+        return List.copyOf(history);
     }
 
     synchronized void beginCompoundEdit() {

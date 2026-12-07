@@ -21,7 +21,7 @@ final class MarkdownLinkNavigation {
             return new MarkdownSemanticSnapshot.Source(document, revision, text, complete);
         }
     }
-    record Row(String label, Edge edge) { }
+    record Row(String label, String file, String heading, String location, String status, String link, Edge edge) { }
     record Rows(List<Row> rows, boolean limited) { Rows { rows = List.copyOf(rows); } }
     record Target(Path identity, Path openPath, Optional<DocumentWorkspace.Id> document, long revision,
                   WeakReference<VersionedTextSnapshot> snapshot, Optional<String> hash, Optional<String> diskVersion,
@@ -54,11 +54,17 @@ final class MarkdownLinkNavigation {
             if (rows.size() == MAX_ROWS) break;
             var occurrence = edge.occurrence();
             String location = root.relativize(occurrence.source().file()).toString();
+            String status = edge.resolution().status().name().toLowerCase(Locale.ROOT).replace('_', ' ');
             String label = backlinks ? location : occurrence.alias().filter(a -> !a.isBlank()).map(a -> text(a, 60) + " → ").orElse("") + occurrence.destination();
             label = occurrence.kind().name().toLowerCase(Locale.ROOT) + " · " + text(label, 180) + "  [" + occurrence.kind().name().toLowerCase(Locale.ROOT) + ", "
-                + edge.resolution().status().name().toLowerCase(Locale.ROOT).replace('_', ' ') + "]  "
+                + status + "]  "
                 + (backlinks ? text(occurrence.destination(), 100) : text(location, 100)) + (occurrence.line() > 0 ? ":" + occurrence.line() + ":" + occurrence.column() : " (offset " + occurrence.offset() + ")") + "  [#" + (rows.size() + 1) + "]";
-            rows.add(new Row(label, edge));
+            String file = backlinks ? location : edge.resolution().target().map(path -> path.startsWith(root)
+                ? root.relativize(path).toString() : path.toString()).orElse(occurrence.destination());
+            String heading = edge.resolution().heading().map(Heading::text).orElseGet(() -> occurrence.fragment().orElse(""));
+            String position = occurrence.line() > 0 ? occurrence.line() + ":" + occurrence.column() : "Offset " + occurrence.offset();
+            String link = occurrence.alias().filter(alias -> !alias.isBlank()).orElse(occurrence.destination());
+            rows.add(new Row(label, text(file, 240), text(heading, 140), position, status, text(link, 140), edge));
         }
         return new Rows(rows, query.edges().size() > MAX_ROWS);
     }

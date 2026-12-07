@@ -233,11 +233,14 @@ public class TexteditorSwingIntegrationTest {
                     if (dialog == null) return; ((javax.swing.Timer) event.getSource()).stop(); dialogRef.set(dialog);
                     try {
                         var filter = descendants(dialog, javax.swing.JTextField.class).getFirst(); field.set(filter);
-                        var list = descendants(dialog, javax.swing.JList.class).getFirst();
-                        assertEquals(editor.resolveUiFont(), list.getFont()); assertEquals(editor.configManager.getFloatingSurfaceColor(), list.getBackground());
-                        assertEquals(2, list.getModel().getSize()); assertTrue(list.getModel().getElementAt(0).toString().contains(":1:1"));
-                        filter.setText("b");
-                        dialog.getRootPane().getActionMap().get("dismiss").actionPerformed(new ActionEvent(dialog, 0, "escape"));
+                        var table = descendants(dialog, javax.swing.JTable.class).getFirst();
+                        assertEquals(editor.resolveUiFont(), table.getFont());
+                        assertEquals(2, table.getRowCount()); assertEquals("1:1", table.getValueAt(0, 2));
+                        filter.setText("b.md");
+                        assertEquals(1, table.getRowCount()); assertEquals("b.md", table.getValueAt(0, 0));
+                        var root = dialog.getRootPane();
+                        var escape = root.getInputMap(javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW).get(javax.swing.KeyStroke.getKeyStroke("ESCAPE"));
+                        root.getActionMap().get(escape).actionPerformed(new ActionEvent(dialog, 0, "escape"));
                     } catch (Throwable error) { failure.set(error); dialog.dispose(); }
                     finally { completed.countDown(); }
                 }); driver.start(); editor.showMessage(editor.commandHandler.execute("markdown outgoing")); return null;

@@ -83,6 +83,21 @@ class MarkdownLinkNavigationTest {
         assertTrue(rows.rows().stream().noneMatch(row -> row.label().startsWith("<html>")));
         assertTrue(rows.rows().getFirst().label().contains(":1:1"));
     }
+    @Test void rowsSeparateFileHeadingAndSourceLocationForBothDirections() throws Exception {
+        Path target = file("folder/note.md", "# Note Title\n");
+        Path source = file("source.md", "Preface\n\n[[folder/note#Note Title|Reference]]\n");
+        var index = index();
+        var outgoing = MarkdownLinkNavigation.rows(index.root(), index.outgoing(source), false).rows().getFirst();
+        var backlink = MarkdownLinkNavigation.rows(index.root(), index.backlinks(target), true).rows().getFirst();
+        assertEquals(Path.of("folder", "note.md").toString(), outgoing.file());
+        assertEquals("source.md", backlink.file());
+        assertEquals("Note Title", outgoing.heading());
+        assertEquals(outgoing.heading(), backlink.heading());
+        assertEquals("3:1", outgoing.location());
+        assertEquals(outgoing.location(), backlink.location());
+        assertEquals("Reference", outgoing.link());
+        assertEquals("resolved", outgoing.status());
+    }
     @Test void unsavedSourceAndHeadingTargetUseCapturedBufferRevisions() throws Exception {
         Path source = file("a.md", ""); Path note = file("note.md", "# old");
         var a = new MarkdownSemanticSnapshot.Source(new DocumentWorkspace.Id(1), 3, VersionedTextSnapshot.of("[[note#New]]"));

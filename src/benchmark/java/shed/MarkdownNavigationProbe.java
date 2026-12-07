@@ -132,7 +132,12 @@ final class MarkdownNavigationProbe {
                             acceptedAt.set(System.nanoTime());
                             JTextField field = descendants(dialog, JTextField.class).getFirst();
                             field.postActionEvent();
-                        } else dialog.getRootPane().getActionMap().get("dismiss").actionPerformed(new ActionEvent(dialog, 0, "escape"));
+                        } else {
+                            var root = dialog.getRootPane();
+                            var action = root.getInputMap(javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW)
+                                .get(javax.swing.KeyStroke.getKeyStroke("ESCAPE"));
+                            root.getActionMap().get(action == null ? "dismiss" : action).actionPerformed(new ActionEvent(dialog, 0, "escape"));
+                        }
                     } catch (Throwable error) { failure.set(error); dialog.dispose(); }
                     finally { done.countDown(); }
                     break;

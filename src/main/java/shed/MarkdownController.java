@@ -883,21 +883,44 @@ final class MarkdownController {
         if (query.edges().isEmpty()) { editor.showMessage(MarkdownLinkNavigation.feedback(query, operation == 2)); cancelLink(request); return; }
         long rowsStarted = System.nanoTime();
         var rows = MarkdownLinkNavigation.rows(service.view(request.root).orElseThrow().root(), query, operation == 2);
-        Map<String, MarkdownLink.Edge> edges = new LinkedHashMap<>(); for (var row : rows.rows()) edges.put(row.label(), row.edge());
         editor.perfService.recordDuration("markdown.links.rows", rowsStarted, "rows=" + rows.rows().size());
         String title = operation == 2 ? "Markdown Backlinks" : "Markdown Outgoing Links";
-        if (query.state() == MarkdownLink.State.PARTIAL) title += " (partial)";
-        if (rows.limited()) title += " (first 200)";
-        String selected;
-        try { selected = pickLink(title, List.copyOf(edges.keySet())); }
+        String context = request.buffer().getDisplayName() + " · " + rows.rows().size() + (rows.limited() ? "+" : "") + " links";
+        if (query.state() == MarkdownLink.State.PARTIAL) context += " · Partial index";
+        MarkdownLink.Edge edge;
+        try { edge = pickLinkEdge(title, context, query.state() == MarkdownLink.State.PARTIAL, operation == 2, rows); }
         finally { if (!linkCurrent(request)) cancelLink(request); }
-        if (selected == null) { cancelLink(request); editor.showMessage("Markdown link selection cancelled"); return; }
+        if (edge == null) { cancelLink(request); editor.showMessage("Markdown link selection cancelled"); return; }
         if (!linkCurrent(request) || service.generation(request.root) != generation || service.view(request.root).isEmpty()) {
             linkStaleRejected++; cancelLink(request); editor.showMessage("Markdown links changed; request again"); return;
         }
-        MarkdownLink.Edge edge = edges.get(selected);
-        if (edge == null) { cancelLink(request); return; }
         followEdge(request, generation, edge, null, operation == 2);
+    }
+
+    private MarkdownLink.Edge pickLinkEdge(String title, String context, boolean partial, boolean backlinks, MarkdownLinkNavigation.Rows rows) {
+        if (linkPicker == null) {
+            var entries = rows.rows().stream().map(row -> new String[] {
+                row.file(), row.heading(), row.location(), row.status(), row.link()
+            }).toList();
+            var popup = new WorkbenchTablePopup(editor, title, context, "No Markdown links", entries,
+                new String[] {backlinks ? "Source File" : "Target File", "Target Heading", "Source Line", "Status", "Link"},
+                195, 170, 105, 102, 148);
+            linkPickerOpen = true;
+            try {
+                int selected = popup.showPopup(backlinks ? "Open Source" : "Open Link");
+                if (selected >= 0 && linkRequest != null) linkRequest.pane().getTextArea().removeFocusListener(linkRequest.focus);
+                return selected < 0 ? null : rows.rows().get(selected).edge();
+            } catch (RuntimeException error) {
+                cancelLinkNavigation();
+                throw error;
+            } finally {
+                linkPickerOpen = false;
+            }
+        }
+        if (partial) title += " (partial)";
+        if (rows.limited()) title += " (first 200)";
+        String selected = pickLink(title, rows.rows().stream().map(MarkdownLinkNavigation.Row::label).toList());
+        return rows.rows().stream().filter(row -> row.label().equals(selected)).map(MarkdownLinkNavigation.Row::edge).findFirst().orElse(null);
     }
     private void resolveLinkSource(LinkRequest request, int operation) {
         if (request.resolving) return;

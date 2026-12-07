@@ -6,6 +6,7 @@ import java.awt.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.List;
 
@@ -138,7 +139,8 @@ final class PaletteController {
         action("Outgoing Call Hierarchy", "lsp calls outgoing", "Open the outgoing-call hierarchy for the symbol at the caret."),
         action("Type Supertypes", "lsp typehierarchy supertypes", "Open the supertype hierarchy for the symbol at the caret."),
         action("Type Subtypes", "lsp typehierarchy subtypes", "Open the subtype hierarchy for the symbol at the caret."),
-        action("Document Symbols", "document symbols", "Open the document-symbol picker, with a local fallback."),
+        action("Document Symbols", "document symbols", "Browse and jump to declarations in the current file."),
+        action("Workspace Symbols", "workspace symbols", "Search for declarations across the workspace."),
 
         action("Workspace Folders", "workspace folders", "Open the workspace-folder manager."),
         action("Workspace Index Status", "workspace index status", "Show the workspace search index status."),
@@ -316,12 +318,13 @@ final class PaletteController {
 
     String showHeuristicSymbols(String argument) {
         FileBuffer buffer = editor.getCurrentBuffer();
-        if (buffer == null) {
-            return "No buffer";
-        }
+        if (buffer == null) return "No buffer";
         if (buffer.getFileType() == FileType.MARKDOWN && !buffer.isLargeFile()) return editor.showMarkdownSymbols(argument);
+        long revision = buffer.documentRevision();
         List<SymbolService.Symbol> symbols = editor.symbolService.collectSymbols(editor.writingArea.getText(), buffer.getFileType());
-        return showLocalSymbols(symbols, argument, () -> true, symbol -> editor.gotoLine(symbol.getLine()));
+        return showLocalSymbols(buffer, symbols, argument,
+            () -> editor.getCurrentBuffer() == buffer && buffer.documentRevision() == revision,
+            () -> "Document symbols changed; request again", symbol -> editor.gotoLine(symbol.getLine()));
     }
 
     String showMarkdownSymbols(FileBuffer buffer, EditorPane pane, MarkdownHeadingAnalysis result, String argument) {
@@ -330,139 +333,120 @@ final class PaletteController {
         for (var heading : result.headings()) {
             if (result.path() != MarkdownHeadingAnalysis.Path.SEMANTIC && heading.title().isEmpty()) continue;
             var symbol = new SymbolService.Symbol(heading.title(), "heading", heading.line(), heading.level());
-            symbols.add(symbol); targets.put(symbol, heading);
+            symbols.add(symbol);
+            targets.put(symbol, heading);
         }
-        return showLocalSymbols(symbols, argument,
+        return showLocalSymbols(buffer, symbols, argument,
             () -> editor.getActivePane() == pane && pane.getBuffer() == buffer && editor.editorPanes.contains(pane)
                 && editor.isMarkdownSourceCurrent(buffer, result.source()),
+            () -> "Markdown headings changed; request again",
             symbol -> editor.gotoMarkdownHeading(buffer, result.source(), targets.get(symbol)));
     }
 
-    private String showLocalSymbols(List<SymbolService.Symbol> symbols, String argument,
-                                    java.util.function.BooleanSupplier current, java.util.function.Function<SymbolService.Symbol, String> navigate) {
-        if (symbols.isEmpty()) {
-            return "No symbols found";
-        }
-        String query = argument == null ? "" : argument.trim().toLowerCase(Locale.ROOT);
-        List<SymbolService.Symbol> filtered = new ArrayList<>();
-        for (SymbolService.Symbol symbol : symbols) {
-            if (query.isEmpty()) {
-                filtered.add(symbol);
-                continue;
+    private String showLocalSymbols(FileBuffer buffer, List<SymbolService.Symbol> symbols, String argument,
+                                    java.util.function.BooleanSupplier current, java.util.function.Supplier<String> staleMessage,
+                                    java.util.function.Function<SymbolService.Symbol, String> navigate) {
+        var rows = symbols.stream().map(symbol -> new String[] {
+            indentedSymbol(symbol.getName(), symbol.getLevel()), symbol.getKind(), Integer.toString(symbol.getLine())
+        }).toList();
+        var popup = new WorkbenchTablePopup(editor, "Document Symbols", buffer.getDisplayName(), "No symbols in this file", rows,
+            new String[] {"Symbol", "Kind", "Line"}, 490, 145, 88);
+        popup.sortNumerically(2);
+        popup.setInitialFilter(argument);
+        int selected = popup.showPopup("Go to Symbol");
+        if (selected < 0) return "Symbols closed";
+        if (!current.getAsBoolean()) return staleMessage.get();
+        return navigate.apply(symbols.get(selected));
+    }
+
+    String showLspSymbols(FileBuffer buffer, List<LspClient.NavigationSymbol> symbols, String argument,
+                          java.util.function.BooleanSupplier current) {
+        var candidates = symbols.stream().filter(symbol -> symbol != null && !symbol.getName().isBlank()).toList();
+        var rows = candidates.stream().map(symbol -> new String[] {
+            indentedSymbol(symbol.getName(), symbol.getLevel()), symbolKind(symbol.getKind()),
+            Integer.toString(symbol.getLine() + 1), symbol.getDetail()
+        }).toList();
+        var popup = new WorkbenchTablePopup(editor, "Document Symbols", buffer.getDisplayName(), "No symbols in this file", rows,
+            new String[] {"Symbol", "Kind", "Line", "Details"}, 290, 120, 85, 228);
+        popup.sortNumerically(2);
+        popup.setInitialFilter(argument);
+        int selected = popup.showPopup("Go to Symbol");
+        if (selected < 0) return "Symbols closed";
+        if (!current.getAsBoolean()) return "Document symbols changed; request again";
+        return editor.openLspSymbol(candidates.get(selected));
+    }
+
+    record WorkspaceSymbolRow(String name, String kind, String path, int line, java.util.function.Supplier<String> jump) {
+        String[] cells() { return new String[] {name, kind, path, Integer.toString(line)}; }
+    }
+
+    WorkspaceSymbolRow workspaceSymbolRow(LspClient.NavigationSymbol symbol) {
+        String name = symbol.getDetail().isBlank() ? symbol.getName() : symbol.getName() + "  " + symbol.getDetail();
+        String path = editor.lspController.filePathFromUri(symbol.getUri());
+        return new WorkspaceSymbolRow(name, symbolKind(symbol.getKind()), path == null ? symbol.getUri() : workspaceDisplayPath(path),
+            symbol.getLine() + 1, () -> editor.openLspSymbol(symbol));
+    }
+
+    WorkspaceSymbolRow workspaceSymbolRow(WorkspaceSymbolService.Match symbol) {
+        return new WorkspaceSymbolRow(symbol.name(), symbol.kind(), workspaceDisplayPath(symbol.filePath()), symbol.line(), () -> {
+            File file = new File(symbol.filePath());
+            return file.isFile() ? editor.openFileAtAsync(file, symbol.line(), 1, "Opened workspace symbol")
+                : "Workspace symbol file is no longer available: " + symbol.relativePath();
+        });
+    }
+
+    private String workspaceDisplayPath(String path) {
+        Path file = Path.of(path).toAbsolutePath().normalize();
+        var roots = editor.workspaceController.roots();
+        for (Path root : roots) {
+            if (file.startsWith(root)) {
+                String prefix = roots.size() == 1 ? "" : editor.workspaceController.displayRoot(root) + "/";
+                return prefix + root.relativize(file);
             }
-            String haystack = (symbol.getName() + " " + symbol.getKind()).toLowerCase(Locale.ROOT);
-            if (haystack.contains(query)) {
-                filtered.add(symbol);
-            }
         }
-        if (filtered.isEmpty()) {
-            return "No symbols matched: " + query;
-        }
-
-        Map<String, SymbolService.Symbol> candidateMap = new LinkedHashMap<>();
-        for (SymbolService.Symbol symbol : filtered) {
-            String candidate = formatSymbolCandidate(symbol);
-            if (candidateMap.containsKey(candidate)) {
-                candidate = candidate + "  [#" + symbol.getLine() + "]";
-            }
-            candidateMap.put(candidate, symbol);
-        }
-        List<String> candidates = new ArrayList<>(candidateMap.keySet());
-        String selection = showPaletteDialog("Symbols", candidates, value -> describeSymbolCandidate(value, candidateMap, symbols));
-        if (selection == null || selection.isEmpty()) {
-            return "Symbols cancelled";
-        }
-        SymbolService.Symbol selected = candidateMap.get(selection);
-        if (selected == null) {
-            return "Invalid symbol selection";
-        }
-        if (!current.getAsBoolean()) return "Markdown headings changed; request again";
-        return navigate.apply(selected);
+        return path;
     }
 
-    String showLspSymbols(List<LspClient.NavigationSymbol> symbols, String argument, boolean workspace) {
-        if (symbols == null || symbols.isEmpty()) return "No symbols found";
-        String query = argument == null ? "" : argument.trim().toLowerCase(Locale.ROOT);
-        Map<String, LspClient.NavigationSymbol> candidates = new LinkedHashMap<>();
-        for (LspClient.NavigationSymbol symbol : symbols) {
-            if (symbol == null || symbol.getName().isBlank()) continue;
-            String haystack = (symbol.getName() + " " + symbol.getDetail() + " " + symbolKind(symbol.getKind())).toLowerCase(Locale.ROOT);
-            if (!query.isEmpty() && !haystack.contains(query)) continue;
-            String candidate = formatLspSymbolCandidate(symbol, workspace);
-            int duplicate = 2;
-            String unique = candidate;
-            while (candidates.containsKey(unique)) unique = candidate + "  [#" + duplicate++ + "]";
-            candidates.put(unique, symbol);
+    String showWorkspaceSymbolSearch(String initial) {
+        final class SearchState {
+            String query = "";
+            List<WorkspaceSymbolRow> matches = List.of();
         }
-        if (candidates.isEmpty()) return "No symbols matched: " + query;
-        String selection = showPaletteDialog(workspace ? "Workspace Symbols" : "Symbols", new ArrayList<>(candidates.keySet()),
-            value -> describeLspSymbol(value, candidates));
-        if (selection == null || selection.isEmpty()) return "Symbols cancelled";
-        LspClient.NavigationSymbol selected = candidates.get(selection);
-        return selected == null ? "Invalid symbol selection" : editor.openLspSymbol(selected);
-    }
-
-    String showWorkspaceHeuristicSymbols(List<WorkspaceSymbolService.Match> symbols, String argument, boolean truncated) {
-        if (symbols == null || symbols.isEmpty()) return "No local workspace symbols found";
-        Map<String, WorkspaceSymbolService.Match> candidates = new LinkedHashMap<>();
-        for (WorkspaceSymbolService.Match symbol : symbols) {
-            if (symbol == null || symbol.name().isBlank()) continue;
-            String candidate = formatWorkspaceSymbolCandidate(symbol);
-            int duplicate = 2;
-            String unique = candidate;
-            while (candidates.containsKey(unique)) unique = candidate + "  [#" + duplicate++ + "]";
-            candidates.put(unique, symbol);
+        var state = new SearchState();
+        var popup = new WorkbenchTablePopup(editor, "Workspace Symbols", "", "Type a symbol name to search the workspace",
+            List.of(), new String[] {"Symbol", "Kind", "File", "Line"}, 285, 108, 255, 75);
+        popup.sortNumerically(3);
+        var timer = new javax.swing.Timer(260, event -> {
+            String query = state.query;
+            String status = editor.lspController.searchWorkspaceSymbols(query, (matches, summary) -> {
+                if (!popup.isShowing() || !query.equals(state.query)) return;
+                state.matches = matches;
+                popup.showSearchResults(matches.stream().map(WorkspaceSymbolRow::cells).toList(),
+                    matches.isEmpty() ? "" : summary, matches.isEmpty() ? summary : "No workspace symbols found");
+            });
+            popup.showSearchResults(List.of(), "", status);
+        });
+        timer.setRepeats(false);
+        popup.enableLiveSearch("Search workspace symbols", initial, query -> {
+            timer.stop();
+            editor.lspController.cancelWorkspaceSymbolSearch();
+            state.query = query;
+            state.matches = List.of();
+            popup.showSearchResults(List.of(), "", query.isBlank() ? "Type a symbol name to search the workspace" : "Searching workspace symbols…");
+            if (!query.isBlank()) timer.restart();
+        });
+        int selected;
+        try {
+            selected = popup.showPopup("Go to Symbol");
+        } finally {
+            timer.stop();
+            editor.lspController.cancelWorkspaceSymbolSearch();
         }
-        if (candidates.isEmpty()) return "No local workspace symbols found";
-        String title = truncated ? "Workspace Symbols (local, limited)" : "Workspace Symbols (local)";
-        String selection = showPaletteDialog(title, new ArrayList<>(candidates.keySet()), value -> describeWorkspaceSymbol(value, candidates));
-        if (selection == null || selection.isEmpty()) return "Workspace symbols cancelled";
-        WorkspaceSymbolService.Match selected = candidates.get(selection);
-        if (selected == null) return "Invalid workspace symbol selection";
-        File file = new File(selected.filePath());
-        if (!file.isFile()) return "Workspace symbol file is no longer available: " + selected.relativePath();
-        return editor.openFileAtAsync(file, selected.line(), 1, "Opened workspace symbol");
+        return selected < 0 ? "Workspace symbols closed" : state.matches.get(selected).jump().get();
     }
 
-
-    String formatSymbolCandidate(SymbolService.Symbol symbol) {
-        StringBuilder indent = new StringBuilder();
-        for (int i = 1; i < symbol.getLevel(); i++) {
-            indent.append("  ");
-        }
-        return String.format("%4d  %-8s  %s%s",
-            symbol.getLine(),
-            symbol.getKind(),
-            indent,
-            symbol.getName());
-    }
-
-    private String formatLspSymbolCandidate(LspClient.NavigationSymbol symbol, boolean workspace) {
-        StringBuilder indent = new StringBuilder();
-        for (int i = 1; i < symbol.getLevel(); i++) indent.append("  ");
-        String detail = symbol.getDetail().isBlank() ? "" : "  " + symbol.getDetail();
-        String path = workspace ? "  " + displayUriPath(symbol.getUri()) : "";
-        return String.format("%4d  %-10s  %s%s%s%s", symbol.getLine() + 1, symbolKind(symbol.getKind()), indent,
-            symbol.getName(), detail, path);
-    }
-
-    private String formatWorkspaceSymbolCandidate(WorkspaceSymbolService.Match symbol) {
-        StringBuilder indent = new StringBuilder();
-        for (int index = 1; index < symbol.level(); index++) indent.append("  ");
-        return String.format("%4d  %-10s  %s%s  %s", symbol.line(), symbol.kind(), indent, symbol.name(), symbol.relativePath());
-    }
-
-    private String describeWorkspaceSymbol(String selection, Map<String, WorkspaceSymbolService.Match> candidates) {
-        WorkspaceSymbolService.Match symbol = candidates.get(selection);
-        if (symbol == null) return selection == null ? "Select a symbol to jump." : selection;
-        return "Line " + symbol.line() + " [" + symbol.kind() + "]\n" + symbol.relativePath();
-    }
-
-    private String describeLspSymbol(String selection, Map<String, LspClient.NavigationSymbol> candidates) {
-        LspClient.NavigationSymbol symbol = candidates.get(selection);
-        if (symbol == null) return selection == null ? "Select a symbol to jump." : selection;
-        String detail = symbol.getDetail().isBlank() ? "" : "\n" + symbol.getDetail();
-        return "Line " + (symbol.getLine() + 1) + " [" + symbolKind(symbol.getKind()) + "]" + detail + "\n" + displayUriPath(symbol.getUri());
+    private static String indentedSymbol(String name, int level) {
+        return "  ".repeat(Math.max(0, Math.min(12, level - 1))) + name;
     }
 
     private static String symbolKind(int kind) {
@@ -481,41 +465,7 @@ final class PaletteController {
         };
     }
 
-    private static String displayUriPath(String uri) {
-        if (uri == null || uri.isBlank()) return "";
-        try {
-            java.net.URI parsed = java.net.URI.create(uri);
-            if ("file".equalsIgnoreCase(parsed.getScheme())) return new File(parsed).getPath();
-        } catch (Exception ignored) {
-        }
-        return uri;
-    }
 
-
-    String describeSymbolCandidate(
-        String selection,
-        Map<String, SymbolService.Symbol> candidateMap,
-        List<SymbolService.Symbol> allSymbols
-    ) {
-        if (selection == null || selection.isBlank()) {
-            return "Select a symbol to jump.";
-        }
-        SymbolService.Symbol symbol = candidateMap.get(selection);
-        if (symbol == null) {
-            return selection;
-        }
-        List<SymbolService.Symbol> trail = editor.symbolService.breadcrumbTrail(allSymbols, symbol.getLine());
-        StringBuilder breadcrumb = new StringBuilder();
-        for (int i = 0; i < trail.size(); i++) {
-            if (i > 0) {
-                breadcrumb.append(" > ");
-            }
-            breadcrumb.append(trail.get(i).getName());
-        }
-        return "Line " + symbol.getLine()
-            + " [" + symbol.getKind() + "]\n"
-            + (breadcrumb.length() == 0 ? symbol.getName() : breadcrumb.toString());
-    }
 
 
     void collectFiles(File directory, List<String> results) {

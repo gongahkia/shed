@@ -624,7 +624,7 @@ final class EditorUiController {
             var pane=editor.editorPanes.stream().filter(candidate->candidate.getTextArea()==textArea).findFirst().orElse(null);
             if(editor.toolWindowHost!=null)editor.toolWindowHost.addSelectionToChat(pane);
         });chatSelection.setName("editor.addSelectionToChat");
-        var hierarchy = new HierarchyMenuItems(textArea, menu);
+        var symbolActions = new SymbolMenuItems(textArea, menu);
         menu.addPopupMenuListener(new PopupMenuListener() {
             @Override public void popupMenuWillBecomeVisible(PopupMenuEvent event) {
                 EditorPane pane = editor.editorPanes.stream().filter(candidate -> candidate.getTextArea() == textArea)
@@ -641,7 +641,7 @@ final class EditorUiController {
                 paste.setEnabled(editable && (agent||clipboardContainsText()));
                 selectAll.setEnabled(textArea.getDocument().getLength() > 0);
                 chatSelection.setEnabled(pane!=null&&!pane.isDisposed()&&pane.getBuffer()!=null&&!pane.getBuffer().isLargeFile()&&textArea.getSelectionEnd()>textArea.getSelectionStart()&&textArea.getSelectionEnd()-textArea.getSelectionStart()<=8192&&!editor.agentOwnsEditor());
-                hierarchy.update(pane);
+                symbolActions.update(pane);
                 applyUiTheme(menu);
             }
             @Override public void popupMenuWillBecomeInvisible(PopupMenuEvent event) { textArea.putClientProperty("shed.agent.context",null); }
@@ -649,9 +649,10 @@ final class EditorUiController {
         });
     }
 
-    private final class HierarchyMenuItems {
+    private final class SymbolMenuItems {
         private final JTextArea textArea;
         private final JSeparator separator;
+        private final JMenuItem hover;
         private final List<JMenuItem> calls;
         private final List<JMenuItem> types;
         private EditorPane pane;
@@ -659,31 +660,53 @@ final class EditorUiController {
         private long revision;
         private int offset;
 
-        HierarchyMenuItems(JTextArea textArea, JPopupMenu menu) {
+        SymbolMenuItems(JTextArea textArea, JPopupMenu menu) {
             this.textArea = textArea;
             separator = new JPopupMenu.Separator();
             menu.add(separator);
-            var call = LspController.HierarchyKind.CALL;
-            var type = LspController.HierarchyKind.TYPE;
+            hover = editorContextItem(menu, "Show Hover Information", () -> open(LspCapability.HOVER, "lsp hover"));
             calls = List.of(
-                editorContextItem(menu, "Incoming Call Hierarchy", () -> open(call, "lsp calls incoming")),
-                editorContextItem(menu, "Outgoing Call Hierarchy", () -> open(call, "lsp calls outgoing")));
+                editorContextItem(menu, "Incoming Call Hierarchy", () -> open(LspCapability.CALL_HIERARCHY, "lsp calls incoming")),
+                editorContextItem(menu, "Outgoing Call Hierarchy", () -> open(LspCapability.CALL_HIERARCHY, "lsp calls outgoing")));
             types = List.of(
-                editorContextItem(menu, "Type Supertypes", () -> open(type, "lsp typehierarchy supertypes")),
-                editorContextItem(menu, "Type Subtypes", () -> open(type, "lsp typehierarchy subtypes")));
+                editorContextItem(menu, "Type Supertypes", () -> open(LspCapability.TYPE_HIERARCHY, "lsp typehierarchy supertypes")),
+                editorContextItem(menu, "Type Subtypes", () -> open(LspCapability.TYPE_HIERARCHY, "lsp typehierarchy subtypes")));
         }
 
         void update(EditorPane activePane) {
             pane = activePane;
             buffer = pane == null ? null : pane.getBuffer();
             revision = buffer == null ? -1 : buffer.documentRevision();
-            offset = EventQueue.getCurrentEvent() instanceof java.awt.event.MouseEvent mouse && mouse.getComponent() == textArea
-                ? textArea.viewToModel2D(mouse.getPoint()) : textArea.getCaretPosition();
-            var kind = editor.agentOwnsEditor() || offset < 0 ? null : editor.lspController.hierarchyAt(buffer, offset);
-            String unavailable = kind == null ? null : editor.lspController.hierarchyUnavailable(buffer, kind);
-            separator.setVisible(kind != null);
+            offset = contextOffset();
+            boolean applicable = !editor.agentOwnsEditor() && offset >= 0 && buffer != null
+                && buffer.hasFilePath() && !buffer.isLargeFile();
+            var kind = applicable ? editor.lspController.hierarchyAt(buffer, offset) : null;
+            var text = applicable ? buffer.textSnapshot() : null;
+            boolean showHover = text != null && offset < text.length() && Character.isJavaIdentifierPart(text.charAt(offset));
+            String hoverUnavailable = showHover ? editor.lspController.symbolActionUnavailable(buffer, LspCapability.HOVER) : null;
+            hover.setVisible(showHover);
+            hover.setEnabled(showHover && hoverUnavailable == null);
+            hover.setToolTipText(hoverUnavailable);
+            String unavailable = kind == null ? null : editor.lspController.symbolActionUnavailable(buffer, kind.capability);
+            separator.setVisible(showHover || kind != null);
             update(calls, kind == LspController.HierarchyKind.CALL, unavailable);
             update(types, kind == LspController.HierarchyKind.TYPE, unavailable);
+        }
+
+        private int contextOffset() {
+            if (!(EventQueue.getCurrentEvent() instanceof java.awt.event.MouseEvent mouse) || mouse.getComponent() != textArea) {
+                return textArea.getCaretPosition();
+            }
+            int position = textArea.viewToModel2D(mouse.getPoint());
+            try {
+                // Swing returns the nearest caret boundary. Use the glyph under the pointer.
+                if (position > 0 && position > textArea.getLineStartOffset(textArea.getLineOfOffset(position))) {
+                    var boundary = textArea.modelToView2D(position);
+                    if (boundary != null && mouse.getX() < boundary.getX()
+                        && mouse.getY() >= boundary.getY() && mouse.getY() < boundary.getMaxY()) return position - 1;
+                }
+            } catch (BadLocationException ignored) { }
+            return position;
         }
 
         private void update(List<JMenuItem> items, boolean visible, String unavailable) {
@@ -694,10 +717,10 @@ final class EditorUiController {
             }
         }
 
-        private void open(LspController.HierarchyKind kind, String command) {
+        private void open(LspCapability capability, String command) {
             if (editor.agentOwnsEditor() || pane != editor.getActivePane() || buffer == null
                 || pane.getBuffer() != buffer || buffer.documentRevision() != revision
-                || editor.lspController.hierarchyUnavailable(buffer, kind) != null) return;
+                || editor.lspController.symbolActionUnavailable(buffer, capability) != null) return;
             textArea.setCaretPosition(offset);
             editor.showMessage(editor.commandHandler.execute(command));
         }

@@ -139,6 +139,7 @@ final class ShedMenuBar {
         item(navigate, "Go to Line…", nativeMac ? -1 : KeyEvent.VK_G,
             nativeMac ? 0 : commandMask, () -> action(PlainKeymap.Action.GO_TO_LINE));
         item(navigate, "Document Symbols…", -1, 0, () -> action(PlainKeymap.Action.SYMBOLS));
+        item(navigate, "Workspace Symbols…", -1, 0, () -> action(PlainKeymap.Action.WORKSPACE_SYMBOLS));
         navigate.addSeparator();
         item(navigate, "Next Buffer", -1, 0, () -> action(PlainKeymap.Action.NEXT_BUFFER));
         item(navigate, "Previous Buffer", -1, 0, () -> action(PlainKeymap.Action.PREVIOUS_BUFFER));

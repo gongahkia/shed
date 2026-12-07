@@ -2319,14 +2319,6 @@ public class Texteditor extends JFrame implements KeyListener {
         return paletteController.showHeuristicSymbols(argument);
     }
 
-    String showLspSymbols(List<LspClient.NavigationSymbol> symbols, String query, boolean workspace) {
-        return paletteController.showLspSymbols(symbols, query, workspace);
-    }
-
-    String showWorkspaceHeuristicSymbols(List<WorkspaceSymbolService.Match> symbols, String query, boolean truncated) {
-        return paletteController.showWorkspaceHeuristicSymbols(symbols, query, truncated);
-    }
-
     String openLspSymbol(LspClient.NavigationSymbol symbol) {
         return lspController.openLspSymbol(symbol);
     }
@@ -2335,13 +2327,7 @@ public class Texteditor extends JFrame implements KeyListener {
         return problemsController.handleCommand(argument);
     }
 
-    String formatSymbolCandidate(SymbolService.Symbol symbol) {
-        return paletteController.formatSymbolCandidate(symbol);
-    }
 
-    String describeSymbolCandidate( String selection, Map<String, SymbolService.Symbol> candidateMap, List<SymbolService.Symbol> allSymbols ) {
-        return paletteController.describeSymbolCandidate(selection, candidateMap, allSymbols);
-    }
 
     void collectFiles(File directory, List<String> results) {
         paletteController.collectFiles(directory, results);

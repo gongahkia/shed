@@ -37,6 +37,12 @@ final class LspController {
     private int documentHighlightJobId = -1;
     private long documentHighlightGeneration;
     private int workspaceSymbolQueryGeneration;
+    private int workspaceSymbolJobId = -1;
+    private int documentSymbolGeneration;
+    private int documentSymbolJobId = -1;
+    private int hoverGeneration;
+    private int hoverJobId = -1;
+    private LspHoverDialog hoverDialog;
     private LspDefinitionRequests definitionRequests;
     private int codeActionJobId = -1;
     private long codeActionGeneration;
@@ -638,9 +644,9 @@ final class LspController {
         return HierarchyKind.forSymbol(editor.syntaxUiController.declarationKindAt(buffer, offset));
     }
 
-    String hierarchyUnavailable(FileBuffer buffer, HierarchyKind kind) {
+    String symbolActionUnavailable(FileBuffer buffer, LspCapability capability) {
         LspClient client = existingLspClient(buffer);
-        return client == null || !client.isAlive() ? "LSP unavailable" : capabilityUnavailable(client, kind.capability);
+        return client == null || !client.isAlive() ? "LSP unavailable" : capabilityUnavailable(client, capability);
     }
 
     private String requestHierarchy(boolean callHierarchy, String direction) {
@@ -693,16 +699,35 @@ final class LspController {
         String unavailable = capabilityUnavailable(client, LspCapability.HOVER);
         if (unavailable != null) return unavailable;
         syncLspOpen(buffer);
-        String uri = bufferUri(buffer);
+        flushPendingLspChange(buffer);
+        EditOrigin origin = editOrigin(buffer);
         try {
-            int line = editor.writingArea.getLineOfOffset(editor.writingArea.getCaretPosition());
-            int column = editor.writingArea.getCaretPosition() - editor.writingArea.getLineStartOffset(line);
-            String hoverText = client.hover(uri, line, column);
-            if (hoverText == null || hoverText.isBlank()) {
-                return "No hover information";
-            }
-            ShedInformationDialog.showFor(editor, "Hover Information", hoverText.strip() + "\n");
-            return "Showing hover";
+            int line = editor.writingArea.getLineOfOffset(origin.caret());
+            int column = origin.caret() - editor.writingArea.getLineStartOffset(line);
+            String symbol = getWordAtCaret();
+            int generation = ++hoverGeneration;
+            if (hoverJobId >= 0) editor.asyncJobService.cancel(hoverJobId);
+            if (hoverDialog != null) hoverDialog.dispose();
+            hoverJobId = editor.asyncJobService.submit("LSP hover", token -> client.hover(origin.uri(), line, column),
+                (job, hoverText, error) -> {
+                    if (generation != hoverGeneration || editor.closingDown) return;
+                    hoverJobId = -1;
+                    if (job.getStatus() == AsyncJobService.Status.CANCELLED || !isCurrentEditOrigin(origin)) return;
+                    if (error != null || hoverText == null || hoverText.isBlank()) {
+                        editor.showMessage(error == null ? "No hover information" : "LSP hover failed: " + error.getMessage());
+                        return;
+                    }
+                    String location = buffer.getDisplayName() + ":" + (line + 1) + ":" + (column + 1);
+                    var dialog = new LspHoverDialog(editor, symbol, location, hoverText);
+                    hoverDialog = dialog;
+                    dialog.addWindowListener(new java.awt.event.WindowAdapter() {
+                        @Override public void windowClosed(java.awt.event.WindowEvent event) {
+                            if (hoverDialog == dialog) hoverDialog = null;
+                        }
+                    });
+                    dialog.setVisible(true);
+                });
+            return "Loading hover information…";
         } catch (BadLocationException e) {
             return "LSP hover failed: " + e.getMessage();
         }
@@ -1068,6 +1093,11 @@ final class LspController {
     }
 
     String showSymbols(String argument) {
+        int generation = ++documentSymbolGeneration;
+        if (documentSymbolJobId >= 0) editor.asyncJobService.cancel(documentSymbolJobId);
+        if (hoverJobId >= 0) editor.asyncJobService.cancel(hoverJobId);
+        if (hoverDialog != null) hoverDialog.dispose();
+        documentSymbolJobId = -1;
         FileBuffer buffer = editor.getCurrentBuffer();
         if (buffer == null || !buffer.hasFilePath() || buffer.isLargeFile()) {
             return editor.showHeuristicSymbols(argument);
@@ -1077,45 +1107,76 @@ final class LspController {
             return editor.showHeuristicSymbols(argument);
         }
         syncLspOpen(buffer);
-        String uri = bufferUri(buffer);
-        int jobId = editor.asyncJobService.submit("lsp document symbols", token -> {
+        flushPendingLspChange(buffer);
+        EditOrigin origin = editOrigin(buffer);
+        documentSymbolJobId = editor.asyncJobService.submit("lsp document symbols", token -> {
             if (token.isCancelled()) return List.<LspClient.NavigationSymbol>of();
-            return client.documentSymbols(uri);
+            return client.documentSymbols(origin.uri());
         }, (snapshot, symbols, error) -> {
+            if (generation != documentSymbolGeneration || editor.closingDown) return;
+            documentSymbolJobId = -1;
             if (snapshot.getStatus() == AsyncJobService.Status.CANCELLED) return;
+            if (editor.getCurrentBuffer() != buffer || !editOriginUnchanged(origin)) return;
             if (error != null || symbols == null || symbols.isEmpty()) {
-                editor.showHeuristicSymbols(argument);
+                editor.showMessage(editor.showHeuristicSymbols(argument));
                 return;
             }
-            editor.showLspSymbols(symbols, argument, false);
+            editor.showMessage(editor.paletteController.showLspSymbols(buffer, symbols, argument,
+                () -> editor.getCurrentBuffer() == buffer && editOriginUnchanged(origin)));
         });
-        return "Loading document symbols (job " + jobId + ")";
+        return "Loading document symbols…";
     }
 
     String showWorkspaceSymbols(String argument) {
         String query = argument == null ? "" : argument.trim();
-        if (query.isBlank() || query.indexOf('\0') >= 0 || query.indexOf('\n') >= 0 || query.indexOf('\r') >= 0) {
-            return "Usage: :workspace symbols <query>";
-        }
-        int generation = ++workspaceSymbolQueryGeneration;
+        if (query.chars().anyMatch(Character::isISOControl)) query = "";
+        return editor.paletteController.showWorkspaceSymbolSearch(query);
+    }
+
+    void cancelWorkspaceSymbolSearch() {
+        workspaceSymbolQueryGeneration++;
+        if (workspaceSymbolJobId >= 0) editor.asyncJobService.cancel(workspaceSymbolJobId);
+        workspaceSymbolJobId = -1;
         workspaceSymbolCoordinator.cancel();
+    }
+
+    String searchWorkspaceSymbols(String query, java.util.function.BiConsumer<List<PaletteController.WorkspaceSymbolRow>, String> display) {
+        if (query.isBlank() || query.chars().anyMatch(Character::isISOControl)) return "Enter a symbol name on one line";
+        int generation = workspaceSymbolQueryGeneration;
         FileBuffer active = editor.getCurrentBuffer();
         if (active != null && active.hasFilePath() && !active.isLargeFile()) syncLspOpen(active);
         List<LspClient> clients = new ArrayList<>(new LinkedHashSet<>(editor.lspClients.values()));
         clients.removeIf(client -> client == null || !client.isAlive() || !client.supports(LspCapability.WORKSPACE_SYMBOLS));
-        if (clients.isEmpty()) return workspaceSymbolCoordinator.search(query);
-        int jobId = editor.asyncJobService.submit("lsp workspace symbols", token -> collectWorkspaceSymbols(clients, query, token),
+        java.util.function.Consumer<WorkspaceSymbolService.SearchResult> localResults = result -> {
+            if (generation != workspaceSymbolQueryGeneration) return;
+            if (result.state() == WorkspaceSymbolService.State.FAILED) {
+                display.accept(List.of(), "Local symbol search failed: " + result.message());
+            } else if (result.matches().isEmpty()) {
+                display.accept(List.of(), "No workspace symbols found");
+            } else {
+                display.accept(result.matches().stream().map(editor.paletteController::workspaceSymbolRow).toList(),
+                    symbolSearchSummary(result.matches().size(), result.truncated(), "Local"));
+            }
+        };
+        if (clients.isEmpty()) return workspaceSymbolCoordinator.search(query, localResults);
+        workspaceSymbolJobId = editor.asyncJobService.submit("lsp workspace symbols", token -> collectWorkspaceSymbols(clients, query, token),
             (snapshot, symbols, error) -> {
-                if (generation != workspaceSymbolQueryGeneration || snapshot.getStatus() == AsyncJobService.Status.CANCELLED) return;
+                if (generation != workspaceSymbolQueryGeneration || editor.closingDown) return;
+                workspaceSymbolJobId = -1;
+                if (snapshot.getStatus() == AsyncJobService.Status.CANCELLED) return;
                 if (error != null || symbols == null || symbols.isEmpty()) {
-                    String localStatus = workspaceSymbolCoordinator.search(query);
-                    String reason = error == null ? "No LSP workspace symbols found" : "LSP workspace-symbol search failed: " + error.getMessage();
-                    editor.showMessage(reason + "; " + localStatus);
+                    display.accept(List.of(), workspaceSymbolCoordinator.search(query, localResults));
                     return;
                 }
-                editor.showLspSymbols(symbols, query, true);
+                int limit = WorkspaceSymbolService.DEFAULT_MAX_RESULTS;
+                var rows = symbols.stream().limit(limit).map(editor.paletteController::workspaceSymbolRow).toList();
+                display.accept(rows, symbolSearchSummary(rows.size(), symbols.size() > limit, "Language server"));
             });
-        return "Loading workspace symbols (job " + jobId + ")";
+        return "Searching workspace symbols…";
+    }
+
+    private String symbolSearchSummary(int count, boolean limited, String source) {
+        return source + " · " + (limited ? "First " : "") + count + (count == 1 ? " symbol" : " symbols");
     }
 
     private List<LspClient.NavigationSymbol> collectWorkspaceSymbols(List<LspClient> clients, String query, AsyncJobService.JobToken token) {
@@ -2641,6 +2702,8 @@ final class LspController {
         clearCodeAction();
         if (codeActionJobId >= 0) editor.asyncJobService.cancel(codeActionJobId);
         if (serverEditReview != null) serverEditReview.dispose();
+        cancelWorkspaceSymbolSearch();
+        if (documentSymbolJobId >= 0) editor.asyncJobService.cancel(documentSymbolJobId);
         cancelAutomaticLaunches(key -> true);
         workspaceSymbolCoordinator.close();
         if (editor.diagnosticRefreshTimer != null) editor.diagnosticRefreshTimer.stop();

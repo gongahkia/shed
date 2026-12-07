@@ -570,10 +570,11 @@ public class TexteditorSwingIntegrationTest {
             });
             assertTrue(available.await(15, TimeUnit.SECONDS));
             onEdt(() -> {
-                String message = drivePicker(editor, "Symbols", dialog -> {
-                    var list = descendants(dialog, javax.swing.JList.class).getFirst();
-                    assertEquals(2, list.getModel().getSize());
-                    list.setSelectedIndex(1);
+                String message = drivePicker(editor, "Document Symbols", dialog -> {
+                    var table = descendants(dialog, javax.swing.JTable.class).getFirst();
+                    assertEquals(2, table.getRowCount());
+                    assertEquals("5", table.getValueAt(1, 2));
+                    table.setRowSelectionInterval(1, 1);
                     descendants(dialog, javax.swing.JTextField.class).getFirst().postActionEvent();
                 }, () -> editor.paletteController.showHeuristicSymbols("duplicate"));
                 assertEquals("Line 5", message);
@@ -581,7 +582,7 @@ public class TexteditorSwingIntegrationTest {
                 assertSame(snapshot, buffer.textSnapshot()); assertEquals(revision, buffer.documentRevision());
                 assertFalse(buffer.isModified()); assertFalse(buffer.getUndoManager().canUndo());
                 assertEquals(text, buffer.getSavedContent());
-                String stale = drivePicker(editor, "Symbols", dialog -> {
+                String stale = drivePicker(editor, "Document Symbols", dialog -> {
                     try { buffer.getDocument().insertString(0, "edit\n", null); }
                     catch (javax.swing.text.BadLocationException error) { throw new AssertionError(error); }
                     int caret = editor.writingArea.getCaretPosition();
@@ -592,7 +593,7 @@ public class TexteditorSwingIntegrationTest {
                 long submitted = editor.markdownController.headingAnalysis().diagnostics().submitted();
                 FileBuffer javaBuffer = new FileBuffer(java.toFile(), editor.configManager);
                 editor.buffers.add(javaBuffer); editor.loadBufferIntoEditor(javaBuffer);
-                String ordinary = drivePicker(editor, "Symbols", dialog -> {
+                String ordinary = drivePicker(editor, "Document Symbols", dialog -> {
                     descendants(dialog, javax.swing.JTextField.class).getFirst().postActionEvent();
                 }, () -> editor.paletteController.showHeuristicSymbols("Example"));
                 assertEquals("Line 1", ordinary);

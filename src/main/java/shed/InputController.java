@@ -514,11 +514,7 @@ final class InputController {
             case REPLACE -> replacePlain();
             case GO_TO_LINE -> goToPlainLine();
             case SYMBOLS -> editor.showMessage(editor.showSymbols(""));
-            case WORKSPACE_SYMBOLS -> {
-                String selected = editor.writingArea.getSelectedText();
-                String query = JOptionPane.showInputDialog(editor, "Workspace symbols", selected == null ? "" : selected);
-                if (query != null && !query.isBlank()) editor.showMessage(editor.showWorkspaceSymbols(query));
-            }
+            case WORKSPACE_SYMBOLS -> editor.showMessage(editor.showWorkspaceSymbols(editor.writingArea.getSelectedText()));
             case UNDO -> {
                 editor.clearExtraCursors();
                 if (agent || editor.documents.activeSurface().editable()) editor.documents.activeSurface().undo();

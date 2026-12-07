@@ -88,7 +88,7 @@ final class WorkspaceController implements WorkspaceFoldersApplication {
             case "reload", "refresh" -> reloadManifest();
             case "export" -> exportManifest(value);
             case "symbols", "sym" -> editor.showWorkspaceSymbols(value);
-            default -> "Usage: :workspace [list|ui|add <folder>|open <folder>|remove <folder|index>|switch <folder|index>|import <manifest>|reload|export <manifest>|symbols <query>]";
+            default -> "Usage: :workspace [list|ui|add <folder>|open <folder>|remove <folder|index>|switch <folder|index>|import <manifest>|reload|export <manifest>|symbols [query]]";
         };
     }
 

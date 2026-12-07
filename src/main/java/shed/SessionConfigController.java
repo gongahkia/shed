@@ -633,7 +633,8 @@ final class SessionConfigController {
         String args = split < 0 ? "" : trimmed.substring(split + 1).trim();
         if (subcommand.equals("roots") || subcommand.equals("ui") || subcommand.equals("folders") || subcommand.equals("add")
             || subcommand.equals("open") || subcommand.equals("remove") || subcommand.equals("rm") || subcommand.equals("switch") || subcommand.equals("use")
-            || subcommand.equals("import") || subcommand.equals("reload") || subcommand.equals("refresh") || subcommand.equals("export")) {
+            || subcommand.equals("import") || subcommand.equals("reload") || subcommand.equals("refresh") || subcommand.equals("export")
+            || subcommand.equals("symbols") || subcommand.equals("sym")) {
             return editor.workspaceController.handle(trimmed);
         }
         if ("index".equals(subcommand)) {
@@ -651,7 +652,7 @@ final class SessionConfigController {
             case "list":
                 return listWorkspaceProfiles();
             default:
-                return "Usage: :workspace [list|ui|add <folder>|open <folder>|remove <folder|index>|switch <folder|index>|import|reload|export|save|load|index]";
+                return "Usage: :workspace [list|ui|add <folder>|open <folder>|remove <folder|index>|switch <folder|index>|import|reload|export|symbols [query]|save|load|index]";
         }
     }
 

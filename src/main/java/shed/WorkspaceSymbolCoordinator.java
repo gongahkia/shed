@@ -3,6 +3,7 @@ package shed;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Consumer;
 
 /** Coordinates explicit local workspace-symbol fallback work outside the EDT. */
 final class WorkspaceSymbolCoordinator {
@@ -26,7 +27,7 @@ final class WorkspaceSymbolCoordinator {
         activeCancellation = null;
     }
 
-    String search(String argument) {
+    String search(String argument, Consumer<WorkspaceSymbolService.SearchResult> display) {
         String query = argument == null ? "" : argument.trim();
         if (query.isEmpty() || query.indexOf('\0') >= 0 || query.indexOf('\n') >= 0 || query.indexOf('\r') >= 0) {
             return "Usage: :workspace symbols <query>";
@@ -38,11 +39,11 @@ final class WorkspaceSymbolCoordinator {
         WorkspaceIndexService.CancellationSource cancellation = new WorkspaceIndexService.CancellationSource();
         activeCancellation = cancellation;
         boolean persistentIndexEnabled = editor.configManager.getWorkspaceIndexEnabled();
-        int jobId = editor.asyncJobService.submit("local workspace symbols: " + query, token -> {
+        editor.asyncJobService.submit("local workspace symbols: " + query, token -> {
             token.onCancel(cancellation::cancel);
             return symbolSearchService().search(persistentIndexEnabled, roots, query, cancellation);
-        }, (snapshot, result, error) -> complete(request, query, snapshot, result, error));
-        return "Loading local workspace symbols (job " + jobId + ")";
+        }, (snapshot, result, error) -> complete(request, snapshot, result, error, display));
+        return "Searching local symbols…";
     }
 
     private synchronized WorkspaceSymbolService symbolSearchService() {
@@ -53,22 +54,16 @@ final class WorkspaceSymbolCoordinator {
         return symbolSearchService;
     }
 
-    private void complete(long request, String query, AsyncJobService.JobSnapshot snapshot, WorkspaceSymbolService.SearchResult result,
-                          Exception error) {
+    private void complete(long request, AsyncJobService.JobSnapshot snapshot, WorkspaceSymbolService.SearchResult result,
+                          Exception error, Consumer<WorkspaceSymbolService.SearchResult> display) {
         if (editor.closingDown || request != activeRequest) return;
         activeCancellation = null;
         if (snapshot != null && snapshot.getStatus() == AsyncJobService.Status.CANCELLED
             || result != null && result.state() == WorkspaceSymbolService.State.CANCELLED) return;
-        if (error != null || result == null || result.state() == WorkspaceSymbolService.State.FAILED) {
-            String message = error != null ? error.getMessage() : result == null ? "unknown error" : result.message();
-            editor.showMessage("Local workspace symbols failed: " + (message == null ? "" : message));
-            return;
-        }
-        if (result.matches().isEmpty()) {
-            editor.showMessage("No local workspace symbols found: " + query);
-            return;
-        }
-        editor.showWorkspaceHeuristicSymbols(result.matches(), query, result.truncated());
+        if (error != null || result == null) {
+            String message = error == null ? "No result returned" : error.getMessage();
+            display.accept(new WorkspaceSymbolService.SearchResult(WorkspaceSymbolService.State.FAILED, List.of(), false, 0, 0, 0, message));
+        } else display.accept(result);
     }
 
     private List<Path> workspaceRoots() {

@@ -355,7 +355,7 @@ final class WorkspaceReplaceCoordinator {
         lastApplyResult = result;
         activity(false, false, result.message(), result.state() == WorkspaceReplaceService.State.FAILED);
         if (showTextResult && (editor.toolWindowHost == null || !editor.toolWindowHost.isSelected(ToolWindowHost.Tab.REPLACE))) {
-            editor.showScratchBuffer("[project replace result]", formatResult(result));
+            editor.showToolReport(ToolWindowHost.Tab.REPLACE, "Project replace result", formatResult(result));
         } else if (editor.toolWindowHost != null) {
             editor.toolWindowHost.refresh(ToolWindowHost.Tab.REPLACE);
         }
@@ -386,7 +386,7 @@ final class WorkspaceReplaceCoordinator {
         if (plan == null) {
             return "No project replace preview";
         }
-        editor.showScratchBuffer("[project replace preview]", formatPlan(plan, policy().confirmRequired()));
+        editor.showToolReport(ToolWindowHost.Tab.REPLACE, "Project replace preview", formatPlan(plan, policy().confirmRequired()));
         return "Showing project replace preview";
     }
 
@@ -405,7 +405,7 @@ final class WorkspaceReplaceCoordinator {
             + ":projectreplace confirm on|off\n"
             + ":projectreplace backup on|off\n"
             + ":projectreplace scope workspace|current-file\n";
-        editor.showScratchBuffer("[project replace settings]", settings);
+        ShedInformationDialog.showFor(editor, "Project Replace Settings", settings);
         return "Showing project replace settings";
     }
 

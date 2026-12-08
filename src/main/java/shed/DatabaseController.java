@@ -206,7 +206,7 @@ final class DatabaseController {
             return;
         }
         String output = output(result);
-        if (!output.isBlank()) editor.showScratchBuffer("[database " + operation + "]", output + "\n");
+        if (!output.isBlank()) editor.showToolReport(ToolWindowHost.Tab.TASKS, "PostgreSQL " + operation, output + "\n");
         if (error != null || result == null || result.exitCode != 0) {
             String detail = error != null ? concise(error) : result == null ? "unknown error" : output.isBlank() ? "exit " + result.exitCode : output.strip();
             editor.showMessage("PostgreSQL " + operation + " failed: " + detail);
@@ -222,7 +222,7 @@ final class DatabaseController {
             return;
         }
         String output = output(result);
-        if (!output.isBlank()) editor.showScratchBuffer("[sqlite " + operation + "]", output + "\n");
+        if (!output.isBlank()) editor.showToolReport(ToolWindowHost.Tab.TASKS, "SQLite " + operation, output + "\n");
         if (error != null || result == null || result.exitCode != 0) {
             String detail = error != null ? concise(error) : result == null ? "unknown error" : output.isBlank() ? "exit " + result.exitCode : output.strip();
             editor.showMessage("SQLite " + operation + " failed: " + detail);
@@ -238,7 +238,7 @@ final class DatabaseController {
             return;
         }
         String output = output(result);
-        if (!output.isBlank()) editor.showScratchBuffer("[mysql " + operation + "]", output + "\n");
+        if (!output.isBlank()) editor.showToolReport(ToolWindowHost.Tab.TASKS, "MySQL " + operation, output + "\n");
         if (error != null || result == null || result.exitCode != 0) {
             String detail = error != null ? concise(error) : result == null ? "unknown error" : output.isBlank() ? "exit " + result.exitCode : output.strip();
             editor.showMessage("MySQL " + operation + " failed: " + detail);

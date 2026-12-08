@@ -136,7 +136,7 @@ final class ComposeController {
             return;
         }
         String output = output(result);
-        if (!output.isBlank()) editor.showScratchBuffer("[compose " + operation + "]", output + "\n");
+        if (!output.isBlank()) editor.showToolReport(ToolWindowHost.Tab.TASKS, "Compose " + operation, output + "\n");
         if (error != null || result == null || result.exitCode != 0) {
             String detail = error != null ? concise(error) : result == null ? "unknown error" : output.isBlank() ? "exit " + result.exitCode : output.strip();
             editor.showMessage("Compose " + operation + " failed: " + detail);

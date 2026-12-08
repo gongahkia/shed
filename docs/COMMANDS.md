@@ -162,8 +162,9 @@ The Tests panel supports root selection, status/text filtering, Refresh, Run All
 | `:config inspector`, `:config ui` | Open graphical Settings Editor |
 | `:config save`, `:config write` | Persist current runtime config to disk |
 | `:config heal` | Persist the deterministic repairs reported for the current config load |
-| `:config status` | Show the current config load or recovery report |
-| `:config reload`, `:reload`, `:source` | Reload config from disk |
+| `:config status` | Show the current config load or recovery report in Configuration Status |
+| `:config reference` | Show every typed setting with its description and allowed values in Settings Reference |
+| `:config reload`, `:reload`, `:source` | Reload config from disk; a rejected or repaired file opens Configuration Status (automatic reloads only report in the status line) |
 | `:clean`, `:shedclean` | Remove Shed data under `~/.shed` and reset in-memory history |
 
 ## Window, Picker, and UI Commands
@@ -179,9 +180,9 @@ The Tests panel supports root selection, status/text filtering, Refresh, Run All
 | `:files` | Project file finder |
 | `:findinfiles` | Prompt for text to search across workspace files (also Ctrl/Cmd+Shift+F in Plain mode) |
 | `:grep <text>`, `:rg <text>` | Start cancellable incremental workspace text search in the Search panel; also populates quickfix navigation |
-| `:project replace settings`, `:projectreplace settings` | Show persisted project-replace safety controls |
+| `:project replace settings`, `:projectreplace settings` | Show persisted project-replace safety controls in a read-only report |
 | `:project replace`, `:projectreplace`, `:projectreplace ui` | Open the docked Project Replace review panel |
-| `:projectreplace text <subcommand>` | Run the legacy text workflow |
+| `:projectreplace text <subcommand>` | Run the legacy text workflow; previews and results open in the Project Replace popup |
 | `:projectreplace enable`, `:projectreplace disable` | Persist the project-replace opt-in gate |
 | `:projectreplace preview /find/replacement/` | Build an in-memory literal replacement preview; no file is written |
 | `:projectreplace replace /find/replacement/ [confirm]` | Run the non-preview path only when preview is deliberately disabled |
@@ -231,7 +232,7 @@ The API is disabled until explicitly started. From a terminal, use `shed --works
 
 | Command | Action |
 | :--- | :--- |
-| `:quickfix open`, `:copen` | Open quickfix list |
+| `:quickfix open`, `:copen` | Open the Results popup for the quickfix list |
 | `:quickfix close`, `:cclose` | Close quickfix list |
 | `:quickfix next`, `:cnext`, `:cn` | Next quickfix entry |
 | `:quickfix previous`, `:cprev`, `:cp` | Previous quickfix entry |
@@ -492,20 +493,20 @@ Markdown preview is native, live, and side-by-side; it renders CommonMark + GFM,
 | `:container open <container> <absolute-path>` | Open an explicit Docker container mirror |
 | `:docker`, `:docker ui`, `:docker workbench` | Open the themed local Docker workbench |
 | `:docker list`, `:docker ps`, `:docker status` | Show local Docker containers and their state in a read-only report |
-| `:docker inspect <container>` | Show one local container's metadata |
+| `:docker inspect <container>` | Show one local container's metadata in the Tasks popup |
 | `:docker start\|stop\|restart <container>` | Explicitly change one local container's lifecycle state |
-| `:docker logs <container> [lines]` | Show bounded container logs (default 500 lines, maximum 10,000) |
+| `:docker logs <container> [lines]` | Show bounded container logs in the Tasks popup (default 500 lines, maximum 10,000) |
 | `:docker exec <container> <command...>`, `:docker terminal <container> [command...]` | Explicitly run or open a PTY command in a running local container |
 | `:docker open <container> <absolute-path>` | Create a local mirror of an absolute container path |
 | `:compose`, `:compose status` | Show the nearest workspace-root local Compose configuration without contacting Docker |
-| `:compose up [service...]`, `:compose build [service...]`, `:compose ps`, `:compose services`, `:compose logs [service...]` | Explicitly manage, inspect, or read bounded local Compose output |
+| `:compose up [service...]`, `:compose build [service...]`, `:compose ps`, `:compose services`, `:compose logs [service...]` | Explicitly manage, inspect, or read bounded local Compose output in the Tasks popup |
 | `:compose exec <service> <command...>`, `:compose terminal <service> [command...]` | Explicitly run or open a PTY in a running Compose service |
 | `:compose redeploy <service>`, `:compose down` | Explicitly rebuild/recreate one service, or stop/remove the stack without volumes/images flags |
 | `:database`, `:database status` | Show the local database CLI boundaries without opening a connection |
-| `:database query <quoted-sql>`, `:database tables`, `:database file <workspace-relative.sql>` | Explicitly execute a PostgreSQL query, bounded table listing, or workspace SQL file |
+| `:database query <quoted-sql>`, `:database tables`, `:database file <workspace-relative.sql>` | Explicitly execute a PostgreSQL query, bounded table listing, or workspace SQL file; output opens in the Tasks popup |
 | `:database terminal` | Open an explicit interactive `psql` terminal |
-| `:database sqlite query <workspace-relative.db> <quoted-sql>`, `:database sqlite tables <workspace-relative.db>`, `:database sqlite terminal <workspace-relative.db>` | Query, list, or open an existing workspace-local SQLite database through `sqlite3` |
-| `:database mysql query <quoted-sql>`, `:database mysql tables`, `:database mysql terminal` | Query, list the selected database's tables, or open the installed `mysql` client using its user-managed option/login configuration |
+| `:database sqlite query <workspace-relative.db> <quoted-sql>`, `:database sqlite tables <workspace-relative.db>`, `:database sqlite terminal <workspace-relative.db>` | Query, list, or open an existing workspace-local SQLite database through `sqlite3`; output opens in the Tasks popup |
+| `:database mysql query <quoted-sql>`, `:database mysql tables`, `:database mysql terminal` | Query, list the selected database's tables (output in the Tasks popup), or open the installed `mysql` client using its user-managed option/login configuration |
 | `:notebook open`, `:notebook run [kernel]`, `:notebook kernels`, `:notebook select`, `:notebook kernel [name]`, `:notebook console [kernel]`, `:notebook raw` | Open, execute with the persisted or one-shot local kernelspec, discover or select installed local kernels, persist a known kernel name, open a local Jupyter Console, or show raw JSON for the current `.ipynb` file |
 | `:terminal list`, `:terminal profile <builtin:id\|id>` | Show the configured default plus detected built-in profiles; open one explicitly |
 | `:terminal split <side|bottom>` | Open the configured default terminal beside the active pane or below it |

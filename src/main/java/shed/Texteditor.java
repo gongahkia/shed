@@ -674,7 +674,8 @@ public class Texteditor extends JFrame implements KeyListener {
         }
         treeGitController.refreshGitContext();
         if (configManager.hasConfigLoadFailure() || configManager.hasConfigRepairs()) {
-            showPlainScratchBuffer("[config recovery]", configManager.getConfigLoadReport());
+            // Let the workbench appear first so Configuration Status opens over it.
+            SwingUtilities.invokeLater(() -> { if (!closingDown) showConfigLoadStatus(); });
         }
         updateController.startOnLaunch();
 

@@ -396,10 +396,21 @@ popup that already owns the same information:
 The read-only report popup no longer repeats its heading when a report's
 first line restates the title; Copy Details still copies the full report.
 
-Left in buffers on purpose: Project Replace text output, the configuration
-reload recovery report (it appears after automatic reloads, where a modal
-would interrupt), `:config reference`, and Docker, database, and compose
-operation logs, which are long-running output meant for editing or saving.
+A second pass, approved by the user on 8 December 2026, moved the rest:
+
+- `:projectreplace text` previews and apply results open in the Project
+  Replace popup as a report with Back to Project Replace;
+  `:projectreplace settings` uses the read-only report popup.
+- `:config reference` opens Settings Reference.
+- Configuration Status replaces the `[config recovery]` buffer. It opens
+  at startup and after an explicit `:config reload` when the file was
+  rejected or repaired. Automatic reloads (file watcher, saving the settings
+  file) only say so in the status line and point to `:config status`, so a
+  popup never takes focus mid-typing.
+- Docker operation output (`inspect`, `logs`, lifecycle), database queries
+  (PostgreSQL, SQLite, MySQL), and compose operations open verbatim in the
+  Tasks popup, in the code font. Export Displayed Text still gives an
+  editable copy.
 
 ### macOS check
 

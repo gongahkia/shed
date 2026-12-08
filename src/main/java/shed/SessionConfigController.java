@@ -315,7 +315,7 @@ final class SessionConfigController {
     }
 
     public String showTypedSettingsReference() {
-        showScratchBuffer("[settings reference]", editor.configManager.typedSettingsReference());
+        ShedInformationDialog.showFor(editor, "Settings Reference", editor.configManager.typedSettingsReference());
         return "Showing typed settings reference";
     }
 
@@ -323,7 +323,7 @@ final class SessionConfigController {
     public String reloadConfigFromDisk() {
         editor.configManager.reload();
         applyRuntimeConfigFromSettings();
-        return configReloadResult();
+        return configReloadResult(true);
     }
 
     String reloadConfigIfChanged() {
@@ -331,7 +331,7 @@ final class SessionConfigController {
             return null;
         }
         applyRuntimeConfigFromSettings();
-        return configReloadResult();
+        return configReloadResult(false);
     }
 
 
@@ -355,20 +355,23 @@ final class SessionConfigController {
             editor.configManager.setTheme(activeThemeBeforeReload);
         }
         applyRuntimeConfigFromSettings();
-        return configReloadResult();
+        return configReloadResult(false);
     }
 
-    private String configReloadResult() {
+    /**
+     * An explicit :config reload opens Configuration Status when the file was rejected or repaired.
+     * Automatic reloads (file watcher, saving the settings file) only report in the status line,
+     * so a popup never takes focus while the user is typing.
+     */
+    private String configReloadResult(boolean explicit) {
         SettingsEditorDialog.refreshOpen(editor);
-        if (editor.configManager.hasConfigLoadFailure()) {
-            showPlainScratchBuffer("[config recovery]", editor.configManager.getConfigLoadReport());
-            return "Configuration rejected; last-known-good configuration remains active";
-        }
-        if (editor.configManager.hasConfigRepairs()) {
-            showPlainScratchBuffer("[config recovery]", editor.configManager.getConfigLoadReport());
-            return "Configuration self-healed; review the repair before saving it";
-        }
-        return "Settings reloaded";
+        boolean failure = editor.configManager.hasConfigLoadFailure();
+        if (!failure && !editor.configManager.hasConfigRepairs()) return "Settings reloaded";
+        if (explicit) editor.showConfigLoadStatus();
+        String message = failure
+            ? "Configuration rejected; last-known-good configuration remains active"
+            : "Configuration self-healed; review the repair before saving it";
+        return explicit ? message : message + " (:config status)";
     }
 
 

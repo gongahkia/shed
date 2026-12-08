@@ -44,11 +44,13 @@ These instructions are refreshed each turn. No agent-specific log watcher is req
 
 | CLI | First turn | Follow-up |
 | --- | --- | --- |
-| Codex | `exec --json --sandbox workspace-write -` | Same flags, then `resume <thread-id> -` |
+| Codex | `exec --json --sandbox workspace-write -c sandbox_workspace_write.network_access=true -` | Same flags, then `resume <thread-id> -` |
 | Claude Code | `-p --output-format stream-json --verbose --include-partial-messages` | Add `--resume <session-id>` |
 | OpenCode | `run --format json` | Add `--session <session-id>` |
 
 Verified locally on 9 December 2026 with OpenCode 1.19.6 (its free default model, no sign-in) and Codex CLI 0.174.0: a first turn that edited a file, then a follow-up on the same session, each parsed by Shed's stream reader without errors. OpenCode 1.19 rejects the former `--standalone` flag. Claude Code was not tested.
+
+Codex's `workspace-write` sandbox blocks loopback connections on macOS, so without the network setting every `read`, `sync` and UI command from Codex failed and only file-watcher edits appeared. Shed therefore enables `sandbox_workspace_write.network_access`, which also allows Codex other network access during a turn (user decision, 9 December 2026). Verified locally: a real Codex 0.174.0 turn with these arguments connected to a loopback listener.
 
 Prompts use stdin, which is closed after writing. IDs come from the CLI's structured response; Shed never resumes an arbitrary latest session or replays a visible transcript as fake conversation context. A missing ID blocks follow-ups until New chat. Changed/invalid IDs and malformed or oversized JSON fail explicitly. Provider selection and the executable are fixed once a conversation ID is known. Tool details are summarized as working status; this surface is not a complete interactive terminal or permission-question protocol.
 

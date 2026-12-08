@@ -4,6 +4,8 @@ import java.util.*;
 
 /** Native CLI conversation IDs and bounded JSONL decoding; no transcript is replayed as fake context. */
 final class CliChatProtocol {
+    /** Codex's workspace-write sandbox blocks loopback, so the agent could not reach Shed's control bridge. This also allows other network access (user decision, 9 December 2026). */
+    static final String CODEX_LOOPBACK="sandbox_workspace_write.network_access=true";
     enum Provider {
         CODEX("Codex", "codex"), CLAUDE("Claude Code", "claude"), OPENCODE("OpenCode", "opencode");
         final String title,executable;
@@ -12,7 +14,7 @@ final class CliChatProtocol {
             if(session!=null&&!session.matches("[A-Za-z0-9_-]{1,128}"))throw new IllegalArgumentException("Invalid conversation identity");
             var args=new ArrayList<String>();args.add(executable);
             switch(this) {
-                case CODEX -> {args.addAll(List.of("exec","--json","--sandbox","workspace-write"));if(session!=null)args.addAll(List.of("resume",session));args.add("-");}
+                case CODEX -> {args.addAll(List.of("exec","--json","--sandbox","workspace-write","-c",CODEX_LOOPBACK));if(session!=null)args.addAll(List.of("resume",session));args.add("-");}
                 case CLAUDE -> {args.addAll(List.of("-p","--output-format","stream-json","--verbose","--include-partial-messages"));if(session!=null)args.addAll(List.of("--resume",session));}
                 case OPENCODE -> {args.addAll(List.of("run","--format","json"));if(session!=null)args.addAll(List.of("--session",session));}
             }
@@ -22,7 +24,7 @@ final class CliChatProtocol {
         List<String> taskCommand(String executable){
             var args=new ArrayList<String>();args.add(executable);
             switch(this){
-                case CODEX -> args.addAll(List.of("exec","--sandbox","workspace-write","-"));
+                case CODEX -> args.addAll(List.of("exec","--sandbox","workspace-write","-c",CODEX_LOOPBACK,"-"));
                 case CLAUDE -> args.add("-p");
                 case OPENCODE -> args.add("run");
             }

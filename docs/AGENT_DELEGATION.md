@@ -6,7 +6,7 @@ The four requested workflow improvements are implemented over Shed's existing au
 
 ## Try it
 
-For the original one-shot launcher, open a project and run `:agent task`. Describe the task, choose the already-installed CLI and inspect its direct argument array. The default Codex command is `codex exec --sandbox workspace-write -`; Claude uses `claude -p`. Other CLIs can be used when they accept a task on standard input. Executables are resolved to a concrete path before consent; shell command strings are not evaluated. No login or installation is performed.
+For the original one-shot launcher, open a project and run `:agent task`. Describe the task, choose the already-installed CLI and inspect its direct argument array. The default Codex command is `codex exec --sandbox workspace-write -c sandbox_workspace_write.network_access=true -`; the network setting lets Codex reach Shed's loopback control bridge, and it also allows other network access; Claude uses `claude -p`. Other CLIs can be used when they accept a task on standard input. Executables are resolved to a concrete path before consent; shell command strings are not evaluated. No login or installation is performed.
 
 The second dialog names the agent, task, project and exact command. **Allow Control** is required before a managed CLI starts. Cancel is the default. Save dirty buffers and finish pending saves/reloads first. Approval starts a fresh change baseline; the client is admitted after the baseline and existing control attachment are ready.
 

@@ -11,7 +11,7 @@ class CliChatProtocolTest {
     @Test void codexUsesExplicitNativeThreadAndNeverAnotherLatestConversation()throws Exception{
         var p=CliChatProtocol.Provider.CODEX;
         var first=p.command(executable(),null);assertTrue(first.contains("--json"));assertFalse(first.contains("resume"));
-        var second=p.command(executable(),"thread-one");assertTrue(second.containsAll(List.of("resume","thread-one","workspace-write")));assertFalse(second.contains("--last"));assertEquals("-",second.getLast());
+        var second=p.command(executable(),"thread-one");assertTrue(second.containsAll(List.of("resume","thread-one","workspace-write",CliChatProtocol.CODEX_LOOPBACK)));assertTrue(second.indexOf("-c")<second.indexOf("resume"));assertFalse(second.contains("--last"));assertEquals("-",second.getLast());
         assertThrows(IllegalArgumentException.class,()->p.command(executable(),"--last /outside"));
     }
     @Test void claudeAndOpenCodeKeepNativeConversationIdsAndPermissionDefaults()throws Exception{

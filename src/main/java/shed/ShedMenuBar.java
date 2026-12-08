@@ -171,7 +171,11 @@ final class ShedMenuBar {
             if (custom == null) item.setAccelerator(KeyStroke.getKeyStroke(key, modifiers));
             else item.setToolTipText("Editor shortcut customized: " + custom + " — see Keyboard Shortcuts");
         }
-        item.addActionListener(event -> {if(!editor.agentOwnsEditor())run.run();});
+        item.addActionListener(event -> {
+            if (!editor.agentOwnsEditor()) run.run();
+            // Menus stay enabled to avoid a layout flash at handoff; a click while an agent has control explains why nothing ran.
+            else editor.showMessage("An agent has control · Take Back Control (Ctrl+Shift+Esc) to use menus");
+        });
         menu.add(item);
     }
 

@@ -10,7 +10,7 @@ For the original one-shot launcher, open a project and run `:agent task`. Descri
 
 The second dialog names the agent, task, project and exact command. **Allow Control** is required before a managed CLI starts. Cancel is the default. Save dirty buffers and finish pending saves/reloads first. Approval starts a fresh change baseline; the client is admitted after the baseline and existing control attachment are ready.
 
-A compact control strip leaves the source visible. Human typing, pointer navigation and menus are suspended for that window. **Take Back Control** revokes the Shed lease and cancels a managed task. Ctrl+Shift+Escape is also handled when delivered to Shed; operating-system shortcut interception is unqualified. Owned approval dialogs remain usable. Other applications and other Shed windows are not locked.
+A compact control strip leaves the source visible. Human typing and pointer navigation are suspended for that window; menu items stay visible but do nothing, and say so, until control returns. **Take Back Control** revokes the Shed lease and cancels a managed task. Ctrl+Shift+Escape is also handled when delivered to Shed; operating-system shortcut interception is unqualified. Owned approval dialogs remain usable. Other applications and other Shed windows are not locked.
 
 On completion, failure, cancellation, expiry, project changes or attachment closure, normal input is restored. Change-following pauses, and the existing Live changes summary/diffs open. Managed process output is a bounded, plainly labeled agent report; neither exit zero nor the agent's prose proves tests passed. A nonzero managed exit is a failed session. A new delegation starts a new net-change baseline.
 

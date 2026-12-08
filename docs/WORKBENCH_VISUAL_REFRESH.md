@@ -434,3 +434,37 @@ opened their report popups. GitHub Status reported no repository context
 because the active file was outside a Git repository; the check follows the
 active file's folder. Docker Containers showed the daemon-not-running error,
 since Docker was not running. This has not had a personal review yet.
+
+## Agent chat and control
+
+The Chat page has a quiet header with Changes, New chat, and a settings
+button that reveals the CLI command field. The composer is a rounded field
+that shows focus, context chips are raised rows, and status text uses the
+muted and error tones. Transcript user turns and code blocks use the raised
+surface. Pages opened from Chat (Changes, Review, Advanced) show an icon
+Back to Chat button and a single title.
+
+Agent prompts share one workbench popup (`AgentPrompt`); `JOptionPane` is no
+longer used. Cancel is the default and has focus, and Escape cancels.
+- Delegate control: a compact, modeless prompt naming the folder and lease.
+  It remembers the last permission choices for each project for the
+  session (user decision, 9 December 2026: lighter prompt). The task field
+  appears only for external CLIs.
+- Terminal command review: the plan in the code font, Run once and Reject,
+  with Run once marked as consequential. It expires after 60 seconds.
+- Delegate Task (`:agent task`): one form with the CLI (Codex, Claude Code,
+  OpenCode, or Other), display name, command, and task. Errors show inline.
+- Save As from the agent workbench and the handback summary use the same
+  styles; the summary is a read-only information popup.
+
+The control strip is a raised pill naming the agent, the Ctrl+Shift+Esc
+hint, and Take Back Control.
+
+Fixes in the same pass: chat reports why a turn can't start when the agent
+API is running with other permissions (it previously did nothing); menu
+items say why nothing ran while an agent has control; Add to Chat explains
+refusals; the agent palette allowlist accepts New Terminal; `:agent` and
+`shed ctl` usage list every command.
+
+Verified locally: build and the 27 reviewed agent test classes. Not yet
+checked on the desktop or reviewed personally.

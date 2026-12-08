@@ -205,14 +205,17 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         if (tab == Tab.LANGUAGE) showLanguagePopup();
     }
     void addSelectionToChat(EditorPane pane){
-        if(pane==null||pane.isDisposed()||!editor.editorPanes.contains(pane)||pane.getBuffer()==null||pane.getBuffer().isLargeFile()||pane.getAlternateComponent()!=null||pane.isMarkdownPreview()||pane.getTerminalPane()!=null||editor.agentOwnsEditor())return;
+        if(pane==null||pane.isDisposed()||!editor.editorPanes.contains(pane)||pane.getBuffer()==null||pane.getBuffer().isLargeFile()||pane.getAlternateComponent()!=null||pane.isMarkdownPreview()||pane.getTerminalPane()!=null){editor.showMessage("Add to chat works on a text selection in a source editor.");return;}
+        if(editor.agentOwnsEditor()){editor.showMessage("An agent has control · Take Back Control (Ctrl+Shift+Esc) first.");return;}
         var area=pane.getTextArea();int start=area.getSelectionStart(),end=area.getSelectionEnd();
         if(start==end||end-start>8192){editor.showMessage("Select 1–8,192 UTF-16 units to add to chat.");return;}
         var root=editor.workspaceController.activeRoot();if(root==null){editor.showMessage("Open a project before adding chat context.");return;}
         var buffer=pane.getBuffer();String path=buffer.getDisplayName();
         if(buffer.hasFilePath()){var file=buffer.getFile().toPath().toAbsolutePath().normalize();if(!file.startsWith(root)){editor.showMessage("Selection belongs to another project.");return;}path=root.relativize(file).toString();}
         try{var context=new AgentCliChatPanel.SelectionContext(root,path,buffer.documentRevision(),start,end,area.getDocument().getText(start,end-start));
-            if(surface(Tab.AGENT) instanceof AgentWorkbenchPanel agents&&agents.addSelection(context))showAgentChat();
+            if(!(surface(Tab.AGENT) instanceof AgentWorkbenchPanel agents)){editor.showMessage("Agent chat is unavailable in this window.");return;}
+            if(!agents.addSelection(context)&&!agents.hasChat()){editor.showMessage("Agent chat is unavailable in this window.");return;}
+            showAgentChat(); // refusals are explained inline in the chat status line
         }catch(javax.swing.text.BadLocationException|IllegalArgumentException invalid){editor.showMessage("Selection is unavailable; select the source again.");}
     }
 

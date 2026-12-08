@@ -71,7 +71,7 @@ final class AgentWorkspaceController implements AutoCloseable {
             case "api start control" -> start(false, false, true, true, true);
             case "api start terminal" -> start(false,false,true,true,true,true);
             case "api stop" -> stop();
-            default -> "Usage: :agent [watch|watch stop|changes|proposals|edit|ask|run|complete] or :agent api start [propose|status|metadata|navigation|control|terminal]|status|stop";
+            default -> "Usage: :agent [chat|delegate|task|takeback|watch|watch stop|changes|proposals|edit|ask|run|complete [on|off]] or :agent api start [propose|status|metadata|navigation|control|terminal]|status|stop";
         };
     }
 

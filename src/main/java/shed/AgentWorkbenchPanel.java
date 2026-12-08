@@ -130,6 +130,7 @@ final class AgentWorkbenchPanel implements ToolWindowHost.ToolSurface, AutoClose
     void showReview() { if(!workspaceReview)reviewOwner = current();if(chat==null)tabs.setSelectedIndex(1);display(review.component(),"Review changes"); review.refresh(); }
     void showReview(String proposal) { workspaceReview = true; reviewOwner = null;if(chat==null)tabs.setSelectedIndex(1);display(review.component(),"Review changes"); review.showProposal(proposal); }
     void showChat(){if(chat!=null){display(chat.component(),"Chat");chat.focus();}else tabs.setSelectedIndex(0);}
+    boolean hasChat(){return chat!=null;}
     boolean addSelection(AgentCliChatPanel.SelectionContext context){return chat!=null&&chat.addSelection(context);}
     void showAction(AgentAction action) { var current = current(); if (current != null) current.prepare(action); if(advanced!=null)display(advanced,"Advanced agent tools");else tabs.setSelectedIndex(0); }
     @Override public void refresh() {

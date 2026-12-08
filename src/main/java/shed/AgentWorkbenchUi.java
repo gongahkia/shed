@@ -17,7 +17,7 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         Map.entry("open file","files.open"),Map.entry("files","files.open"),Map.entry("buffers","buffers.open"),Map.entry("tree toggle","explorer.toggle"),Map.entry("outline-sidebar","outline.toggle"),
         Map.entry("bn","tabs.next"),Map.entry("bp","tabs.previous"),Map.entry("back","navigation.back"),Map.entry("forward","navigation.forward"),Map.entry("write","source.save"),Map.entry("bdelete","tabs.close"),
         Map.entry("s","pane.split.horizontal"),Map.entry("vs","pane.split.vertical"),Map.entry("settings","settings.open"),Map.entry("theme list","themes.open"),Map.entry("focus toggle","focus.toggle"),
-        Map.entry("problems","panel.problems"),Map.entry("terminal open","terminal.new"),Map.entry("density compact","density.compact"),Map.entry("density default","density.default"),Map.entry("density comfortable","density.comfortable"));
+        Map.entry("problems","panel.problems"),Map.entry("terminal new","terminal.new"),Map.entry("density compact","density.compact"),Map.entry("density default","density.default"),Map.entry("density comfortable","density.comfortable"));
     static boolean paletteAllowed(String command){return PALETTE.containsKey(command);}
     static String paletteCommand(Texteditor editor,String command){
         if(!(editor.getRootPane().getClientProperty(OWNER) instanceof AgentWorkbenchUi ui)||!ui.current()||!PALETTE.containsKey(command))throw fail(WorkspaceApiException.Code.UNSUPPORTED);

@@ -718,7 +718,7 @@ final class PaletteController {
             case "documenthighlights":
                 return "Highlight server-reported occurrences for the symbol at the caret.";
             case "hover":
-                return "Show hover docs in scratch buffer.";
+                return "Show hover information for the symbol at the caret in a popup.";
             case "references":
                 return "Find references and pick a location to open.";
             case "diagnostics":

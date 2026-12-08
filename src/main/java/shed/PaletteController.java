@@ -386,10 +386,6 @@ final class PaletteController {
         return editor.openLspSymbol(candidates.get(selected));
     }
 
-    record WorkspaceSymbolRow(String name, String kind, String path, int line, java.util.function.Supplier<String> jump) {
-        String[] cells() { return new String[] {name, kind, path, Integer.toString(line)}; }
-    }
-
     WorkspaceSymbolRow workspaceSymbolRow(LspClient.NavigationSymbol symbol) {
         String name = symbol.getDetail().isBlank() ? symbol.getName() : symbol.getName() + "  " + symbol.getDetail();
         String path = editor.lspController.filePathFromUri(symbol.getUri());

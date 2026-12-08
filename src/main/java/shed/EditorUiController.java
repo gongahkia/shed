@@ -689,8 +689,9 @@ final class EditorUiController {
             hover.setToolTipText(hoverUnavailable);
             String unavailable = kind == null ? null : editor.lspController.symbolActionUnavailable(buffer, kind.capability);
             separator.setVisible(showHover || kind != null);
-            update(calls, kind == LspController.HierarchyKind.CALL, unavailable);
-            update(types, kind == LspController.HierarchyKind.TYPE, unavailable);
+            var capability = kind == null ? null : kind.capability;
+            update(calls, capability == LspCapability.CALL_HIERARCHY, unavailable);
+            update(types, capability == LspCapability.TYPE_HIERARCHY, unavailable);
         }
 
         private int contextOffset() {

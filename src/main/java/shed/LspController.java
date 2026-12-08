@@ -1192,7 +1192,7 @@ final class LspController {
         workspaceSymbolCoordinator.cancel();
     }
 
-    String searchWorkspaceSymbols(String query, java.util.function.BiConsumer<List<PaletteController.WorkspaceSymbolRow>, String> display) {
+    String searchWorkspaceSymbols(String query, java.util.function.BiConsumer<List<WorkspaceSymbolRow>, String> display) {
         if (query.isBlank() || query.chars().anyMatch(Character::isISOControl)) return "Enter a symbol name on one line";
         int generation = workspaceSymbolQueryGeneration;
         FileBuffer active = editor.getCurrentBuffer();

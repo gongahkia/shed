@@ -114,7 +114,7 @@ public class CommandHandler {
     }
 
     private void registerCommands() {
-        registerCommand((args, range, force) -> handleWrite(args.isEmpty() ? null : args), "w", "write");
+        registerCommand((args, range, force) -> handleWrite(args.isEmpty() ? null : args, force), "w", "write");
         registerCommand((args, range, force) -> editor.documents.closeWindow(force), "q", "quit");
         registerCommand((args, range, force) -> handleWriteQuit(args.isEmpty() ? null : args, force), "wq", "x");
         registerCommand((args, range, force) -> handleEdit(args), "e", "edit");
@@ -272,12 +272,26 @@ public class CommandHandler {
         return names;
     }
 
-    private String handleWrite(String targetPath) {
-        return editor.documents.save(targetPath, false, false);
+    private String handleWrite(String targetPath, boolean force) {
+        String refusal = overwriteRefusal(targetPath, force);
+        return refusal != null ? refusal : editor.documents.save(targetPath, false, false);
     }
 
     private String handleWriteQuit(String targetPath, boolean force) {
-        return editor.documents.save(targetPath, true, force);
+        String refusal = overwriteRefusal(targetPath, force);
+        return refusal != null ? refusal : editor.documents.save(targetPath, true, force);
+    }
+
+    /** Like Save As, writing to another existing file asks first; the ! form keeps Vim's explicit override. */
+    private String overwriteRefusal(String targetPath, boolean force) {
+        if (force || targetPath == null || targetPath.isBlank()) return null;
+        File target = new File(targetPath).getAbsoluteFile();
+        if (!target.isFile()) return null;
+        FileBuffer current = editor.getCurrentBuffer();
+        File currentFile = current == null ? null : current.getFile();
+        if (currentFile != null && target.toPath().normalize().equals(currentFile.toPath().toAbsolutePath().normalize())) return null;
+        if (java.awt.GraphicsEnvironment.isHeadless()) return "Not saved: " + target.getName() + " already exists; use :w! to replace it";
+        return FileConfirmationDialog.overwrite(editor, target) ? null : "Not saved: " + target.getName() + " already exists";
     }
 
     private String handleDiscard(String target) {

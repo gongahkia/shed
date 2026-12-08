@@ -19,13 +19,18 @@ final class FileConfirmationDialog extends JDialog {
     }
 
     static boolean confirm(Texteditor editor, String title, String filename, String message, String action) {
-        var dialog = new FileConfirmationDialog(editor, title, filename, message, action);
+        return confirm(editor, editor, title, filename, message, action);
+    }
+
+    /** Confirms over {@code parent}, such as a modal workbench dialog, while using the editor's theme and zoom. */
+    static boolean confirm(java.awt.Window parent, Texteditor editor, String title, String filename, String message, String action) {
+        var dialog = new FileConfirmationDialog(parent, editor, title, filename, message, action);
         dialog.setVisible(true);
         return dialog.confirmed;
     }
 
-    private FileConfirmationDialog(Texteditor editor, String title, String filename, String message, String action) {
-        super(editor, title, true);
+    private FileConfirmationDialog(java.awt.Window parent, Texteditor editor, String title, String filename, String message, String action) {
+        super(parent, title, java.awt.Dialog.ModalityType.APPLICATION_MODAL);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         KeyboardFocusSupport.installEscape(getRootPane(), this::dispose);
         int gap = WorkbenchStyle.px(12);
@@ -66,7 +71,7 @@ final class FileConfirmationDialog extends JDialog {
         getRootPane().setDefaultButton(cancel);
         editor.editorUiController.prepareDialog(this, 505, 190);
         pack();
-        setLocationRelativeTo(editor);
+        setLocationRelativeTo(parent);
         javax.swing.SwingUtilities.invokeLater(cancel::requestFocusInWindow);
     }
 }

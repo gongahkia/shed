@@ -13,7 +13,6 @@ import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
@@ -597,8 +596,8 @@ final class GitChangesToolPanel implements ToolWindowHost.ToolSurface {
         GitChangesWorkbenchModel.Change change = selected();
         if (change == null) { message("Select a changed file."); return; }
         if(!approvedAgentRoot(root())){message("Agent repository action requires this project's VCS approval.");return;}
-        if (editor.agentOwnsEditor() || JOptionPane.showConfirmDialog(panel, "Discard working-tree changes in '" + change.displayPath() + "'?", "Revert Changes",
-            JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION) {
+        if (editor.agentOwnsEditor() || FileConfirmationDialog.confirm(javax.swing.SwingUtilities.getWindowAncestor(panel) instanceof java.awt.Window owner ? owner : editor,
+            editor, "Revert changes?", change.displayPath(), "Reverting discards the working-tree changes in this file.", "Revert File")) {
             runForSelection("Revert", (root, selected) -> editor.treeGitController.changeWorkingCopyFile(root, selected.path(), false, true));
         }
     }

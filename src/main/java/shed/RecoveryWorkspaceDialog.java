@@ -16,7 +16,6 @@ import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
@@ -242,10 +241,8 @@ final class RecoveryWorkspaceDialog extends JDialog {
     }
 
     private void discard() {
-        int confirmation = JOptionPane.showConfirmDialog(this,
-            "Discard all recovery snapshots? This cannot be undone.",
-            "Discard Crash Recovery", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
-        if (confirmation == JOptionPane.YES_OPTION) {
+        if (FileConfirmationDialog.confirm(this, editor, "Discard crash recovery?", "",
+            "Discarding removes every recovery snapshot. Unsaved drafts in them cannot be restored.", "Discard All")) {
             result = Result.discard();
             dispose();
         }

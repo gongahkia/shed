@@ -279,6 +279,20 @@ When disk changes conflict with unsaved edits, the prompt opens an aligned,
 color-coded comparison. It offers Save a Copy, Reload from Disk, and Keep My
 Edits as applicable.
 
+`:w` and `:wq` with a path ask before replacing a different existing file,
+like Save As; `:w!` keeps Vim's explicit override. Source Control Revert,
+`:git hunk revert`, Local History Restore and Delete, and Crash Recovery
+Discard All use the same confirmation, parented to the dialog that asked.
+A hunk revert refuses while the buffer has unsaved edits, because it
+reloads the file from disk.
+
+Verified locally on macOS: the `:w` prompt names the file, Return keeps
+the default Cancel and leaves the file unchanged. `:git hunk revert`
+refused with unsaved edits, Escape cancelled its confirmation, and Revert
+Hunk restored the line and reloaded the buffer. The Source Control, Local
+History, and Crash Recovery prompts were exercised through the build and
+reviewed tests only.
+
 ## Markdown links and editor history
 
 Backlinks and Outgoing Links show the file, target heading, source line, and

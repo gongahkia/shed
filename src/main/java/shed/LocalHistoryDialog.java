@@ -22,7 +22,6 @@ import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JMenuItem;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
@@ -329,9 +328,9 @@ final class LocalHistoryDialog extends JDialog {
         long expected = source.documentRevision();
         long request = generation;
         String version = selected;
-        if (JOptionPane.showConfirmDialog(this,
-            "Replace the current buffer with this saved version? You can Undo. Disk changes only when you save.",
-            "Restore saved version", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+        if (!FileConfirmationDialog.confirm(this, editor, "Restore saved version?", source.getDisplayName(),
+            "Restoring replaces the current buffer with this saved version. You can Undo, and the file on disk changes only when you save.",
+            "Restore Version")) return;
         if (!validateContext()) return;
         if (source.documentRevision() != expected || generation != request) {
             state.setText("The buffer or selected version changed during confirmation. Review and restore again.");
@@ -390,8 +389,8 @@ final class LocalHistoryDialog extends JDialog {
     }
 
     private void clear() {
-        if (JOptionPane.showConfirmDialog(this, "Delete retained versions for this file? This cannot be undone.",
-            "Delete local history", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+        if (!FileConfirmationDialog.confirm(this, editor, "Delete local history?", source.getDisplayName(),
+            "Deleting removes every retained version of this file. This cannot be undone.", "Delete History")) return;
         if (job >= 0) editor.asyncJobService.cancel(job);
         long request = ++generation;
         setVersionActions(false);

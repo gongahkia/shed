@@ -1822,6 +1822,16 @@ final class TreeGitController {
             return "Current file is outside git root";
         }
 
+        boolean reverting = "revert".equals(action) || "discard".equals(action);
+        if (reverting && buffer.isModified()) {
+            // The hunk comes from the file on disk, and reverting reloads it, which would drop these edits.
+            return "Save or undo unsaved edits in " + buffer.getDisplayName() + " before reverting a hunk";
+        }
+        if (reverting && !java.awt.GraphicsEnvironment.isHeadless() && !FileConfirmationDialog.confirm(editor, "Revert hunk?",
+            relativePath, "Reverting removes the working-tree change at line " + line + " from this file.", "Revert Hunk")) {
+            return "Hunk revert cancelled";
+        }
+
         boolean useCached = "unstage".equals(action);
         CommandResult diff = runCommand(gitRoot, useCached
             ? List.of("git", "diff", "--cached", "-U0", "--", relativePath)

@@ -405,5 +405,8 @@ operation logs, which are long-running output meant for editing or saving.
 
 Verified locally in Shed Light: each route above opened its popup with
 focus in the popup, Escape returned to the editor, and the Outline filter
-was focused once clangd answered. `:github status` and `:docker list` were
-not exercised on the desktop. This has not had a personal review yet.
+was focused once clangd answered. `:github status` and `:docker list` also
+opened their report popups. GitHub Status reported no repository context
+because the active file was outside a Git repository; the check follows the
+active file's folder. Docker Containers showed the daemon-not-running error,
+since Docker was not running. This has not had a personal review yet.

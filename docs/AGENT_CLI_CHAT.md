@@ -46,7 +46,9 @@ These instructions are refreshed each turn. No agent-specific log watcher is req
 | --- | --- | --- |
 | Codex | `exec --json --sandbox workspace-write -` | Same flags, then `resume <thread-id> -` |
 | Claude Code | `-p --output-format stream-json --verbose --include-partial-messages` | Add `--resume <session-id>` |
-| OpenCode | `--standalone run --format json` | Add `--session <session-id>` |
+| OpenCode | `run --format json` | Add `--session <session-id>` |
+
+Verified locally on 9 December 2026 with OpenCode 1.19.6 (its free default model, no sign-in) and Codex CLI 0.174.0: a first turn that edited a file, then a follow-up on the same session, each parsed by Shed's stream reader without errors. OpenCode 1.19 rejects the former `--standalone` flag. Claude Code was not tested.
 
 Prompts use stdin, which is closed after writing. IDs come from the CLI's structured response; Shed never resumes an arbitrary latest session or replays a visible transcript as fake conversation context. A missing ID blocks follow-ups until New chat. Changed/invalid IDs and malformed or oversized JSON fail explicitly. Provider selection and the executable are fixed once a conversation ID is known. Tool details are summarized as working status; this surface is not a complete interactive terminal or permission-question protocol.
 

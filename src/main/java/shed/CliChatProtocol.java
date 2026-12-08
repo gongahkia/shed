@@ -14,7 +14,7 @@ final class CliChatProtocol {
             switch(this) {
                 case CODEX -> {args.addAll(List.of("exec","--json","--sandbox","workspace-write"));if(session!=null)args.addAll(List.of("resume",session));args.add("-");}
                 case CLAUDE -> {args.addAll(List.of("-p","--output-format","stream-json","--verbose","--include-partial-messages"));if(session!=null)args.addAll(List.of("--resume",session));}
-                case OPENCODE -> {args.addAll(List.of("--standalone","run","--format","json"));if(session!=null)args.addAll(List.of("--session",session));}
+                case OPENCODE -> {args.addAll(List.of("run","--format","json"));if(session!=null)args.addAll(List.of("--session",session));}
             }
             return ManagedAgentTask.command(MiniJson.stringify(args));
         }

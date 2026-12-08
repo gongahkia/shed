@@ -16,7 +16,7 @@ class CliChatProtocolTest {
     }
     @Test void claudeAndOpenCodeKeepNativeConversationIdsAndPermissionDefaults()throws Exception{
         var claude=CliChatProtocol.Provider.CLAUDE.command(executable(),"session-one");assertTrue(claude.containsAll(List.of("--resume","session-one","--include-partial-messages")));assertFalse(claude.contains("--dangerously-skip-permissions"));
-        var open=CliChatProtocol.Provider.OPENCODE.command(executable(),"ses_one");assertTrue(open.containsAll(List.of("--standalone","--session","ses_one","json")));assertFalse(open.contains("--auto"));
+        var open=CliChatProtocol.Provider.OPENCODE.command(executable(),"ses_one");assertTrue(open.containsAll(List.of("run","--session","ses_one","json")));assertFalse(open.contains("--standalone"));assertFalse(open.contains("--auto"));
     }
     @Test void codexChunkedOutputDeduplicatesMessagesAndRetainsThread() {
         var s=new CliChatProtocol.Stream(CliChatProtocol.Provider.CODEX,null);

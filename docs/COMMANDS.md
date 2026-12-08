@@ -241,7 +241,7 @@ The API is disabled until explicitly started. From a terminal, use `shed --works
 | `:quickfix current <index>`, `:cc <index>` | Jump to one-based quickfix entry index |
 | `:diagnostic show`, `:diagnostics`, `:diag`, `:ldiag` | Push current-buffer LSP diagnostics into quickfix |
 | `:problems`, `:problems ui` | Open the docked, detachable Problems view of live LSP diagnostics plus retained quickfix producers |
-| `:problems text` | Open the current aggregated Problems list as a scratch buffer |
+| `:problems text` | Show the current aggregated Problems list as a read-only report in the Problems popup |
 | `:problems all\|errors\|warnings\|info\|hints\|other` | Open Problems with a severity filter |
 | `:diagnostic next`, `:dnext`, `:dn` | Jump to next diagnostic |
 | `:diagnostic previous`, `:dprev`, `:dp` | Jump to previous diagnostic |
@@ -411,7 +411,8 @@ The Explorer loads directories when expanded. Use arrows or `j`/`k` to select, L
 | `:workspace load [name]`, `:ws load [name]` | Load workspace profile |
 | `:workspace load! [name]`, `:ws load! [name]` | Force load workspace profile |
 | `:workspace list`, `:ws list` | List workspace profiles |
-| `:workspace roots`, `:workspace ui` | Show/manage workspace folders |
+| `:workspace`, `:workspace ui`, `:workspace folders` | Open the Workspace Folders popup |
+| `:workspace roots` | Show workspace folders and imported-manifest details in a read-only report |
 | `:workspace add <folder>` | Add a local folder without changing the active tree |
 | `:workspace open <folder>`, `:workspace switch <folder\|index>` | Make a workspace folder active and show its tree |
 | `:workspace remove <folder\|index>` | Remove a folder from the workspace; files are retained |
@@ -428,7 +429,7 @@ Portable-manifest format, safety boundary, and its distinction from private sess
 | Command | Action |
 | :--- | :--- |
 | `:markdown toc`, `:document toc`, `:toc` | Open markdown table-of-contents buffer |
-| `:markdown outline`, `:document outline`, `:outline` | Open markdown outline in split |
+| `:markdown outline`, `:document outline`, `:outline` | Open the Markdown table of contents, or the symbol Outline popup for other files |
 | `:markdown preview`, `:mdpreview` | Open a live native Markdown preview beside the source buffer |
 | `:markdown refresh` | Re-render the open Markdown preview |
 | `:markdown close` | Close the open Markdown preview |
@@ -490,7 +491,7 @@ Markdown preview is native, live, and side-by-side; it renders CommonMark + GFM,
 | `:container exec <command...>`, `:container terminal [command...]` | Explicitly run/open a direct-argv command through the local Dev Container CLI |
 | `:container open <container> <absolute-path>` | Open an explicit Docker container mirror |
 | `:docker`, `:docker ui`, `:docker workbench` | Open the themed local Docker workbench |
-| `:docker list`, `:docker ps`, `:docker status` | Show the text listing of local Docker containers and their state |
+| `:docker list`, `:docker ps`, `:docker status` | Show local Docker containers and their state in a read-only report |
 | `:docker inspect <container>` | Show one local container's metadata |
 | `:docker start\|stop\|restart <container>` | Explicitly change one local container's lifecycle state |
 | `:docker logs <container> [lines]` | Show bounded container logs (default 500 lines, maximum 10,000) |

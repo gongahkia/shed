@@ -71,8 +71,8 @@ final class WorkspaceController implements WorkspaceFoldersApplication {
 
     String handle(String argument) {
         String trimmed = argument == null ? "" : argument.trim();
-        if (trimmed.isEmpty() || "list".equalsIgnoreCase(trimmed) || "roots".equalsIgnoreCase(trimmed)) return showRoots();
-        if ("ui".equalsIgnoreCase(trimmed) || "folders".equalsIgnoreCase(trimmed)) {
+        if ("list".equalsIgnoreCase(trimmed) || "roots".equalsIgnoreCase(trimmed)) return showRoots();
+        if (trimmed.isEmpty() || "ui".equalsIgnoreCase(trimmed) || "folders".equalsIgnoreCase(trimmed)) {
             WorkspaceFoldersDialog.showFor(editor, this);
             return "Workspace Folders opened";
         }
@@ -262,7 +262,7 @@ final class WorkspaceController implements WorkspaceFoldersApplication {
             for (String diagnostic : importedEditorSettings.diagnostics()) text.append("- ").append(diagnostic).append('\n');
         }
         text.append("\nUse :workspace add <folder>, switch <folder|index>, remove <folder|index>, reload, or ui.\n");
-        editor.showScratchBuffer("[workspace folders]", text.toString());
+        ShedInformationDialog.showFor(editor, "Workspace Folders", text.toString());
         return "Showing workspace folders";
     }
 

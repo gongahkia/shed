@@ -263,8 +263,8 @@ final class SessionConfigController {
     }
 
     String showEffectiveKeybindings(String query) {
-        showScratchBuffer("[keymap]", editor.configManager.effectiveKeybindingsText(query));
-        return "Showing effective keybindings";
+        KeymapInspectorDialog.showFor(editor, query);
+        return "Keyboard Shortcuts opened";
     }
 
 

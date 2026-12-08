@@ -64,7 +64,13 @@ final class KeymapInspectorDialog extends JDialog {
     private final JButton reset = FlatWorkbenchControls.button("Reset Selected");
 
     static void showFor(Texteditor editor) {
-        new KeymapInspectorDialog(editor).setVisible(true);
+        showFor(editor, "");
+    }
+
+    static void showFor(Texteditor editor, String query) {
+        var dialog = new KeymapInspectorDialog(editor);
+        if (query != null && !query.isBlank()) dialog.searchField.setText(query.strip());
+        dialog.setVisible(true);
     }
 
     private KeymapInspectorDialog(Texteditor editor) {

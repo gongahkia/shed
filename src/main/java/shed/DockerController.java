@@ -96,7 +96,10 @@ final class DockerController {
     private void complete(String operation, String output, Exception error) {
         String heading = "Docker " + operation;
         String content = error == null ? output : heading + " failed: " + DockerRuntime.concise(error);
-        editor.showScratchBuffer("[docker " + operation + "]", content == null || content.isBlank() ? "(no output)\n" : content);
+        String shown = content == null || content.isBlank() ? "(no output)\n" : content;
+        // Container listings are a read-only report; operation output stays in its command buffer.
+        if ("list".equals(operation)) ShedInformationDialog.showFor(editor, "Docker Containers", shown);
+        else editor.showScratchBuffer("[docker " + operation + "]", shown);
         editor.showMessage(error == null ? heading + " completed" : heading + " failed");
     }
 

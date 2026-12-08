@@ -116,10 +116,22 @@ final class ShedInformationDialog extends JDialog {
             + "h2 { font-size:" + (size + 2) + "pt; margin-top:20px; margin-bottom:8px; }"
             + "p { margin:7px 0; } td { padding:5px 12px 5px 0; border-bottom:1px solid " + hex(border) + "; }"
             + "pre { font-family:monospace; font-size:" + size + "pt; }"
-            + "</style></head><body>" + formatReport(source) + "</body></html>";
+            + "</style></head><body>" + formatReport(withoutRepeatedTitle(pageTitle, source)) + "</body></html>";
         content.setText(html);
         content.setCaretPosition(0);
         appearance = appearanceKey();
+    }
+
+    /** Drops a first line that only repeats the popup heading; Copy Details keeps the full report. */
+    static String withoutRepeatedTitle(String title, String report) {
+        if (title == null || report == null) return report;
+        String[] lines = report.split("\\R", -1);
+        int first = 0;
+        while (first < lines.length && lines[first].isBlank()) first++;
+        if (first == lines.length || !lines[first].trim().replaceAll(":$", "").equalsIgnoreCase(title.trim())) return report;
+        int next = first + 1;
+        while (next < lines.length && (lines[next].isBlank() || lines[next].trim().matches("[=─-]{3,}"))) next++;
+        return String.join("\n", java.util.Arrays.copyOfRange(lines, next, lines.length));
     }
 
     static String formatReport(String report) {

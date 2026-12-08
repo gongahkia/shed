@@ -28,7 +28,7 @@ final class GitHubCapabilityController {
                 editor.showMessage(GitHubReviewFailureModel.unavailable("GitHub CLI capability check failed: "
                     + (error == null ? job.getErrorMessage() : error.getMessage())).format());
             } else {
-                editor.showScratchBuffer("[github status]", report.format());
+                ShedInformationDialog.showFor(editor, "GitHub Status", report.format());
                 editor.showMessage(report.ready() ? "GitHub CLI capability check completed" : "GitHub CLI capability check requires remediation");
             }
         });

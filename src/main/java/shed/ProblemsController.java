@@ -51,7 +51,7 @@ final class ProblemsController {
     String handleCommand(String argument) {
         String filter = argument == null ? "" : argument.trim().toLowerCase(java.util.Locale.ROOT);
         if ("text".equals(filter)) {
-            editor.showScratchBuffer("[problems]", render(snapshot()));
+            editor.showToolReport(ToolWindowHost.Tab.PROBLEMS, "Problems report", render(snapshot()));
             return "Showing problems";
         }
         if (!filter.isEmpty() && !"ui".equals(filter) && !"all".equals(filter) && !isSeverityFilter(filter)) {

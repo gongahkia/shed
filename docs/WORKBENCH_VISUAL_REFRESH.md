@@ -376,3 +376,34 @@ filtered reference, and Go Back returned to the origin. Two overrides
 listed as implementations, and a single override jumped directly. A plain
 text file reported "LSP unavailable". This screen has not had a personal
 review yet.
+
+## Command routes into adopted popups
+
+Older `:` commands that still wrote reports to scratch buffers now open the
+popup that already owns the same information:
+
+- `:workspace` (and `:workspace ui`) opens Workspace Folders;
+  `:workspace roots` shows the folder list as a read-only report.
+- `:problems text` shows the plain-text report inside the Problems popup,
+  with Back to Problems and Export.
+- `:outline` opens the Outline popup for code files; Markdown files keep
+  their table of contents.
+- `:keymap list <query>` opens Keyboard Shortcuts with the query in the
+  filter.
+- `:github status`, `:docker list`, and `:remote providers` use the shared
+  read-only report popup with Copy Details.
+
+The read-only report popup no longer repeats its heading when a report's
+first line restates the title; Copy Details still copies the full report.
+
+Left in buffers on purpose: Project Replace text output, the configuration
+reload recovery report (it appears after automatic reloads, where a modal
+would interrupt), `:config reference`, and Docker, database, and compose
+operation logs, which are long-running output meant for editing or saving.
+
+### macOS check
+
+Verified locally in Shed Light: each route above opened its popup with
+focus in the popup, Escape returned to the editor, and the Outline filter
+was focused once clangd answered. `:github status` and `:docker list` were
+not exercised on the desktop. This has not had a personal review yet.

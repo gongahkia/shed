@@ -374,7 +374,7 @@ final class RemoteWorkspaceController {
         StringBuilder output = new StringBuilder("Remote Workspace Providers\n\n");
         for (RemoteWorkspaceProvider provider : providers()) output.append("  ").append(provider.id()).append("  ").append(provider.displayName()).append("\n");
         output.append("\nBuilt in: git/Git-over-HTTPS-or-SSH, SSH mirror, Docker container mirror, and WSL on Windows.\n");
-        editor.showScratchBuffer("[remote providers]", output.toString());
+        ShedInformationDialog.showFor(editor, "Remote Workspace Providers", output.toString());
         return "Showing remote workspace providers";
     }
 

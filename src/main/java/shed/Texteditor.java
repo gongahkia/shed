@@ -1683,8 +1683,13 @@ public class Texteditor extends JFrame implements KeyListener {
         return markdownController.showTableOfContents();
     }
 
+    /** Markdown files keep their table of contents; other files open the symbol Outline popup. */
     public String showOutline() {
-        return markdownController.showOutline();
+        FileBuffer buffer = getCurrentBuffer();
+        if (buffer != null && buffer.getFileType() == FileType.MARKDOWN) return markdownController.showOutline();
+        if (outlineDialog == null) toggleOutline();
+        else outlineDialog.toFront();
+        return "Outline opened";
     }
 
     // --- Heading promotion/demotion ---

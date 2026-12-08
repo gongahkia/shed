@@ -30,6 +30,16 @@ final class AgentWorkspaceController implements AutoCloseable {
     void ownSession(AgentSessionService session) { sessions.own(session); }
     WorkspaceBridgeServer visualAttachment(){return active!=null&&active.controlEnabled()&&active.running()?active:null;}
     boolean visualAttachmentFailed(){return startingJob<0&&visualAttachment()==null;}
+    /**
+     * Starts reviewed control for a delegated turn. Returns null when control is starting or already
+     * available (including terminal mode), otherwise the reason, so Chat and :agent task can say why.
+     */
+    String ensureDelegationControl(){
+        if(visualAttachment()!=null)return null;
+        if(active!=null&&active.running())return "The agent API is already running with other permissions. Run :agent api stop, then try again.";
+        String result=start(false,false,true,true,true);
+        return startingJob>=0||visualAttachment()!=null?null:result;
+    }
     void applicationReady() { applicationReady = true; if (applicationStatus != null) applicationStatus.ready(); }
 
     String handle(String argument) {

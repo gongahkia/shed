@@ -10,7 +10,7 @@ final class AgentDelegationController implements AutoCloseable {
     private final Texteditor editor;
     private final javax.swing.Timer timer;
     private volatile AgentEditorOwnership ownership;
-    private JDialog approval;
+    private AgentPrompt approval;
     private Path root;
     private long generation;
     private Runnable onActive=()->{},onEnd=()->{};
@@ -19,6 +19,8 @@ final class AgentDelegationController implements AutoCloseable {
     private String launchDescription="External CLI; Shed does not own its process.";
     private Set<AgentUiPermission> uiPermissions=Set.of();
     private final Map<String,Integer> uiActivity=new LinkedHashMap<>();
+    /** Last approved permissions per project for this window's session; never persisted. */
+    private final Map<Path,Set<AgentUiPermission>> rememberedPermissions=new HashMap<>();
     void uiCompleted(String operation){if(ownsEditor()&&uiActivity.size()<24)uiActivity.merge(operation,1,Integer::sum);}
     String uiSummary(){if(uiActivity.isEmpty())return "";return "Shed UI interactions: "+uiActivity.entrySet().stream().map(e->e.getKey()+" "+e.getValue()).collect(java.util.stream.Collectors.joining(", "));}
     boolean uiAllowed(AgentUiPermission permission){
@@ -71,38 +73,46 @@ final class AgentDelegationController implements AutoCloseable {
     private void ask(String id) {
         if(closed||!lease.id().equals(id)||!lease.state().equals("awaiting-approval"))return;
         if(root==null||!editor.canDelegateWindow()){lease.revoke("rejected");handBack();editor.showMessage("Finish pending saves and resolve unsaved buffers or reload prompts before delegating control.");return;}
-        var body=new JPanel(new java.awt.BorderLayout(8,10));
-        var task=new JTextArea(lease.task(),6,52);task.setFont(UIManager.getFont("Label.font"));task.setEditable(false);task.setLineWrap(true);task.setWrapStyleWord(true);task.setCaretPosition(0);body.add(new JScrollPane(task));
-        var notice=new JTextArea("Allow "+lease.agent()+" to control this Shed window for up to 8 minutes?\nProject: "+root+"\nCLI: "+launchDescription+"\n\nEditor input pauses while the agent works. Take Back Control is always available.\nA fresh change baseline starts now. An external CLI keeps its own filesystem permissions.");
-        notice.setFont(UIManager.getFont("Label.font"));notice.setEditable(false);notice.setLineWrap(true);notice.setWrapStyleWord(true);notice.setOpaque(false);body.add(notice,java.awt.BorderLayout.SOUTH);
         var permissions=new EnumMap<AgentUiPermission,JCheckBox>(AgentUiPermission.class);
-        var choices=new JPanel();choices.setLayout(new BoxLayout(choices,BoxLayout.Y_AXIS));
-        choices.setBorder(BorderFactory.createTitledBorder("Allow for this project and session"));
+        var remembered=rememberedPermissions.get(root);
+        var choices=new JPanel();choices.setLayout(new BoxLayout(choices,BoxLayout.Y_AXIS));choices.setName("agent.approval.permissions");
         for(var permission:AgentUiPermission.values()){
-            var option=new JCheckBox(permission.label,permission!=AgentUiPermission.SYSTEM_CLIPBOARD);
+            boolean on=permission==AgentUiPermission.NAVIGATE||(remembered==null?permission!=AgentUiPermission.SYSTEM_CLIPBOARD:remembered.contains(permission));
+            var option=new JCheckBox(permission.label,on);
             option.setName("agent.approval.permission."+permission.name().toLowerCase(Locale.ROOT));
-            if(permission==AgentUiPermission.NAVIGATE){option.setSelected(true);option.setEnabled(false);}
+            if(permission==AgentUiPermission.NAVIGATE)option.setEnabled(false);
+            option.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
             permissions.put(permission,option);choices.add(option);
         }
-        choices.add(new JLabel("Project tools retain the operating system's normal process permissions."));
-        body.add(choices,java.awt.BorderLayout.EAST);
-        var pane=new JOptionPane(body,JOptionPane.QUESTION_MESSAGE,JOptionPane.YES_NO_OPTION,null,new String[]{"Allow Control","Cancel"},"Cancel");
-        approval=pane.createDialog(editor,"Delegate control to "+lease.agent()+"?");approval.setName("agent.approval");
-        approval.setModal(false);pane.addPropertyChangeListener(e->{
-            if(!JOptionPane.VALUE_PROPERTY.equals(e.getPropertyName())||pane.getValue()==JOptionPane.UNINITIALIZED_VALUE)return;
-            boolean allow="Allow Control".equals(pane.getValue());disposeApproval();
-            if(!lease.id().equals(id)||!lease.state().equals("awaiting-approval"))return;
-            if(!allow){lease.revoke("rejected");handBack();return;}
-            if(!validProject()||!editor.canDelegateWindow()){lease.revoke("rejected");handBack();return;}
+        var body=new JPanel(new java.awt.BorderLayout(0,WorkbenchStyle.px(8)));
+        if(chatSurface==null&&!lease.task().isBlank()){
+            // An external CLI's task is new to the human; a chat turn's task is the message they just sent.
+            var task=new JTextArea(lease.task(),3,40);task.setName("agent.approval.task");task.setEditable(false);task.setLineWrap(true);task.setWrapStyleWord(true);task.setCaretPosition(0);
+            var font=UIManager.getFont("Label.font");if(font!=null)task.setFont(font);
+            var scroll=new JScrollPane(task);scroll.setBorder(new WorkbenchStyle.FieldBorder());body.add(scroll,java.awt.BorderLayout.NORTH);
+        }
+        body.add(choices,java.awt.BorderLayout.CENTER);
+        var folder=root.getFileName()==null?root.toString():root.getFileName().toString();
+        var prompt=new AgentPrompt(editor,"agent.approval","Delegate control to "+lease.agent()+"?","Let "+lease.agent()+" work in this window?","Allow Control",false)
+            .detail(folder+" · up to 8 minutes"+(remembered==null?"":" · your last choices for this project"))
+            .body(body)
+            .note("Editor input pauses while the agent works; Take Back Control returns it at any time. "+launchDescription+" The CLI keeps its own file permissions; project tools run with normal system permissions.");
+        approval=prompt;
+        prompt.onCancel(()->{approval=null;if(!lease.id().equals(id)||!lease.state().equals("awaiting-approval"))return;lease.revoke("rejected");handBack();});
+        prompt.onPrimary(()->{
+            approval=null;
+            if(!lease.id().equals(id)||!lease.state().equals("awaiting-approval"))return null;
+            if(!validProject()||!editor.canDelegateWindow()){lease.revoke("rejected");handBack();return null;}
             editor.stopAiCompletionRequests();
             var selected=EnumSet.noneOf(AgentUiPermission.class);permissions.forEach((permission,option)->{if(option.isSelected())selected.add(permission);});uiPermissions=Set.copyOf(selected);
+            rememberedPermissions.put(root,Set.copyOf(selected));
             lease.approve(id);
             ownership=new AgentEditorOwnership(editor.getRootPane(),()->List.copyOf(editor.editorPanes),lease.agent(),this::takeBack,chatSurface);
             ownership.enableAgentMenus();
             editor.toolWindowHost.watchAgentChanges("session-start",lease.agent());if(chatSurface==null)editor.hideToolWindow();
+            return null;
         });
-        approval.addWindowListener(new java.awt.event.WindowAdapter(){public void windowClosing(java.awt.event.WindowEvent e){lease.revoke("rejected");handBack();}});
-        approval.setVisible(true);
+        prompt.open(chatSurface,500,chatSurface==null?440:360);
     }
     private boolean validProject(){return Objects.equals(root,editor.workspaceController.activeRoot())&&generation==editor.workspaceRoots.generation();}
     private void tick() {
@@ -131,7 +141,9 @@ final class AgentDelegationController implements AutoCloseable {
         editor.clearAgentActivity();
         if(worked&&!closed){editor.toolWindowHost.watchAgentChanges("pause",lease.agent());editor.toolWindowHost.watchAgentChanges("refresh",lease.agent());}
         if(worked&&!closed&&!chat){editor.toolWindowHost.showAgentChanges();editor.showMessage(lease.agent()+" · "+lease.state()+" · control returned to you. Changes are available for review.");
-            var status=lease.status(lease.id());if(status.get("summary") instanceof String summary&&!summary.isBlank()){var text=new JTextArea(summary+(uiSummary().isEmpty()?"":"\n\n"+uiSummary()),8,52);text.setEditable(false);text.setLineWrap(true);text.setWrapStyleWord(true);text.setCaretPosition(0);SwingUtilities.invokeLater(()->{if(!closed)JOptionPane.showMessageDialog(editor,new JScrollPane(text),"Agent-reported session summary",JOptionPane.INFORMATION_MESSAGE);});}}
+            var status=lease.status(lease.id());if(status.get("summary") instanceof String summary&&!summary.isBlank()){String report=summary+(uiSummary().isEmpty()?"":"\n\n"+uiSummary());String agent=lease.agent();
+                // Read-only report with Copy Details; the summary is the agent's own account, so the title says so.
+                SwingUtilities.invokeLater(()->{if(!closed)ShedInformationDialog.showFor(editor,agent+" summary (agent-reported)",report);});}}
     }
     @Override public void close(){closed=true;lease.revoke("cancelled");handBack();}
 }

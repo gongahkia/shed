@@ -66,7 +66,7 @@ final class AgentSessionPanel implements ToolWindowHost.ToolSurface, AutoCloseab
     private final JButton continueWork = button("Continue work", "continueWork", () -> useWork(true));
     private int actionJob = -1;
     private record ActionResult(String proposal, AgentAnswer answer, String summary) { }
-    private final JTextField resume = named(new JTextField(), "resume");
+    private final JTextField resume = named(FlatWorkbenchControls.textField("Session ID"), "resume");
     private final JCheckBox foreground = named(new JCheckBox("Allow sign-in windows"), "foreground");
     private final JCheckBox reviewWrites = named(new JCheckBox("Allow proposed changes", true), "reviewWrites");
     private final JTextArea transcript = area("transcript", false), prompt = area("prompt", true), diagnostics = area("diagnostics", false), permissionDetails = area("permissionDetails", false);
@@ -118,7 +118,7 @@ final class AgentSessionPanel implements ToolWindowHost.ToolSurface, AutoCloseab
                       Supplier<Font> uiFont, Supplier<Font> codeFont) {
         this.jobs = jobs; this.scopes = scopes; this.providers = providers; this.provider = provider; this.owner = owner;
         this.uiFont = uiFont; this.codeFont = codeFont;
-        panel.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10)); providerChoice.setEditable(false);
+        panel.setBorder(BorderFactory.createEmptyBorder(WorkbenchStyle.px(8), WorkbenchStyle.px(10), WorkbenchStyle.px(8), WorkbenchStyle.px(10))); providerChoice.setEditable(false);
         providerChoice.setRenderer(plainRenderer()); options.setRenderer(plainRenderer()); authMethods.setRenderer(plainRenderer());
         status.putClientProperty("html.disable", true); workspace.putClientProperty("html.disable", true);
         JPanel top = new JPanel(new BorderLayout(8, 5));
@@ -850,9 +850,9 @@ final class AgentSessionPanel implements ToolWindowHost.ToolSurface, AutoCloseab
     }
     private static JScrollPane scrollRow(JPanel row) { var scroll = new JScrollPane(row, JScrollPane.VERTICAL_SCROLLBAR_NEVER, JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED); scroll.setBorder(BorderFactory.createEmptyBorder()); return scroll; }
     private static JTextArea area(String name, boolean editable) { JTextArea area = named(new JTextArea(), name); area.setEditable(editable); return area; }
-    private static JButton button(String title, String name, Runnable action) { JButton button = named(new JButton(title), name);
+    private static JButton button(String title, String name, Runnable action) { JButton button = named(FlatWorkbenchControls.button(title), name);
         Icon icon=switch(name){case "send"->WorkbenchIcons.SEND;case "stop","cancel"->WorkbenchIcons.STOP;case "copy"->WorkbenchIcons.COPY;default->null;};
-        if(icon!=null){button.setIcon(icon);button.setText(null);button.setToolTipText(title);AccessibilitySupport.describe(button,title,title);}
+        if(icon!=null){button.setIcon(icon);button.setText(null);button.setToolTipText(title);AccessibilitySupport.describe(button,title,title);WorkbenchStyle.quiet(button);}
         button.addActionListener(event -> action.run()); return button; }
     private static <T extends JComponent> T named(T component, String name) { component.setName("agent.session." + name); return component; }
     private static DefaultListCellRenderer plainRenderer() {

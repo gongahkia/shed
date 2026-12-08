@@ -281,13 +281,26 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         checkActiveSource(true);if(!permitted(AgentUiPermission.EDIT))throw fail(WorkspaceApiException.Code.PERMISSION_DENIED);
         var buffer=editor.getCurrentBuffer();if(!saveAs&&buffer.getFile()!=null){editor.showMessage(editor.documents.save("",false,false));return;}
         if(!permitted(AgentUiPermission.FILES))throw fail(WorkspaceApiException.Code.PERMISSION_DENIED);
-        String path=value;if(path.isBlank()){dialogPermission=AgentUiPermission.FILES;path=JOptionPane.showInputDialog(editor,"Project-relative file path",buffer.getFile()==null?"Untitled.txt":root.relativize(buffer.getFile().toPath()).toString());}
+        String path=value;if(path.isBlank()){dialogPermission=AgentUiPermission.FILES;path=askSavePath(buffer.getFile()==null?"Untitled.txt":root.relativize(buffer.getFile().toPath()).toString());}
         if(path==null)return;String chosen=path;long revision=buffer.documentRevision();
         editor.asyncJobService.submit("agent project save path",token->{if(token.isCancelled()||!currentPermission(AgentUiPermission.FILES))throw fail(WorkspaceApiException.Code.AUTHORIZATION_REVOKED);Path destination=WorkspacePaths.resolve(root,chosen);sourcePolicy.checkPath(root.relativize(destination),AgentPolicy.Capability.APPLY);return destination;},(job,destination,error)->{
             if(!current())return;if(error!=null){editor.showMessage("Project Save As path is unavailable");return;}
             if(editor.getCurrentBuffer()!=buffer||buffer.documentRevision()!=revision||!permitted(AgentUiPermission.FILES)||!permitted(AgentUiPermission.EDIT)){editor.showMessage("Save As context changed; no save requested");return;}
             editor.showMessage(editor.documents.save(destination.toString(),false,false));
         });
+    }
+    /** Modal workbench prompt for the agent's Save As; null when cancelled. */
+    private String askSavePath(String initial){
+        var field=FlatWorkbenchControls.textField("folder/File.java");field.setName("agent.saveAs.path");field.setText(initial);field.selectAll();
+        String[] chosen={null};
+        var prompt=new AgentPrompt(editor,"agent.saveAs","Save As","Save as a project file","Save",true)
+            .detail("Path relative to "+(root.getFileName()==null?root.toString():root.getFileName().toString()))
+            .body(field).focus(field);
+        prompt.getRootPane().setDefaultButton(null);
+        field.addActionListener(e->{if(!field.getText().isBlank()){chosen[0]=field.getText().trim();prompt.dispose();}});
+        prompt.onPrimary(()->{if(field.getText().isBlank())return "Enter a project-relative path.";chosen[0]=field.getText().trim();return null;});
+        prompt.open(editor,460,170);
+        return chosen[0];
     }
     private void checkActiveSource(boolean write){var buffer=editor.getCurrentBuffer();if(!allowed(buffer))throw fail(WorkspaceApiException.Code.PROJECT_UNAUTHORIZED);if(write&&buffer.getFile()!=null)sourcePolicy.checkPath(root.relativize(checkedPaths.get(buffer.getFile().toPath().toAbsolutePath().normalize())),AgentPolicy.Capability.APPLY);}
     private void folderChange(String value){

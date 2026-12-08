@@ -499,7 +499,7 @@ final class AgentReviewPanel implements ToolWindowHost.ToolSurface {
         pane.add(label, BorderLayout.NORTH); pane.add(new JScrollPane(text)); pane.setMinimumSize(new Dimension(80, 80)); return pane;
     }
     private static JButton button(String title, String name, Runnable action) {
-        JButton button = named(new JButton(title), "agent." + name); button.addActionListener(event -> action.run()); return button;
+        JButton button = named(FlatWorkbenchControls.button(title), "agent." + name); button.addActionListener(event -> action.run()); return button;
     }
     private static <T extends JComponent> T named(T component, String name) { component.setName(name); return component; }
 

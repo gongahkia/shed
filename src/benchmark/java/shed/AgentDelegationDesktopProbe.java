@@ -25,7 +25,7 @@ public final class AgentDelegationDesktopProbe {
     static void pauseDemo()throws Exception{if("1".equals(System.getenv("SHED_DELEGATION_DEMO")))Thread.sleep(1800);}
     static void launch(String mode)throws Exception{
         SwingUtilities.invokeLater(()->AgentTaskLauncher.show(editor));await(()->dialog("Delegate Task")!=null);dialogPicture(ui(()->dialog("Delegate Task")),"00-task-setup");
-        ui(()->{var d=dialog("Delegate Task");find(d,JTextField.class,"agent.launchName").setText("Fixture CLI");find(d,JTextField.class,"agent.launchCommand").setText(MiniJson.stringify(javaCommand(mode)));find(d,JTextArea.class,"agent.task").setText("Verify the real delegated editor with a fixed Java fixture.");button(d,"OK").doClick();return null;});
+        ui(()->{var d=dialog("Delegate Task");find(d,JTextField.class,"agent.launchName").setText("Fixture CLI");find(d,JTextField.class,"agent.launchCommand").setText(MiniJson.stringify(javaCommand(mode)));find(d,JTextArea.class,"agent.task").setText("Verify the real delegated editor with a fixed Java fixture.");button(d,"Start Task").doClick();return null;});
         await(()->dialog("Delegate control to Fixture CLI?")!=null);
         dialogPicture(ui(()->dialog("Delegate control to Fixture CLI?")),"00-approval");
         pauseDemo();

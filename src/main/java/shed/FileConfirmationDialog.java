@@ -53,6 +53,8 @@ final class FileConfirmationDialog extends JDialog {
         details.setWrapStyleWord(true);
         details.setLineWrap(true);
         details.setOpaque(false);
+        var prose = javax.swing.UIManager.getFont("Label.font");
+        if (prose != null) details.setFont(prose);
         if (message.lines().count() > 8) {
             // Long reviews (such as an install's source and checksum) scroll instead of growing the prompt.
             details.setColumns(56);

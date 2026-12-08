@@ -6,7 +6,7 @@ Shed's normal agent surface is the Chat page in the right-hand Git/Chat sidebar 
 
 1. Open the intended project and choose **View → Agent Chat…**, or run `:agent chat`. `:agent delegate` opens the same surface.
 2. Choose **Codex**, **Claude Code** or **OpenCode**. Shed uses the CLI's configured model, login and permissions. The provider picker sits in the composer. If needed, open the settings icon at the top to set its executable (not a shell command).
-3. Type a message. **Enter** sends; **Shift+Enter** inserts a newline. Approve the existing control dialog before the first process starts. Save unsaved buffers and finish pending saves/reloads first.
+3. Type a message. **Enter** sends; **Shift+Enter** inserts a newline. Approve the compact Delegate control prompt before the first process starts; it remembers your last permission choices for the project until Shed quits. Save unsaved buffers and finish pending saves/reloads first.
 4. Read the reply and send follow-ups in the same conversation. **Stop** or **Take Back Control** interrupts a turn. Drafting the next message remains possible while the current turn runs.
 5. **Changes** opens the existing session summary and diffs after a turn; **Back to Chat** returns to the conversation. The **New chat** icon cancels any active turn and clears the visible conversation; the CLI's own stored session history is not deleted.
 

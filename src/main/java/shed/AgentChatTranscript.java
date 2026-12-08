@@ -19,12 +19,12 @@ final class AgentChatTranscript extends JTextPane {
     private String codeFamily=Font.MONOSPACED;
 
     AgentChatTranscript(){
-        setEditable(false);setName("agent.chat.transcript");setBorder(BorderFactory.createEmptyBorder(8,4,12,4));
+        setEditable(false);setName("agent.chat.transcript");setBorder(BorderFactory.createEmptyBorder(WorkbenchStyle.px(4),WorkbenchStyle.px(2),WorkbenchStyle.px(12),WorkbenchStyle.px(2)));
         setEditorKit(new StyledEditorKit(){
             private final ViewFactory standard=super.getViewFactory();
             @Override public ViewFactory getViewFactory(){return element->{
                 if(AbstractDocument.ParagraphElementName.equals(element.getName()))return new ParagraphView(element){
-                    @Override public void paint(Graphics g,Shape allocation){if(Boolean.TRUE.equals(getAttributes().getAttribute("chat.user"))){var box=allocation.getBounds();g.setColor(color("Button.background",getBackground()));g.fillRoundRect(box.x,box.y,box.width,box.height,8,8);}super.paint(g,allocation);}
+                    @Override public void paint(Graphics g,Shape allocation){if(Boolean.TRUE.equals(getAttributes().getAttribute("chat.user"))){var box=allocation.getBounds();g.setColor(color("shed.raised",getBackground()));((Graphics2D)g).setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);g.fillRoundRect(box.x,box.y,box.width,box.height,WorkbenchStyle.px(8),WorkbenchStyle.px(8));}super.paint(g,allocation);}
                 };return standard.create(element);
             };}
         });
@@ -44,18 +44,18 @@ final class AgentChatTranscript extends JTextPane {
     private static Color color(String key,Color fallback){var value=UIManager.getColor(key);return value==null?fallback:value;}
     private SimpleAttributeSet attributes(boolean bold,boolean code){
         var a=new SimpleAttributeSet();StyleConstants.setFontFamily(a,code?codeFamily:body.getFamily());StyleConstants.setFontSize(a,body.getSize());StyleConstants.setBold(a,bold);StyleConstants.setForeground(a,getForeground());
-        if(code)StyleConstants.setBackground(a,color("Button.background",getBackground()));return a;
+        if(code)StyleConstants.setBackground(a,color("shed.raised",getBackground()));return a;
     }
     private void insert(String text,AttributeSet style){try{getStyledDocument().insertString(getDocument().getLength(),text,style);}catch(BadLocationException failure){throw new IllegalStateException(failure);}}
-    private void header(String role,boolean user){int start=getDocument().getLength();var style=attributes(true,false);StyleConstants.setForeground(style,color("Label.disabledForeground",getForeground()));insert(role+"\n",style);block(start,false,8,3);}
-    private void block(int start,boolean user,float before,float after){var p=new SimpleAttributeSet();p.addAttribute("chat.user",user);StyleConstants.setSpaceAbove(p,before);StyleConstants.setSpaceBelow(p,after);StyleConstants.setLeftIndent(p,user?10:0);StyleConstants.setRightIndent(p,user?10:0);StyleConstants.setLineSpacing(p,.12f);getStyledDocument().setParagraphAttributes(start,getDocument().getLength()-start,p,false);}
+    private void header(String role,boolean user){int start=getDocument().getLength();var style=attributes(true,false);StyleConstants.setForeground(style,color("shed.muted",getForeground()));StyleConstants.setFontSize(style,Math.max(9,body.getSize()-1));insert(role+"\n",style);block(start,false,WorkbenchStyle.px(10),WorkbenchStyle.px(3));}
+    private void block(int start,boolean user,float before,float after){var p=new SimpleAttributeSet();p.addAttribute("chat.user",user);StyleConstants.setSpaceAbove(p,before);StyleConstants.setSpaceBelow(p,after);StyleConstants.setLeftIndent(p,user?WorkbenchStyle.px(10):0);StyleConstants.setRightIndent(p,user?WorkbenchStyle.px(10):0);StyleConstants.setLineSpacing(p,.12f);getStyledDocument().setParagraphAttributes(start,getDocument().getLength()-start,p,false);}
     private void rebuild(){
         String role=liveRole,current=live;int dot=getCaretPosition(),mark=getCaret().getMark();setText("");
         for(int i=0;i<messages.size();i++){var m=messages.get(i);int start=getDocument().getLength();message(m.role(),m.text(),m.user());messages.set(i,new Message(m.role(),m.text(),m.user(),getDocument().getLength()-start));}
         if(role!=null){liveMessageStart=getDocument().getLength();header(role,false);liveStart=getDocument().getLength();insert(current,attributes(false,false));}
         int length=getDocument().getLength();getCaret().setDot(Math.min(mark,length));getCaret().moveDot(Math.min(dot,length));
     }
-    private void message(String role,String text,boolean user){header(role,user);int start=getDocument().getLength();if(user){insert(text+"\n",attributes(false,false));block(start,true,6,16);}else{formatted(text);insert("\n",attributes(false,false));block(start,false,0,12);}}
+    private void message(String role,String text,boolean user){header(role,user);int start=getDocument().getLength();if(user){insert(text+"\n",attributes(false,false));block(start,true,WorkbenchStyle.px(6),WorkbenchStyle.px(14));}else{formatted(text);insert("\n",attributes(false,false));block(start,false,0,WorkbenchStyle.px(10));}}
     private void formatted(String text){
         markdown.parse(text).accept(new AbstractVisitor(){
             int bold,italic,depth;

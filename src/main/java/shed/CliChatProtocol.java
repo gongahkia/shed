@@ -18,6 +18,16 @@ final class CliChatProtocol {
             }
             return ManagedAgentTask.command(MiniJson.stringify(args));
         }
+        /** One-shot task invocation for :agent task; the task text is sent on standard input. */
+        List<String> taskCommand(String executable){
+            var args=new ArrayList<String>();args.add(executable);
+            switch(this){
+                case CODEX -> args.addAll(List.of("exec","--sandbox","workspace-write","-"));
+                case CLAUDE -> args.add("-p");
+                case OPENCODE -> args.add("run");
+            }
+            return List.copyOf(args);
+        }
         @Override public String toString(){return title;}
     }
     record Update(String session,String text,String status,String error){}

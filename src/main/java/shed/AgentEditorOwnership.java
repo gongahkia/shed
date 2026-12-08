@@ -40,9 +40,18 @@ final class AgentEditorOwnership implements AutoCloseable {
         this.interactive=interactive;
         this.root=root;this.panes=panes;previous=root.getGlassPane();visible=previous.isVisible();
         shield.setOpaque(false);shield.setName("agent.controlShield");
-        var strip=new JPanel(new FlowLayout(FlowLayout.TRAILING,10,0));
-        var label=new JLabel(agent+" has control");label.putClientProperty("html.disable",true);strip.add(label);
-        var stop=new JButton("Take Back Control");stop.setName("agent.takeBack");stop.setToolTipText("Return control to you (Ctrl+Shift+Escape)");stop.addActionListener(e->takeBack.run());strip.add(stop);var top=new JPanel(new FlowLayout(FlowLayout.TRAILING,0,0));top.setOpaque(false);top.setBorder(BorderFactory.createEmptyBorder(root.getJMenuBar()==null?0:root.getJMenuBar().getHeight(),0,0,0));top.add(strip);shield.add(top,BorderLayout.NORTH);
+        // A raised pill under the menu bar: who has control, and the one way back.
+        int gap=WorkbenchStyle.px(8);
+        var strip=new JPanel(new FlowLayout(FlowLayout.TRAILING,gap,0)){
+            @Override protected void paintComponent(Graphics graphics){var g=(Graphics2D)graphics.create();try{g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);int arc=WorkbenchStyle.px(10);
+                var fill=UIManager.getColor("shed.raised");g.setColor(fill==null?getBackground():fill);g.fillRoundRect(0,0,getWidth()-1,getHeight()-1,arc,arc);
+                var line=UIManager.getColor("shed.border");if(line!=null){g.setColor(line);g.drawRoundRect(0,0,getWidth()-1,getHeight()-1,arc,arc);}}finally{g.dispose();}}
+        };
+        strip.setOpaque(false);strip.setName("agent.controlStrip");strip.setBorder(BorderFactory.createEmptyBorder(gap/2,gap+WorkbenchStyle.px(4),gap/2,gap/2));
+        var label=new JLabel(agent+" has control",ProviderIcons.forValue(agent,UIManager.getColor("shed.raised")),SwingConstants.LEADING);label.putClientProperty("html.disable",true);strip.add(label);
+        var hint=new JLabel("Ctrl+Shift+Esc");hint.setForeground(UIManager.getColor("shed.muted"));strip.add(hint);
+        var stop=FlatWorkbenchControls.button("Take Back Control");stop.setName("agent.takeBack");stop.setToolTipText("Return control to you (Ctrl+Shift+Escape)");stop.addActionListener(e->takeBack.run());strip.add(stop);
+        var top=new JPanel(new FlowLayout(FlowLayout.TRAILING,0,0));top.setOpaque(false);top.setBorder(BorderFactory.createEmptyBorder((root.getJMenuBar()==null?0:root.getJMenuBar().getHeight())+gap,0,0,gap+WorkbenchStyle.px(4)));top.add(strip);shield.add(top,BorderLayout.NORTH);
         shield.addMouseListener(new MouseAdapter(){});shield.addMouseMotionListener(new MouseMotionAdapter(){});shield.addMouseWheelListener(e->e.consume());
         keys=e->{
             if(closed||!(e.getSource() instanceof Component c)||!SwingUtilities.isDescendingFrom(c,root))return false;

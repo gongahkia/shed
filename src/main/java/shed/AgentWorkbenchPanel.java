@@ -113,8 +113,16 @@ final class AgentWorkbenchPanel implements ToolWindowHost.ToolSurface, AutoClose
         if(chatViews==null)return;
         displayed=surface;chatViews.removeAll();
         if(surface!=chat.component()){
-            var back=new JButton("Back to Chat",WorkbenchIcons.PREVIOUS);back.setName("agent.backToChat");back.addActionListener(e->showChat());
-            var header=new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEADING,6,4));header.add(back);header.add(new JLabel(title));chatViews.add(header,BorderLayout.NORTH);
+            // One quiet header row: the way back, then the current view's name.
+            var back=new JButton(WorkbenchIcons.PREVIOUS);back.setName("agent.backToChat");back.setToolTipText("Back to Chat");
+            AccessibilitySupport.describe(back,"Back to Chat","Return to the conversation.");WorkbenchStyle.quiet(back);back.addActionListener(e->showChat());
+            int size=WorkbenchStyle.px(28);back.setPreferredSize(new java.awt.Dimension(size,size));
+            var heading=new JLabel(title);heading.setFont(uiFont.get().deriveFont(Font.BOLD));
+            var header=new JPanel(new BorderLayout(WorkbenchStyle.px(6),0));header.add(back,BorderLayout.WEST);header.add(heading);
+            var line=javax.swing.UIManager.getColor("shed.border");
+            header.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0,0,1,0,line==null?heading.getForeground():line),
+                BorderFactory.createEmptyBorder(WorkbenchStyle.px(4),WorkbenchStyle.px(6),WorkbenchStyle.px(4),WorkbenchStyle.px(10))));
+            chatViews.add(header,BorderLayout.NORTH);
         }
         chatViews.add(surface);style.accept(chatViews);chatViews.revalidate();chatViews.repaint();
     }

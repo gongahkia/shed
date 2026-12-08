@@ -55,16 +55,23 @@ final class AgentTerminalRequests implements AutoCloseable {
         if(!request.state.equals("awaiting-approval"))return;
         if(!current(request)){cancel(request,"Workspace or authorization changed");return;}
         if(editor.agentOwnsEditor()){if(editor.agentDelegation().uiAllowed(AgentUiPermission.TOOLS)){run(request);return;}cancel(request,"Project tool permission was not approved");return;}
-        var details=new JTextArea(request.plan.describe()+"\nThese commands will be visibly typed into the normal Shed terminal. Human keyboard input takes control.");details.setEditable(false);details.setLineWrap(true);details.setWrapStyleWord(true);details.setRows(16);details.setColumns(70);details.setFont(editor.resolveEditorFont());
-        var option=new JOptionPane(new JScrollPane(details),JOptionPane.QUESTION_MESSAGE,JOptionPane.DEFAULT_OPTION,null,new Object[]{"Run once","Reject"},"Reject");
-        request.dialog=option.createDialog(editor,request.agent+" requests terminal commands");request.dialog.setModal(false);
-        option.addPropertyChangeListener(event->{
-            if(!event.getPropertyName().equals(JOptionPane.VALUE_PROPERTY)||option.getValue()==JOptionPane.UNINITIALIZED_VALUE||!request.state.equals("awaiting-approval"))return;
-            boolean accepted="Run once".equals(option.getValue());disposeReview(request);
-            if(accepted&&current(request))run(request);else{request.state="rejected";request.error=accepted?"Workspace or authorization changed":"Commands were not approved";}
+        var details=new JTextArea(request.plan.describe());details.setName("agent.terminal.plan");details.setEditable(false);details.setLineWrap(true);details.setWrapStyleWord(true);details.setRows(12);details.setColumns(64);details.setFont(editor.resolveEditorFont());details.setCaretPosition(0);
+        var scroll=new JScrollPane(details);scroll.setBorder(new WorkbenchStyle.FieldBorder());
+        var prompt=new AgentPrompt(editor,"agent.terminal.approval",request.agent+" requests terminal commands","Run "+request.agent+"'s terminal commands?","Run once",false)
+            .detail((request.root.getFileName()==null?request.root.toString():request.root.getFileName().toString())+" · expires in 1 minute")
+            .body(scroll)
+            .note("Commands are typed visibly into a normal Shed terminal. Typing in that terminal takes control back.")
+            .consequential().cancelLabel("Reject");
+        request.dialog=prompt;
+        prompt.onCancel(()->{request.dialog=null;if(!request.state.equals("awaiting-approval"))return;if(request.expiry!=null){request.expiry.stop();request.expiry=null;}request.state="rejected";request.error="Commands were not approved";});
+        prompt.onPrimary(()->{
+            request.dialog=null;if(request.expiry!=null){request.expiry.stop();request.expiry=null;}
+            if(!request.state.equals("awaiting-approval"))return null;
+            if(current(request))run(request);else{request.state="rejected";request.error="Workspace or authorization changed";}
+            return null;
         });
-        request.dialog.addWindowListener(new java.awt.event.WindowAdapter(){@Override public void windowClosing(java.awt.event.WindowEvent event){cancel(request,"Approval dismissed");}});
-        request.expiry=new javax.swing.Timer(60000,event->cancel(request,"Approval expired"));request.expiry.setRepeats(false);request.expiry.start();request.dialog.setVisible(true);
+        request.expiry=new javax.swing.Timer(60000,event->cancel(request,"Approval expired"));request.expiry.setRepeats(false);request.expiry.start();
+        prompt.open(editor,640,460);
     }
     private void run(Request request){
         request.state="running";

@@ -3727,6 +3727,7 @@ public class Texteditor extends JFrame implements KeyListener {
     }
 
     WorkspaceBridgeServer visualAttachment(){return agentWorkspaceController.visualAttachment();}
+    String ensureAgentControl(){return agentWorkspaceController.ensureDelegationControl();}
     boolean visualAttachmentFailed(){return agentWorkspaceController.visualAttachmentFailed();}
 
     // Main method

@@ -53,7 +53,7 @@ Each action is unique by visible label and normalized command. The application r
 
 | Action | Command | Purpose |
 | :--- | :--- | :--- |
-| Open Quickfix | `:quickfix open` | Open the current quickfix list. |
+| Open Results | `:tools results` | Open the Results popup to filter and navigate quickfix locations. |
 | Next Quickfix Result | `:quickfix next` | Move to the next quickfix result. |
 | Previous Quickfix Result | `:quickfix previous` | Move to the previous quickfix result. |
 | First Quickfix Result | `:quickfix first` | Move to the first quickfix result. |
@@ -171,7 +171,6 @@ Each action is unique by visible label and normalized command. The application r
 | Find in Current File | `:find` | Open the Find palette for the active document. |
 | Replace in Current File | `:replace` | Open the Replace palette for the active document. |
 | Go to Line | `:gotoline` | Jump to a line number in the active document. |
-| Open Results | `:tools results` | Open the Results popup to filter and navigate quickfix locations. |
 | Agent Chat | `:agent chat` | Open the docked coding-agent chat. |
 | Tasks | `:task open` | Open the workspace Tasks popup. |
 | Tests | `:test open` | Open the Test Explorer popup. |

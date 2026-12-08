@@ -186,6 +186,12 @@ Filter by path, location, or message and show full file paths on hover.
 Keep the original navigation order as results arrive. Open Source, Enter,
 and double-click close the popup and jump to the selected location.
 
+The palette used to list both Open Quickfix (`quickfix open`) and Open
+Results (`tools results`); both opened this popup, the first refusing when
+the list was empty. They are merged into one Open Results entry beside the
+quickfix navigation actions (user approval, 8 December 2026). `:copen` and
+`:quickfix open` still work.
+
 ## Debug, Tasks, Tests, and Language Services
 
 Review these four tools together. Open each in an editor-owned popup from

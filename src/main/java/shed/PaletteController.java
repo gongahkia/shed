@@ -57,7 +57,7 @@ final class PaletteController {
         action("Zoom In", "zoom in default", "Increase the interface scale by the default 10% increment."),
         action("Zoom Out", "zoom out default", "Decrease the interface scale by the default 10% increment."),
 
-        action("Open Quickfix", "quickfix open", "Open the current quickfix list."),
+        action("Open Results", "tools results", "Open the Results popup to filter and navigate quickfix locations."),
         action("Next Quickfix Result", "quickfix next", "Move to the next quickfix result."),
         action("Previous Quickfix Result", "quickfix previous", "Move to the previous quickfix result."),
         action("First Quickfix Result", "quickfix first", "Move to the first quickfix result."),
@@ -159,7 +159,6 @@ final class PaletteController {
         action("Find in Current File", "find", "Open the Find palette for the active document."),
         action("Replace in Current File", "replace", "Open the Replace palette for the active document."),
         action("Go to Line", "gotoline", "Jump to a line number in the active document."),
-        action("Open Results", "tools results", "Open the Results popup to filter and navigate quickfix locations."),
         action("Agent Chat", "agent chat", "Open the docked coding-agent chat."),
         action("Tasks", "task open", "Open the workspace Tasks popup."),
         action("Tests", "test open", "Open the Test Explorer popup."),

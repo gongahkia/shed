@@ -209,7 +209,8 @@ public class CommandParsingTest {
         assertEquals("zoom out default", PaletteController.surfaceActionCommand("Zoom Out"));
         assertEquals("window next", PaletteController.surfaceActionCommand("Focus Next Split"));
         assertEquals("window previous", PaletteController.surfaceActionCommand("Focus Previous Split"));
-        assertEquals("quickfix open", PaletteController.surfaceActionCommand("Open Quickfix"));
+        assertNull(PaletteController.surfaceActionCommand("Open Quickfix"));
+        assertEquals("tools results", PaletteController.surfaceActionCommand("Open Results"));
         assertEquals("quickfix next", PaletteController.surfaceActionCommand("Next Quickfix Result"));
         assertEquals("quickfix previous", PaletteController.surfaceActionCommand("Previous Quickfix Result"));
         assertEquals("quickfix first", PaletteController.surfaceActionCommand("First Quickfix Result"));

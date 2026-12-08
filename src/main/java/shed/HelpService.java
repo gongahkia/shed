@@ -452,7 +452,7 @@ public class HelpService {
                     :task <name> / :task run <name>  Run a task in the background
                     :task remote <connection-id> <name>  Run a task in a connected workspace
                     :task container <name>  Run a task in the active Dev Container
-                    :copen  Open Quickfix when output has matched locations
+                    :copen  Open Results when output has matched locations
 
                     Shed recognizes build and test as fallback task names for supported project types.
                     """;

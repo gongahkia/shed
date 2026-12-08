@@ -720,7 +720,7 @@ final class PaletteController {
             case "hover":
                 return "Show hover docs in scratch buffer.";
             case "references":
-                return "Find references and open quickfix.";
+                return "Find references and pick a location to open.";
             case "diagnostics":
             case "diag":
             case "ldiag":

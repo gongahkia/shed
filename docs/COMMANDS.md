@@ -281,10 +281,10 @@ The API is disabled until explicitly started. From a terminal, use `shed --works
 | `:lsp <subcommand>` | Run explicit LSP subcommand |
 | `:lsp definition`, `:definition` | LSP go-to-definition |
 | `:lsp type definition`, `:lsp type-definition`, `:typedefinition`, `:typedef` | LSP go-to-type-definition |
-| `:lsp implementation`, `:implementation`, `:impl` | LSP go-to-implementation; multiple results open in quickfix |
+| `:lsp implementation`, `:implementation`, `:impl` | LSP go-to-implementation; multiple results open a searchable location picker |
 | `:highlights`, `:documenthighlights` | Highlight LSP symbol occurrences in the current document; cleared on edits, pane changes, or `clear` |
 | `:lsp hover`, `:hover` | LSP hover |
-| `:lsp references`, `:references` | LSP references to quickfix |
+| `:lsp references`, `:references` | LSP references in a searchable location picker; also fills quickfix |
 
 ### `:lsp` subcommands
 
@@ -297,7 +297,7 @@ The API is disabled until explicitly started. From a terminal, use `shed --works
 | Insert `(` or `,` | Shows capability-gated asynchronous signature help; the next edit or Escape cancels it |
 | `:lsp definition`, `:lsp def` | Go to definition |
 | `:lsp type definition`, `:lsp typedefinition`, `:lsp type`, `:lsp typedef` | Go to type definition |
-| `:lsp implementation`, `:lsp impl` | Go to implementation; multiple results open in quickfix |
+| `:lsp implementation`, `:lsp impl` | Go to implementation; multiple results open a searchable location picker |
 | `:lsp highlights` | Highlight server-reported occurrences for the caret symbol; `:lsp highlights clear` removes them |
 | `:lsp calls incoming\|outgoing` | Open searchable lazy LSP call hierarchy |
 | `:lsp typehierarchy supertypes\|subtypes` | Open searchable lazy LSP type hierarchy |
@@ -314,7 +314,7 @@ The API is disabled until explicitly started. From a terminal, use `shed --works
 | `:lsp format` | Apply server formatting edits to the current document when supported |
 | `:format current`, `:format`, `:fmt` | Format with the current extension's selected formatter policy |
 | `:format policy`, `:formatter`, `:formatpolicy` | Edit the current extension's formatter mode, direct command, args, and format-on-save policy |
-| `:lsp references`, `:lsp refs` | Find references and open quickfix |
+| `:lsp references`, `:lsp refs` | Find references in a searchable location picker; also fills quickfix |
 | `:lsp rename [newName]` | Enter a new name in the Rename Symbol popup or pass it directly to prepare the review |
 | `:lsp renameapply`, `:lsp rename!` | Apply pending rename edits |
 | `:lsp renamecancel`, `:lsp renameclear` | Discard pending rename |

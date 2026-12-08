@@ -42,6 +42,7 @@ final class WorkbenchTablePopup extends JDialog {
     }
     void showSearchResults(List<String[]> rows, String status, String empty) { table.showSearchResults(rows, status, empty); }
     void preview(String title, IntFunction<String> contents) { table.preview(title, contents); }
+    void sourcePreview(String title, IntFunction<String> contents) { table.preview(title, contents, editor.resolveEditorFont()); }
 
     int showPopup(String actionLabel) {
         return showPopup(actionLabel, row -> true);

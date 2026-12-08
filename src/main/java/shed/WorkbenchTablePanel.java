@@ -173,12 +173,21 @@ final class WorkbenchTablePanel extends JPanel {
     }
 
     void preview(String title, IntFunction<String> contents) {
+        preview(title, contents, null);
+    }
+
+    /** With a source font, the preview keeps indentation and gutter alignment instead of wrapping prose. */
+    void preview(String title, IntFunction<String> contents, Font sourceFont) {
         hasPreview = true;
         var text = new JTextArea();
         text.setEditable(false);
         text.getAccessibleContext().setAccessibleName(title);
-        text.setLineWrap(true);
-        text.setWrapStyleWord(true);
+        if (sourceFont == null) {
+            text.setLineWrap(true);
+            text.setWrapStyleWord(true);
+        } else {
+            text.setFont(sourceFont.deriveFont(table.getFont().getSize2D()));
+        }
         var heading = new JLabel(title);
         heading.setLabelFor(text);
         var detail = new JPanel(new BorderLayout(0, WorkbenchStyle.px(5)));

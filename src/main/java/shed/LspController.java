@@ -44,6 +44,7 @@ final class LspController {
     private int hoverJobId = -1;
     private LspHoverDialog hoverDialog;
     private LspDefinitionRequests definitionRequests;
+    private LspLocationRequests locationRequests;
     private int codeActionJobId = -1;
     private long codeActionGeneration;
     private int renameJobId = -1;
@@ -547,6 +548,7 @@ final class LspController {
 
     void cancelDefinition() {
         if (definitionRequests != null) definitionRequests.cancel();
+        if (locationRequests != null) locationRequests.cancel();
     }
 
     public String lspGoToTypeDefinition() {
@@ -570,27 +572,7 @@ final class LspController {
     }
 
     public String lspGoToImplementation() {
-        FileBuffer buffer = editor.getCurrentBuffer();
-        if (buffer == null || !buffer.hasFilePath() || buffer.isLargeFile()) return "LSP implementation requires a file-backed buffer";
-        LspClient client = resolveLspClient(buffer);
-        if (client == null) return "LSP unavailable";
-        String unavailable = capabilityUnavailable(client, LspCapability.IMPLEMENTATION);
-        if (unavailable != null) return unavailable;
-        syncLspOpen(buffer);
-        String uri = bufferUri(buffer);
-        try {
-            int line = editor.writingArea.getLineOfOffset(editor.writingArea.getCaretPosition());
-            int column = editor.writingArea.getCaretPosition() - editor.writingArea.getLineStartOffset(line);
-            List<LspClient.Location> locations = client.implementations(uri, line, column);
-            if (locations.isEmpty()) {
-                editor.problemsController.clearQuickfixSource("lsp");
-                return "No implementations found";
-            }
-            if (locations.size() == 1) return openLspLocation(locations.getFirst(), "implementation");
-            return showLspLocationsInQuickfix("implementations", locations);
-        } catch (BadLocationException error) {
-            return "LSP implementation failed: " + error.getMessage();
-        }
+        return requestLocations(LspLocationRequests.Kind.IMPLEMENTATIONS);
     }
 
     public String lspDocumentHighlights(String argument) {
@@ -1102,46 +1084,93 @@ final class LspController {
 
 
     public String lspReferences() {
+        return requestLocations(LspLocationRequests.Kind.REFERENCES);
+    }
+
+    private String requestLocations(LspLocationRequests.Kind kind) {
+        boolean references = kind == LspLocationRequests.Kind.REFERENCES;
         FileBuffer buffer = editor.getCurrentBuffer();
-        if (buffer == null || !buffer.hasFilePath()) {
-            return "LSP references requires a file-backed buffer";
+        EditorPane pane = editor.getActivePane();
+        if (buffer == null || !buffer.hasFilePath() || (!references && buffer.isLargeFile()) || pane == null || pane.isDisposed()) {
+            return references ? "LSP references requires a file-backed buffer" : "LSP implementation requires a file-backed buffer";
         }
         LspClient client = resolveLspClient(buffer);
-        if (client == null) {
-            return "LSP unavailable";
-        }
-        String unavailable = capabilityUnavailable(client, LspCapability.REFERENCES);
+        if (client == null) return "LSP unavailable";
+        String unavailable = capabilityUnavailable(client, references ? LspCapability.REFERENCES : LspCapability.IMPLEMENTATION);
         if (unavailable != null) return unavailable;
         syncLspOpen(buffer);
+        flushPendingLspChange(buffer);
         String uri = bufferUri(buffer);
         try {
-            int line = editor.writingArea.getLineOfOffset(editor.writingArea.getCaretPosition());
-            int column = editor.writingArea.getCaretPosition() - editor.writingArea.getLineStartOffset(line);
-            List<LspClient.Location> locations = client.references(uri, line, column, true);
-            if (locations.isEmpty()) {
-                editor.problemsController.clearQuickfixSource("lsp");
-                return "No references found";
+            var context = LspDefinitionRequests.Context.capture(buffer, pane, client, uri, editor.lspDocumentVersions.get(uri));
+            if (locationRequests == null) {
+                locationRequests = new LspLocationRequests(editor.asyncJobService, this::showLocations, editor::showMessage);
             }
-            return showLspLocationsInQuickfix("references", locations);
-        } catch (BadLocationException e) {
-            return "LSP references failed: " + e.getMessage();
+            return locationRequests.request(kind, context, getWordAtCaret(), openSourceSnapshots(),
+                () -> definitionContextCurrent(context));
+        } catch (BadLocationException error) {
+            return kind.failure() + error.getMessage();
         }
     }
 
-    private String showLspLocationsInQuickfix(String label, List<LspClient.Location> locations) {
-        List<QuickfixService.Entry> entries = new ArrayList<>();
-        for (LspClient.Location location : locations) {
+    private Map<String, VersionedTextSnapshot> openSourceSnapshots() {
+        Map<String, VersionedTextSnapshot> sources = new HashMap<>();
+        for (FileBuffer open : editor.buffers) {
+            if (open == null || !open.hasFilePath() || open.isLargeFile()) continue;
+            VersionedTextSnapshot snapshot = open.textSnapshot();
+            if (snapshot != null) sources.put(new File(open.getFilePath()).getAbsolutePath(), snapshot);
+        }
+        return sources;
+    }
+
+    private void showLocations(LspLocationRequests.Result result) {
+        var kind = result.kind();
+        if (result.locations().isEmpty()) {
+            editor.problemsController.clearQuickfixSource("lsp");
+            editor.showMessage(kind.empty());
+            return;
+        }
+        // A single implementation keeps the direct jump and leaves the quickfix list untouched.
+        if (kind == LspLocationRequests.Kind.IMPLEMENTATIONS && result.locations().size() == 1) {
+            editor.showMessage(openLspLocation(result.locations().getFirst(), kind.singular));
+            return;
+        }
+        Path workspace = null;
+        try { workspace = workspaceRootPath(result.context().buffer()); } catch (IOException ignored) { }
+        List<LspLocationPicker.Row> rows = new ArrayList<>();
+        for (int index = 0; index < result.locations().size(); index++) {
+            LspClient.Location location = result.locations().get(index);
             String path = filePathFromUri(location.getUri());
             if (path == null || path.isBlank()) continue;
-            entries.add(new QuickfixService.Entry(path, location.getLine() + 1, location.getCharacter() + 1,
-                label.substring(0, label.length() - (label.endsWith("s") ? 1 : 0)), "lsp"));
+            var preview = index < result.previews().size() ? result.previews().get(index) : LspLocationRequests.Preview.NONE;
+            if (preview.line().isEmpty() && preview.context().isEmpty()) {
+                FileBuffer open = editor.findBufferByPath(new File(path));
+                if (open != null && !open.isLargeFile() && open.textSnapshot() != null) {
+                    preview = LspLocationRequests.preview(open.textSnapshot(), location.getLine(), LspLocationRequests.CONTEXT_LINES);
+                }
+            }
+            rows.add(new LspLocationPicker.Row(location, path, LspLocationPicker.displayPath(path, workspace), preview));
         }
-        if (entries.isEmpty()) {
+        if (rows.isEmpty()) {
             editor.problemsController.clearQuickfixSource("lsp");
-            return "No file " + label + " found";
+            editor.showMessage("No file " + kind.plural + " found");
+            return;
         }
-        editor.updateQuickfixEntries("lsp " + label, entries);
-        return editor.openQuickfixList();
+        rows.sort(LspLocationPicker.ORDER);
+        // Keep the quickfix list in step so :quickfix next/previous and Results walk the same locations.
+        List<QuickfixService.Entry> entries = new ArrayList<>();
+        for (var row : rows) {
+            String detail = row.preview().line().isBlank() ? kind.singular : row.preview().line();
+            entries.add(new QuickfixService.Entry(row.path(), row.line(), row.column(), detail, "lsp"));
+        }
+        editor.updateQuickfixEntries("lsp " + kind.plural, entries);
+        editor.showMessage(LspLocationPicker.summary(kind, result.symbol(), rows));
+        int selected = LspLocationPicker.pick(editor, kind, result.symbol(), rows);
+        if (selected < 0) {
+            editor.showMessage(kind.title + " closed");
+            return;
+        }
+        editor.showMessage(openLspLocation(rows.get(selected).location(), kind.singular));
     }
 
     String showSymbols(String argument) {
@@ -2711,6 +2740,7 @@ final class LspController {
 
     void syncLspChange(FileBuffer buffer, FileBuffer.DocumentTextChange textChange) {
         if (definitionRequests != null) definitionRequests.sourceChanged(buffer);
+        if (locationRequests != null) locationRequests.sourceChanged(buffer);
         if (buffer == editor.getCurrentBuffer()) editor.editorUiController.clearDiagnosticPresentation();
         if (buffer == null || !buffer.hasFilePath() || buffer.isLargeFile()) {
             return;
@@ -2750,6 +2780,7 @@ final class LspController {
 
     void shutdown() {
         if (definitionRequests != null) definitionRequests.close();
+        if (locationRequests != null) locationRequests.close();
         clearRename();
         clearCodeAction();
         if (codeActionJobId >= 0) editor.asyncJobService.cancel(codeActionJobId);

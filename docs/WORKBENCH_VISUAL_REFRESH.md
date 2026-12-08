@@ -336,3 +336,29 @@ same modal.
 Apple clangd returned live contextual hover results and folding ranges on
 macOS. Go to Start jumped to the selected folding range. Document Colors
 requires a server that advertises that capability.
+
+## References and implementations
+
+Find References and Go to Implementation share an editor-owned location
+picker. It lists the file, line, column, and source line for each result,
+filters as you type, and previews a few surrounding lines in the editor font.
+Enter, double-click, or Open Location closes the picker and opens the
+location through normal editor navigation, so Go Back returns to the origin.
+A single implementation still jumps directly. The picker keeps the quickfix
+list in step, so `:quickfix next` and Results walk the same locations.
+
+Requests run on the job service and are discarded when the source, caret,
+pane, or language server changes before the response arrives. Editing the
+source cancels a pending request. Empty results and unsupported servers
+report in the status line without opening the picker.
+
+### macOS check
+
+Verified locally with Apple clangd 17 on a small C++ project, in Shed Light
+and Shed Dark, with Reduce Motion on and off. The palette and `:lsp`
+routes open the picker with the filter focused. Escape closes it and
+returns focus to the editor. Filtering then pressing Enter opened the
+filtered reference, and Go Back returned to the origin. Two overrides
+listed as implementations, and a single override jumped directly. A plain
+text file reported "LSP unavailable". This screen has not had a personal
+review yet.

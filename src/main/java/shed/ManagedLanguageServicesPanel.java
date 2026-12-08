@@ -14,7 +14,6 @@ import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
@@ -33,6 +32,10 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
         void configure(ManagedLanguageCatalog.Entry entry, String command, String arguments) throws Exception;
         void restart(ManagedLanguageCatalog.Entry entry);
         default void logs() { }
+        /** Asks before installing or removing; a host without a confirmation prompt never approves. */
+        default boolean confirm(java.awt.Component parent, String title, String subject, String message, String action) {
+            return false;
+        }
     }
     private final Host host;
     private final JLabel liveStatus = new JLabel();
@@ -306,8 +309,7 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
         ManagedLanguageDistributionCatalog.Distribution distribution = service.distributionFor(entry);
         if (entry == null || distribution == null || activeJobId >= 0) return;
         String review = installReview(entry, distribution);
-        if (JOptionPane.showConfirmDialog(this, review, "Approve language-service install", JOptionPane.YES_NO_OPTION,
-            JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) return;
+        if (!host.confirm(this, "Install " + entry.displayName() + "?", entry.displayName(), review, "Install")) return;
         ManagedLanguageInstallApproval approval = ManagedLanguageInstallApproval.approvedInLanguageServicesPanel(entry);
         setBusy("Installing " + entry.displayName() + "...");
         activeJobId = host.jobs().submit("Install " + entry.displayName(), token -> service.install(entry, approval, token),
@@ -333,8 +335,8 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
     private void remove() {
         ManagedLanguageCatalog.Entry entry = selected();
         if (entry == null || activeJobId >= 0) return;
-        if (JOptionPane.showConfirmDialog(this, "Remove only Shed-managed files for " + entry.displayName() + "?",
-            "Remove managed language service", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) return;
+        if (!host.confirm(this, "Remove " + entry.displayName() + "?", entry.displayName(),
+            "Removes only the files Shed installed for this language service. Your own installs and settings stay.", "Remove")) return;
         setFeedback(entry, service.remove(entry).detail());
         refreshDetails();
     }
@@ -363,7 +365,7 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
     }
 
     private String installReview(ManagedLanguageCatalog.Entry entry, ManagedLanguageDistributionCatalog.Distribution distribution) {
-        StringBuilder review = new StringBuilder(entry.displayName()).append("\n\n");
+        StringBuilder review = new StringBuilder();
         if (distribution.usesPinnedArchive()) {
             review.append("Source:\n").append(distribution.artifact().source()).append("\n\nSHA-256:\n")
                 .append(distribution.artifact().sha256()).append("\n\n");
@@ -376,8 +378,8 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
         }
         return review.append("License: ").append(entry.installMetadata().licenseName()).append("\n\n")
             .append(distribution.verificationNotice()).append("\n\n")
-            .append("Proceed with this one-time download, installation, and LSP configuration?\n")
-            .append("Nothing is installed or updated unless you choose Yes.").toString();
+            .append("Install downloads once, installs, and configures the language server.\n")
+            .append("Nothing is installed or updated unless you choose Install.").toString();
     }
 
     private void configureManagedLsp(ManagedLanguageCatalog.Entry entry, ManagedLanguageSupportService.InstallResult result) throws Exception {

@@ -53,7 +53,19 @@ final class FileConfirmationDialog extends JDialog {
         details.setWrapStyleWord(true);
         details.setLineWrap(true);
         details.setOpaque(false);
-        body.add(details, BorderLayout.CENTER);
+        if (message.lines().count() > 8) {
+            // Long reviews (such as an install's source and checksum) scroll instead of growing the prompt.
+            details.setColumns(56);
+            details.setRows(12);
+            details.setCaretPosition(0);
+            var scroll = new javax.swing.JScrollPane(details);
+            scroll.setBorder(BorderFactory.createEmptyBorder());
+            scroll.setOpaque(false);
+            scroll.getViewport().setOpaque(false);
+            body.add(scroll, BorderLayout.CENTER);
+        } else {
+            body.add(details, BorderLayout.CENTER);
+        }
         surface.add(body, BorderLayout.CENTER);
 
         var cancel = FlatWorkbenchControls.button("Cancel");

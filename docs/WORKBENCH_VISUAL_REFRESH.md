@@ -293,6 +293,13 @@ Hunk restored the line and reloaded the buffer. The Source Control, Local
 History, and Crash Recovery prompts were exercised through the build and
 reviewed tests only.
 
+Language Services Install / Update and Remove Managed use the same prompt
+(user approval, 8 December 2026). The install review keeps the source,
+checksum or npm packages, license, and verification notice; it scrolls
+when long, and the action reads Install instead of Yes. A host without the
+workbench prompt refuses rather than falling back to a system dialog. Not
+yet checked on the desktop.
+
 ## Markdown links and editor history
 
 Backlinks and Outgoing Links show the file, target heading, source line, and

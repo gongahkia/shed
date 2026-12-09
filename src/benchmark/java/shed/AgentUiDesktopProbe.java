@@ -17,6 +17,8 @@ public final class AgentUiDesktopProbe {
     static int calls;
     static final List<Map<String,Object>> samples=new ArrayList<>();
     static <T>T edt(Callable<T> action)throws Exception{var task=new FutureTask<T>(action);SwingUtilities.invokeAndWait(task);return task.get(5,TimeUnit.SECONDS);}
+    /** A fresh JVM can spend ~20 s enumerating a large installed font library before the full UI attaches. */
+    static void awaitStartup(BooleanSupplier ready)throws Exception{for(int attempt=0;;attempt++){try{await(ready);return;}catch(AssertionError|IllegalStateException timeout){if(attempt>=3)throw timeout;}}}
     static void await(BooleanSupplier ready)throws Exception{long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(20);while(!edt(ready::getAsBoolean)){if(System.nanoTime()>end)throw new AssertionError("Owned UI deadline");Thread.sleep(16);}}
     static void picture(String name)throws Exception{
         var image=edt(()->{var root=editor.getRootPane();return SwingComponentCapture.capture(root,0,0,root.getWidth(),root.getHeight(),8_000_000);});
@@ -66,7 +68,7 @@ public final class AgentUiDesktopProbe {
             StringBuilder source=new StringBuilder();for(int i=1;i<=500;i++)source.append(i==20||i==250||i==480?"demoToken: ":"line: ").append(i).append('\n');
             Path file=project.resolve("FindDemo.txt");Files.writeString(file,source);
             editor=edt(()->new Texteditor(new String[]{file.toString()}));
-            await(()->!editor.stagedStartupPending&&editor.getCurrentBuffer()!=null&&editor.getCurrentBuffer().getFile()!=null);
+            awaitStartup(()->!editor.stagedStartupPending&&editor.getCurrentBuffer()!=null&&editor.getCurrentBuffer().getFile()!=null);
             edt(()->{editor.setTitle("Shed — Shared agent UI actions");editor.setSize(1400,900);editor.workspaceController.addFolder(project,true);editor.setMode(EditorMode.INSERT);editor.hideToolWindow();editor.toFront();editor.handleAgentCommand("api start control");return null;});
             await(()->editor.visualAttachment()!=null);descriptor=edt(()->editor.visualAttachment().descriptor());
             long revision=edt(()->editor.getCurrentBuffer().documentRevision());Object document=edt(()->editor.writingArea.getDocument());

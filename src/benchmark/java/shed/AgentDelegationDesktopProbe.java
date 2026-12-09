@@ -15,6 +15,8 @@ import javax.swing.*;
 public final class AgentDelegationDesktopProbe {
     static Texteditor editor;static Path project,output;static final List<Map<String,Object>> events=new ArrayList<>();
     static <T>T ui(Callable<T> action)throws Exception{var task=new FutureTask<T>(action);SwingUtilities.invokeAndWait(task);return task.get(5,TimeUnit.SECONDS);}
+    /** A fresh JVM can spend ~20 s enumerating a large installed font library before the full UI attaches. */
+    static void awaitStartup(BooleanSupplier ready)throws Exception{for(int attempt=0;;attempt++){try{await(ready);return;}catch(AssertionError|IllegalStateException timeout){if(attempt>=3)throw timeout;}}}
     static void await(BooleanSupplier ready)throws Exception{long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(20);while(!ui(ready::getAsBoolean)){if(System.nanoTime()>until)throw new AssertionError("Desktop condition timed out: "+(editor==null?"no window":editor.agentDelegation().lease.state()));Thread.sleep(25);}}
     static <T extends Component>T find(Component c,Class<T> type,String name){if(type.isInstance(c)&&Objects.equals(name,c.getName()))return type.cast(c);if(c instanceof Container parent)for(Component child:parent.getComponents()){T result=find(child,type,name);if(result!=null)return result;}return null;}
     static JDialog dialog(String title){for(Window w:Window.getWindows())if(w instanceof JDialog d&&d.isShowing()&&d.getTitle().equals(title))return d;return null;}
@@ -72,7 +74,7 @@ public final class AgentDelegationDesktopProbe {
         Thread watchdog=Thread.ofPlatform().daemon().start(()->{try{Thread.sleep(100000);System.exit(124);}catch(InterruptedException done){}});int exit=1;
         try {
             Files.writeString(project.resolve("Demo.txt"),"Real Shed editor source.\n");Files.writeString(project.resolve("MoveMe.txt"),"A moved file.\n");Files.writeString(project.resolve("DeleteMe.txt"),"A deleted file.\n");
-            editor=ui(()->new Texteditor(new String[]{project.toString()}));await(()->!editor.stagedStartupPending&&editor.isShowing());
+            editor=ui(()->new Texteditor(new String[]{project.toString()}));awaitStartup(()->!editor.stagedStartupPending&&editor.isShowing());
             ui(()->{editor.setSize(1250,820);editor.workspaceController.addFolder(project,true);return null;});
             launch("--success");await(()->editor.agentDelegation().lease.state().equals("active")&&editor.getCurrentBuffer().getFile()!=null&&editor.getCurrentBuffer().getFile().getName().equals("Demo.txt"));
             await(()->"Agent reading".equals(editor.writingArea.getClientProperty("shed.agentActivity"))&&"top-to-bottom".equals(editor.writingArea.getClientProperty("shed.agentDirection")));Thread.sleep(120);

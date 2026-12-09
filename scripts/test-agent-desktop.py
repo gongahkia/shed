@@ -314,7 +314,7 @@ class FormatFixture {
                 if not (work/'codex-ready').exists(): raise UnsafeFixture('Workbench did not reach real Codex phase')
                 report['live_codex']=run_codex(args.live_codex, f, project, work, env)
                 (work/'codex-finished').write_text('ok' if report['live_codex']['exit']==0 else 'failed')
-            process.wait(timeout=None if args.loop else 310 if args.qualification else 160)
+            process.wait(timeout=None if args.loop else 310 if args.qualification else 200)
         report['exit'] = process.returncode
         report['log'] = (work / 'stdout.log').read_text()[:524288]
         if (work / 'result.json').exists():

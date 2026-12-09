@@ -15,6 +15,8 @@ import javax.swing.*;
 public final class AgentCliChatDesktopProbe {
     static Texteditor editor;static Path output,project;
     static <T>T ui(Callable<T> call)throws Exception{var task=new FutureTask<T>(call);SwingUtilities.invokeAndWait(task);return task.get(5,TimeUnit.SECONDS);}
+    /** A fresh JVM can spend ~20 s enumerating a large installed font library before the full UI attaches. */
+    static void awaitStartup(BooleanSupplier ready)throws Exception{for(int attempt=0;;attempt++){try{await(ready);return;}catch(AssertionError|IllegalStateException timeout){if(attempt>=3)throw timeout;}}}
     static void await(BooleanSupplier test)throws Exception{long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(20);while(!ui(test::getAsBoolean)){if(System.nanoTime()>until)throw new AssertionError("Chat condition timed out: "+find(editor.getRootPane(),"agent.chat.status"));Thread.sleep(25);}}
     static Component find(Component c,String name){if(name.equals(c.getName()))return c;if(c instanceof JMenu menu)for(Component child:menu.getMenuComponents()){var found=find(child,name);if(found!=null)return found;}if(c instanceof Container p)for(Component child:p.getComponents()){var found=find(child,name);if(found!=null)return found;}return null;}
     static JDialog approval(){for(Window w:Window.getWindows())if(w instanceof JDialog d&&d.isShowing()&&"agent.approval".equals(d.getName()))return d;return null;}
@@ -188,7 +190,7 @@ public final class AgentCliChatDesktopProbe {
         Thread watchdog=Thread.ofPlatform().daemon().start(()->{try{Thread.sleep(100000);System.exit(124);}catch(InterruptedException ended){}});int exit=1;var events=new ArrayList<String>();
         try{
             Files.writeString(project.resolve(".shedtasks"),"schema_version = 1\n[task.inspect]\ncommand = \"not-executed-fixture\"\nshell = \"direct\"\n");
-            Files.writeString(project.resolve("Demo.txt"),"Initial source.\n");editor=ui(()->{var instance=new Texteditor(new String[]{project.toString()});instance.showToolReport(ToolWindowHost.Tab.LANGUAGE,"Startup report","Synthetic startup report; no language server launched");return instance;});await(()->!editor.stagedStartupPending&&editor.isShowing());
+            Files.writeString(project.resolve("Demo.txt"),"Initial source.\n");editor=ui(()->{var instance=new Texteditor(new String[]{project.toString()});instance.showToolReport(ToolWindowHost.Tab.LANGUAGE,"Startup report","Synthetic startup report; no language server launched");return instance;});awaitStartup(()->!editor.stagedStartupPending&&editor.isShowing());
             ui(()->{if(!editor.toolWindowHost.isSelected(ToolWindowHost.Tab.LANGUAGE))throw new AssertionError("Startup report was dropped");return null;});events.add("Startup report is retained through deferred tool-host initialization");
             ui(()->{
                 if(editor.fileExplorer==null||!editor.explorerSidebar.showingExplorer()||editor.editorPanes.size()!=1||editor.buffers.stream().anyMatch(b->b.getDisplayName().startsWith("[tree ")))throw new AssertionError("Explorer must own no document or editor pane");

@@ -20,6 +20,8 @@ public final class AgentWorkbenchDesktopProbe {
     static final List<Map<String,Object>> timings=new ArrayList<>();
     static final List<Double> queuedPaint=new ArrayList<>();
     static <T>T edt(Callable<T> action)throws Exception{var task=new FutureTask<T>(action);SwingUtilities.invokeAndWait(task);return task.get(5,TimeUnit.SECONDS);}
+    /** A fresh JVM can spend ~20 s enumerating a large installed font library before the full UI attaches. */
+    static void awaitStartup(BooleanSupplier ready)throws Exception{for(int attempt=0;;attempt++){try{await(ready);return;}catch(AssertionError|IllegalStateException timeout){if(attempt>=3)throw timeout;}}}
     static void await(BooleanSupplier ready)throws Exception{long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(15);while(!edt(ready::getAsBoolean)){if(System.nanoTime()>end)throw new AssertionError("Owned workbench deadline");Thread.sleep(20);}}
     static void fileEquals(Path file,String expected)throws Exception{long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);while(!Files.exists(file)||!Files.readString(file).equals(expected)){if(System.nanoTime()>end)throw new AssertionError("File update deadline");Thread.sleep(20);}}
     static JButton button(Component c,String label){if(c instanceof JButton b&&label.equals(b.getText()))return b;if(c instanceof Container p)for(Component child:p.getComponents()){var found=button(child,label);if(found!=null)return found;}return null;}
@@ -53,7 +55,7 @@ public final class AgentWorkbenchDesktopProbe {
         int exit=1;
         try{
             String source="x".repeat(300)+"\n"+"demoToken line\n".repeat(220);Path file=project.resolve("Demo.txt");Files.writeString(file,source);Files.writeString(project.resolve("Notes.md"),"# Demo notes\n\nA small preview.\n");
-            editor=edt(()->new Texteditor(new String[]{file.toString()}));await(()->!editor.stagedStartupPending&&editor.getCurrentBuffer()!=null&&editor.getCurrentBuffer().getFile()!=null);
+            editor=edt(()->new Texteditor(new String[]{file.toString()}));awaitStartup(()->!editor.stagedStartupPending&&editor.getCurrentBuffer()!=null&&editor.getCurrentBuffer().getFile()!=null);
             edt(()->{editor.setTitle("Shed — Whole workbench agent tour");editor.setSize(1400,900);editor.workspaceController.addFolder(project,true);editor.setMode(EditorMode.INSERT);editor.hideToolWindow();editor.toFront();editor.handleAgentCommand("api start control");return null;});await(()->editor.visualAttachment()!=null);descriptor=edt(()->editor.visualAttachment().descriptor());
             Path task=output.resolve("task.txt");Files.writeString(task,"Demonstrate semantic interaction with this disposable project.");cli("","session-request","--request-id","workbench-demo","--agent","Codex","--task-file",task.toString());await(()->approval()!=null);
             edt(()->{var dialog=approval();var option=find(dialog,"agent.approval.permission.system_clipboard");if(!(option instanceof JCheckBox check)||check.isSelected())throw new AssertionError("System clipboard must be opt-in");if(Boolean.getBoolean("shed.workbench.readOnly"))for(String permission:List.of("edit","files","vcs","tools","appearance"))((JCheckBox)find(dialog,"agent.approval.permission."+permission)).setSelected(false);button(dialog,"Allow Control").doClick();return null;});delegation="workbench-demo";await(()->editor.agentDelegation().lease.state().equals("active"));stage("Project consent approved; private clipboard");

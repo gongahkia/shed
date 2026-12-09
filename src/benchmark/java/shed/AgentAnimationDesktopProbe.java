@@ -24,7 +24,8 @@ public class AgentAnimationDesktopProbe {
     static final List<String> edgeChecks=new ArrayList<>();
     static final java.util.concurrent.atomic.AtomicReference<Throwable> uncaught=new java.util.concurrent.atomic.AtomicReference<>();
     static <T>T ui(Callable<T> action)throws Exception{var task=new FutureTask<T>(action);SwingUtilities.invokeAndWait(task);return task.get(5,TimeUnit.SECONDS);}
-    static void await(BooleanSupplier ready)throws Exception{long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(12);while(!ui(ready::getAsBoolean)){if(System.nanoTime()>until)throw new IllegalStateException("Visible stage timed out");Thread.sleep(50);}}
+    static void await(BooleanSupplier ready)throws Exception{await(ready,12);}
+    static void await(BooleanSupplier ready,int seconds)throws Exception{long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(seconds);while(!ui(ready::getAsBoolean)){if(System.nanoTime()>until)throw new IllegalStateException("Visible stage timed out");Thread.sleep(50);}}
     static void stage(String name,long pause)throws Exception{if(!looping){System.out.println(name);System.out.flush();}Thread.sleep(pause);}
     static void awaitStableContext()throws Exception{
         var previous=ui(editor::captureEditorNavigation);long stableSince=System.nanoTime(),deadline=stableSince+TimeUnit.SECONDS.toNanos(12);
@@ -419,7 +420,8 @@ public class AgentAnimationDesktopProbe {
         if(args.length>=3&&args[2].equals("reading"))readingAgent="Codex";
         try{
             editor=ui(()->new Texteditor(new String[]{project.resolve("Demo.java").toString()}));
-            await(()->!editor.stagedStartupPending&&editor.getCurrentBuffer()!=null);
+            // Enumerating a large installed font library can take ~20 s in a fresh JVM before the full UI attaches.
+            await(()->!editor.stagedStartupPending&&editor.getCurrentBuffer()!=null,60);
             ui(()->{editor.setTitle("Shed — Live agent demonstration");editor.setSize(1400,900);editor.workspaceController.addFolder(project,true);editor.treeGitController.showFileTree(project.toString());editor.activateEditorPane(editor.resolveTreeContentPaneForOpen());editor.setMode(EditorMode.INSERT);editor.hideToolWindow();editor.toFront();editor.writingArea.requestFocusInWindow();editor.handleAgentCommand(args.length>=3&&args[2].equals("terminal")?"api start terminal":"api start control");editor.toolWindowHost.watchAgentChanges("start","Codex");return null;});
             await(()->editor.visualAttachment()!=null&&Boolean.TRUE.equals(editor.toolWindowHost.watchAgentChanges("state","Codex").get("ready")));
             descriptor=ui(()->editor.visualAttachment().descriptor().toString());stage("READY: watch the Shed window",2500);

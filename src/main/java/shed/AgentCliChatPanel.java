@@ -40,7 +40,7 @@ final class AgentCliChatPanel implements ToolWindowHost.ToolSurface {
         @Override protected void paintComponent(Graphics graphics){super.paintComponent(graphics);if(getDocument().getLength()==0){var g=(Graphics2D)graphics.create();try{g.setFont(getFont());var muted=UIManager.getColor("shed.muted");g.setColor(muted==null?getForeground():muted);g.drawString("Ask about code, or describe a change…",getInsets().left,getInsets().top+g.getFontMetrics().getAscent());}finally{g.dispose();}}}
     };
     private final JScrollPane messageInput=new JScrollPane(composer);
-    private final JScrollPane conversation=new JScrollPane(transcript);
+    private final JScrollPane conversation=new JScrollPane(transcript,ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
     private final JPanel threadBody=new JPanel(new CardLayout()),actionSlot=new JPanel(new CardLayout()),composerBox=new JPanel(new BorderLayout(0,WorkbenchStyle.px(6)));
     private final JTextArea status=new JTextArea("Enter to send · Shift+Enter for a newline",2,0);
     private final JButton send=new JButton("Send",WorkbenchIcons.SEND),stop=new JButton("Stop",WorkbenchIcons.STOP),fresh=new JButton("New chat",WorkbenchIcons.ADD),changes=new JButton("Changes");
@@ -97,8 +97,10 @@ final class AgentCliChatPanel implements ToolWindowHost.ToolSurface {
         threadBody.add(welcome,"empty");threadBody.add(conversation,"conversation");panel.add(threadBody);
         actionSlot.add(send,"send");actionSlot.add(stop,"stop");
         contextChips.setName("agent.chat.context");contextChips.setLayout(new BoxLayout(contextChips,BoxLayout.Y_AXIS));contextChips.setOpaque(false);
-        var providerChoice=new JPanel(new FlowLayout(FlowLayout.LEADING,0,0));providerChoice.setOpaque(false);providerChoice.add(providers);
-        var footer=new JPanel(new BorderLayout(WorkbenchStyle.px(8),0));footer.setOpaque(false);footer.add(providerChoice,BorderLayout.WEST);footer.add(actionSlot,BorderLayout.EAST);actionSlot.setOpaque(false);
+        // The picker takes only the width left beside Send, so a narrow sidebar shrinks it instead of drawing it under the button.
+        var providerChoice=new JPanel();providerChoice.setLayout(new BoxLayout(providerChoice,BoxLayout.X_AXIS));providerChoice.setOpaque(false);providerChoice.add(providers);providerChoice.add(Box.createHorizontalGlue());
+        providers.setMinimumSize(new Dimension(WorkbenchStyle.px(48),providers.getMinimumSize().height));providers.setMaximumSize(providers.getPreferredSize());
+        var footer=new JPanel(new BorderLayout(WorkbenchStyle.px(8),0));footer.setOpaque(false);footer.add(providerChoice,BorderLayout.CENTER);footer.add(actionSlot,BorderLayout.EAST);actionSlot.setOpaque(false);
         // The composer reads as one rounded field: context chips, message and its controls share the workbench field border.
         composerBox.setName("agent.chat.composerBox");composerBox.add(contextChips,BorderLayout.NORTH);composerBox.add(messageInput);composerBox.add(footer,BorderLayout.SOUTH);
         messageInput.setOpaque(false);messageInput.getViewport().setOpaque(false);

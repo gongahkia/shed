@@ -473,9 +473,11 @@ for this project"), the control pill, the amber reading highlight, the green
 writing replay, the Explorer M badge and the reply. `make demo` passed its
 animation stages. Not yet reviewed personally.
 
-Known visual issues from that check:
-- In a narrow chat sidebar the CLI picker overlaps the Send button and the
-  hint wraps; pressing where Send is drawn opens the picker.
-- After a writing replay the agent's name label stays over the edited line
-  for several seconds and covers the code.
-- A long path in a reply adds a horizontal scrollbar to the transcript.
+Visual issues from that check, now fixed and verified locally with layout
+and paint checks against the build (not yet rechecked on the desktop):
+- The CLI picker takes only the width beside Send, so a narrow sidebar
+  shrinks it instead of drawing it under the button (checked at 180-400 px).
+- Between requests the agent pointer stays parked but faint and unlabelled,
+  so its name no longer covers the edited line.
+- The chat transcript always wraps to the sidebar; a long path breaks across
+  lines instead of adding a horizontal scrollbar.

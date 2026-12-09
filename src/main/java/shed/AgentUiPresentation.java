@@ -129,10 +129,12 @@ final class AgentUiPresentation extends JComponent implements AutoCloseable {
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.translate(point.x, point.y);
+            // Between requests the pointer stays parked so the next action starts from it, but faint and unlabelled so it never hides code.
+            if(settled)g.setComposite(AlphaComposite.SrcOver.derive(.35f));
             if(cursorAlpha>0){
                 var cursor=(Graphics2D)g.create();
                 try{
-                    cursor.setComposite(AlphaComposite.SrcOver.derive(cursorAlpha));
+                    cursor.setComposite(AlphaComposite.SrcOver.derive(cursorAlpha*(settled?.35f:1)));
                     if (!settled && progress >= .55f && !typing && !badgeOnly) {
                         float phase = (progress - .55f) / .45f;
                         int radius = motion ? 5 + (int)(18 * phase) : 10;
@@ -145,6 +147,7 @@ final class AgentUiPresentation extends JComponent implements AutoCloseable {
                     cursor.setColor(color);cursor.fill(shape);
                 }finally{cursor.dispose();}
             }
+            if(settled)return;
             g.setColor(color);
             if(activity.equals("scrolling")) {
                 g.setColor(Color.WHITE);g.setStroke(new BasicStroke(2));g.drawRoundRect(-12,9,8,15,5,5);

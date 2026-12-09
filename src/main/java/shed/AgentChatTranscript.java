@@ -29,6 +29,8 @@ final class AgentChatTranscript extends JTextPane {
             };}
         });
     }
+    /** Always wrap to the sidebar: a long path or URL breaks across lines instead of widening the transcript. */
+    @Override public boolean getScrollableTracksViewportWidth(){return true;}
     void user(String text){int start=getDocument().getLength();message("You",text,true);messages.add(new Message("You",text,true,getDocument().getLength()-start));retained+=text.length();trim();}
     void beginReply(String role){liveRole=role;live="";liveMessageStart=getDocument().getLength();header(role,false);liveStart=getDocument().getLength();}
     void updateReply(String text){

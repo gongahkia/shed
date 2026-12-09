@@ -1,12 +1,12 @@
 # Use Shed with an external coding agent
 
-## Chat with a local coding CLI
+## Ask your coding CLI to use Shed
 
-Open a project and choose **View → Agent Chat…** to open the right-hand Chat panel, or run `:agent chat` (`:agent delegate` is an alias). Choose Codex, Claude Code or OpenCode, type a message, and press Enter. Shift+Enter inserts a newline. The selected CLI must already be installed and signed in; **CLI path** lets you select its executable when the GUI's PATH cannot find it.
+Shed has no built-in chat (it was removed on 10 December 2026). Talk to your coding CLI (Codex, Claude Code, OpenCode or another) where you already use it, and ask it to use Shed. Shed is the surface the agent works in: you approve control once, then watch it open, read and edit the real files, and take control back at any time with **Take Back Control** (Ctrl+Shift+Esc). **View → Agent Changes…** shows what it changed and opens Review.
 
-Approve the existing control dialog on the first turn. Shed adds its visualization instructions and current authenticated attachment automatically to every message. Replies appear in Chat; follow-ups resume that exact CLI conversation. No manual environment export or prompt pasting is needed for this route. Source input pauses during a turn while the chat remains usable, then returns between replies. **Stop** or **Take Back Control** cancels the current turn; **New chat** starts a separate conversation. **Changes** opens the existing session summary/diffs when the turn is finished.
+To start a CLI on a one-off task from inside Shed, use `:agent task` (Delegate Task). It starts the CLI with Shed's instructions and the same approval prompt.
 
-Reads performed through the instructed `ctl read <path>` open and highlight the real file. Ordinary writes use the existing watcher and animations. Agent instruction compliance still matters: ordinary filesystem reads cannot be inferred by the watcher. Native tool permissions and login remain those of the selected CLI; Shed adds no permission-bypass flags. See [CLI chat, supported protocols and qualification limits](AGENT_CLI_CHAT.md). Right-click selected source and choose **Add selection to chat** to attach it to your next message. The original one-shot launcher is available explicitly through `:agent task`.
+Reads performed through the instructed `ctl read <path>` open and highlight the real file. Ordinary writes use the existing watcher and animations. Agent instruction compliance still matters: ordinary filesystem reads cannot be inferred by the watcher. Native tool permissions and login remain those of the CLI; Shed adds no permission-bypass flags.
 
 For an already-running external agent, one command launches a normal Shed window and waits for your approval:
 

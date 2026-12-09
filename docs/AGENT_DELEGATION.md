@@ -1,6 +1,6 @@
 # Explicit agent delegation and handback
 
-The normal in-app entry is now [ongoing CLI Chat](AGENT_CLI_CHAT.md), opened by **View → Agent Chat…** or `:agent chat`. This report preserves the original one-shot delegation implementation and its evidence; use `:agent task` for that advanced launcher. `make demo-delegation` now demonstrates chat and follow-ups (`make demo-chat` is an alias); the original controlled one-shot probe remains available without `--chat`.
+The built-in chat was removed on 10 December 2026; coding CLIs now drive Shed from outside (see [using Shed with agents](USING_SHED_WITH_AGENTS.md)). This report preserves the original one-shot delegation implementation and its evidence; use `:agent task` for that advanced launcher. `make demo-delegation` now demonstrates chat and follow-ups (`make demo-chat` is an alias); the original controlled one-shot probe remains available without `--chat`.
 
 The four requested workflow improvements are implemented over Shed's existing authenticated workspace bridge and actual editor. There is no additional server, model-owned daemon, document model, Undo engine or persistent agent worker.
 

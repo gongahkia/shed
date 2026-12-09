@@ -621,10 +621,6 @@ final class EditorUiController {
             textArea.selectAll();
         });
         menu.addSeparator();
-        JMenuItem chatSelection=editorContextItem(menu,"Add selection to chat",()->{
-            var pane=editor.editorPanes.stream().filter(candidate->candidate.getTextArea()==textArea).findFirst().orElse(null);
-            if(editor.toolWindowHost!=null)editor.toolWindowHost.addSelectionToChat(pane);
-        });chatSelection.setName("editor.addSelectionToChat");
         var symbolActions = new SymbolMenuItems(textArea, menu);
         menu.addPopupMenuListener(new PopupMenuListener() {
             @Override public void popupMenuWillBecomeVisible(PopupMenuEvent event) {
@@ -641,7 +637,6 @@ final class EditorUiController {
                 copy.setEnabled(selected);
                 paste.setEnabled(editable && (agent||clipboardContainsText()));
                 selectAll.setEnabled(textArea.getDocument().getLength() > 0);
-                chatSelection.setEnabled(pane!=null&&!pane.isDisposed()&&pane.getBuffer()!=null&&!pane.getBuffer().isLargeFile()&&textArea.getSelectionEnd()>textArea.getSelectionStart()&&textArea.getSelectionEnd()-textArea.getSelectionStart()<=8192&&!editor.agentOwnsEditor());
                 symbolActions.update(pane);
                 applyUiTheme(menu);
             }

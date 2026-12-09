@@ -23,9 +23,6 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
     private JPanel headerPanel;
     private final JPanel chatDock=new JPanel(new BorderLayout());
     private final JTabbedPane rightTabs=new JTabbedPane();
-    private javax.swing.JComponent rightActions;
-    private int laidOutActions=-1;
-    private int rightActionsWidth(){return rightActions==null||!rightActions.isVisible()?0:rightActions.getPreferredSize().width;}
     private final Map<Tab,ToolReportPanel> reports=new EnumMap<>(Tab.class);
     private final Map<Tab, ToolSurface> surfaces = new EnumMap<>(Tab.class);
     private final Map<Tab, ToolViewport> presentations = new EnumMap<>(Tab.class);
@@ -75,16 +72,11 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         addSurface(Tab.REPLACE, title(Tab.REPLACE), () -> new ProjectReplaceToolPanel(editor));
         addSurface(Tab.QUICKFIX, "Results", () -> new QuickfixToolPanel(editor));
         addSurface(Tab.LANGUAGE, title(Tab.LANGUAGE), () -> editor.lspController.languageServicesPanel());
-        addSurface(Tab.AGENT, "Chat", () -> new AgentWorkbenchPanel(editor));
+        addSurface(Tab.AGENT, "Agent", () -> new AgentWorkbenchPanel(editor));
         chatDock.setName("workbench.rightDock");rightTabs.setName("workbench.rightTools");rightTabs.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
-        rightTabs.addTab("Chat",presentations.get(Tab.AGENT));
-        var close=new JButton(WorkbenchIcons.CLOSE);close.setName("workbench.right.close");WorkbenchStyle.quiet(close);AccessibilitySupport.describe(close,"Hide Chat","Hide Chat without closing its conversations.");close.addActionListener(e->{editor.workbenchDocks.showRight(false);editor.requestActivePaneFocus();});
-        // The Chat page's own actions (Changes, New chat, CLI settings) share the tab row with Close instead of taking a second header row.
-        var rightBody=new javax.swing.JLayeredPane(){public Dimension getPreferredSize(){return rightTabs.getPreferredSize();}public void doLayout(){
-            if(rightActions==null&&existingSurface(Tab.AGENT) instanceof AgentWorkbenchPanel agents&&agents.headerActions()!=null){rightActions=agents.headerActions();add(rightActions,javax.swing.JLayeredPane.PALETTE_LAYER);rightTabs.revalidate();}
-            rightTabs.setBounds(0,0,getWidth(),getHeight());close.setBounds(Math.max(0,getWidth()-headerHeight()),0,headerHeight(),headerHeight());
-            if(rightActions!=null){int width=rightActionsWidth();rightActions.setBounds(Math.max(0,getWidth()-headerHeight()-width),0,width,headerHeight());if(width!=laidOutActions){laidOutActions=width;rightTabs.revalidate();rightTabs.repaint();}}
-        }};
+        rightTabs.addTab("Agent",presentations.get(Tab.AGENT));
+        var close=new JButton(WorkbenchIcons.CLOSE);close.setName("workbench.right.close");WorkbenchStyle.quiet(close);AccessibilitySupport.describe(close,"Hide Agent","Hide the agent sidebar; watching continues.");close.addActionListener(e->{editor.workbenchDocks.showRight(false);editor.requestActivePaneFocus();});
+        var rightBody=new javax.swing.JLayeredPane(){public Dimension getPreferredSize(){return rightTabs.getPreferredSize();}public void doLayout(){rightTabs.setBounds(0,0,getWidth(),getHeight());close.setBounds(Math.max(0,getWidth()-headerHeight()),0,headerHeight(),headerHeight());}};
         rightBody.add(rightTabs,javax.swing.JLayeredPane.DEFAULT_LAYER);rightBody.add(close,javax.swing.JLayeredPane.PALETTE_LAYER);chatDock.add(rightBody);
         rightTabs.addChangeListener(e->{if(!closed&&rightTabs.getSelectedComponent()==presentations.get(Tab.AGENT))refresh(Tab.AGENT);});
         KeyboardFocusSupport.installEscape(chatDock,editor::requestActivePaneFocus);
@@ -213,20 +205,6 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         }
         if (tab == Tab.LANGUAGE) showLanguagePopup();
     }
-    void addSelectionToChat(EditorPane pane){
-        if(pane==null||pane.isDisposed()||!editor.editorPanes.contains(pane)||pane.getBuffer()==null||pane.getBuffer().isLargeFile()||pane.getAlternateComponent()!=null||pane.isMarkdownPreview()||pane.getTerminalPane()!=null){editor.showMessage("Add to chat works on a text selection in a source editor.");return;}
-        if(editor.agentOwnsEditor()){editor.showMessage("An agent has control · Take Back Control (Ctrl+Shift+Esc) first.");return;}
-        var area=pane.getTextArea();int start=area.getSelectionStart(),end=area.getSelectionEnd();
-        if(start==end||end-start>8192){editor.showMessage("Select 1–8,192 UTF-16 units to add to chat.");return;}
-        var root=editor.workspaceController.activeRoot();if(root==null){editor.showMessage("Open a project before adding chat context.");return;}
-        var buffer=pane.getBuffer();String path=buffer.getDisplayName();
-        if(buffer.hasFilePath()){var file=buffer.getFile().toPath().toAbsolutePath().normalize();if(!file.startsWith(root)){editor.showMessage("Selection belongs to another project.");return;}path=root.relativize(file).toString();}
-        try{var context=new AgentCliChatPanel.SelectionContext(root,path,buffer.documentRevision(),start,end,area.getDocument().getText(start,end-start));
-            if(!(surface(Tab.AGENT) instanceof AgentWorkbenchPanel agents)){editor.showMessage("Agent chat is unavailable in this window.");return;}
-            if(!agents.addSelection(context)&&!agents.hasChat()){editor.showMessage("Agent chat is unavailable in this window.");return;}
-            showAgentChat(); // refusals are explained inline in the chat status line
-        }catch(javax.swing.text.BadLocationException|IllegalArgumentException invalid){editor.showMessage("Selection is unavailable; select the source again.");}
-    }
 
     void observeAgentFiles(java.nio.file.Path root,java.util.List<ExternalChangeSnapshot.Change> changes,java.util.Set<String> recent){
         var marks=FileChangeMarks.from(root,changes);var pulses=FileChangeMarks.recent(root,recent);
@@ -244,7 +222,6 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         if (surface(Tab.AGENT) instanceof AgentWorkbenchPanel agents) agents.showReview();
         showTab(Tab.AGENT);
     }
-    void showAgentChat(){showTab(Tab.AGENT);if(existingSurface(Tab.AGENT) instanceof AgentWorkbenchPanel agents)agents.showChat();}
     void showAgentChanges(){if(surface(Tab.AGENT) instanceof AgentWorkbenchPanel agents)agents.showLiveChanges();showTab(Tab.AGENT);}
 
     java.util.Map<String,Object> watchAgentChanges(String action,String name){
@@ -318,7 +295,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
                 return new java.awt.Insets(0, 0, 0, headerHeight() * 2);
             }
         });
-        rightTabs.setFont(editor.resolveUiFont());rightTabs.setUI(new WorkbenchStyle.TabsUI(){protected java.awt.Insets getTabAreaInsets(int placement){return new java.awt.Insets(0,0,0,headerHeight()+rightActionsWidth());}});
+        rightTabs.setFont(editor.resolveUiFont());rightTabs.setUI(new WorkbenchStyle.TabsUI(){protected java.awt.Insets getTabAreaInsets(int placement){return new java.awt.Insets(0,0,0,headerHeight());}});
         for(var report:reports.values())report.appearance(editor.resolveUiFont(),editor.resolveEditorFont());
         for (ToolSurface surface : surfaces.values()) surface.refreshAppearance();
         for (ToolViewport view : presentations.values()) view.revalidate();
@@ -520,7 +497,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
     }
 
     static String title(Tab tab) {
-        return switch (tab) { case GIT -> "Source Control"; case DEBUG -> "Debug"; case TASKS -> "Tasks"; case TESTS -> "Tests"; case PROBLEMS -> "Problems"; case REPLACE -> "Replace in Files"; case SEARCH -> "Find in Files"; case LANGUAGE -> "Language Services"; case QUICKFIX -> "Results"; case AGENT -> "Chat"; };
+        return switch (tab) { case GIT -> "Source Control"; case DEBUG -> "Debug"; case TASKS -> "Tasks"; case TESTS -> "Tests"; case PROBLEMS -> "Problems"; case REPLACE -> "Replace in Files"; case SEARCH -> "Find in Files"; case LANGUAGE -> "Language Services"; case QUICKFIX -> "Results"; case AGENT -> "Agent"; };
     }
 
     private static WorkbenchLayout.SurfaceType surfaceType(Tab tab) {

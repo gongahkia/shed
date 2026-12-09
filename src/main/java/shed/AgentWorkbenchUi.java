@@ -179,7 +179,7 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
             AgentUiPermission permission=switch(entry.getKey()){case DEBUG,TASKS,TESTS->AgentUiPermission.TOOLS;case GIT->AgentUiPermission.VCS;case REPLACE->AgentUiPermission.EDIT;default->AgentUiPermission.NAVIGATE;};
             AgentUiTargets.collect(entry.getValue(),"tool."+entry.getKey().name().toLowerCase(Locale.ROOT),permission,targets);
         }
-        targets.removeIf(t->t.component() instanceof JPasswordField||t.id().contains("agent.chat.executable")||t.id().contains("agent.chat.send")||t.id().contains("agent.chat.new")||t.id().contains("agent.chat.stop")||t.id().contains("agent.chat.provider"));
+        targets.removeIf(t->t.component() instanceof JPasswordField);
         actions(targets);return unique(targets);
     }
     private List<AgentUiTarget> unique(List<AgentUiTarget> targets){var map=new LinkedHashMap<String,AgentUiTarget>();for(var target:targets)map.putIfAbsent(target.id(),target);return map.values().stream().limit(4096).toList();}

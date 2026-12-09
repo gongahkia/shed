@@ -57,29 +57,13 @@ class AgentDelegationAdmissionTest(unittest.TestCase):
         self.reject(output)
         self.assertFalse(output.exists())
 
-    def test_interactive_completion_retains_existing_output_protection(self):
-        output = self.root / 'existing-completion'
-        output.mkdir()
-        self.reject(output, ('--chat', '--inline'))
-
-    def test_completion_requires_explicit_chat_fixture_before_any_process(self):
-        output = self.root / 'not-created'
-        self.reject(output, ('--inline',))
-        self.assertFalse(output.exists())
-
-    def test_ui_fixture_cannot_mix_chat_or_interactive_completion(self):
-        for extra in [('--ui', '--chat'), ('--ui', '--inline')]:
-            output = self.root / 'not-created-ui'
-            self.reject(output, extra)
-            self.assertFalse(output.exists())
-
     def test_ui_fixture_retains_existing_output_protection(self):
         output = self.root / 'existing-ui'
         output.mkdir()
         self.reject(output, ('--ui',))
 
     def test_settings_fixture_cannot_mix_other_workflows(self):
-        for mode in ('--chat', '--ui', '--workbench', '--workbench-readonly', '--workbench-context', '--inline'):
+        for mode in ('--ui', '--workbench', '--workbench-readonly', '--workbench-context'):
             output = self.root / 'not-created-settings'
             self.reject(output, ('--settings', mode))
             self.assertFalse(output.exists())

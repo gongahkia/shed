@@ -9,8 +9,8 @@ import javax.swing.*;
 
 /** A small task form over the existing attachment, watcher and workbench lifecycle. */
 final class AgentTaskLauncher {
-    /** The chat providers, plus a custom CLI that reads the task on standard input. */
-    private record Choice(CliChatProtocol.Provider provider){
+    /** The supported coding CLIs, plus a custom CLI that reads the task on standard input. */
+    private record Choice(CodingClis provider){
         String title(){return provider==null?"Other CLI":provider.title;}
         String name(){return provider==null?"Agent":provider.title;}
         String command(){return MiniJson.stringify(provider==null?List.of("/path/to/agent-cli"):provider.taskCommand(provider.executable));}
@@ -21,7 +21,7 @@ final class AgentTaskLauncher {
         var root=editor.workspaceController.activeRoot();var delegation=editor.agentDelegation();
         if(root==null){editor.showMessage("Open a project before delegating a task.");return;}
         if(delegation.lease.running()){editor.showMessage("A delegation request is already running. Take back control first.");return;}
-        var choices=new ArrayList<Choice>();for(var provider:CliChatProtocol.Provider.values())choices.add(new Choice(provider));choices.add(new Choice(null));
+        var choices=new ArrayList<Choice>();for(var provider:CodingClis.values())choices.add(new Choice(provider));choices.add(new Choice(null));
         var provider=new JComboBox<>(choices.toArray(Choice[]::new));provider.setName("agent.launchProvider");
         provider.setRenderer((list,value,index,selected,focus)->{var label=(JLabel)new DefaultListCellRenderer().getListCellRendererComponent(list,value,index,selected,focus);label.putClientProperty("html.disable",true);label.setIcon(ProviderIcons.forValue(value==null?"":value.title(),label.getBackground()));return label;});
         var command=FlatWorkbenchControls.textField("[\"/path/to/cli\", \"argument\"]");command.setName("agent.launchCommand");

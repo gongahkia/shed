@@ -29,7 +29,6 @@ def main():
     parser.add_argument('--jdk', type=Path, required=True)
     parser.add_argument('--jar', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--chat', action='store_true', help='Exercise the ongoing CLI chat and editor visualization')
     parser.add_argument('--workbench', action='store_true', help='Exercise project-approved workbench interactions with an external Java CLI')
     parser.add_argument('--settings', action='store_true', help='Benchmark repeated Settings changes through the authenticated API')
     parser.add_argument('--settings-paint-only', action='store_true', help='With --settings: run only the paint/queue diagnostic')
@@ -37,21 +36,16 @@ def main():
     parser.add_argument('--workbench-readonly', action='store_true', help='With --workbench: navigation/read permission, rejected source writes')
     parser.add_argument('--workbench-context', action='store_true', help='With --workbench: bounded context-menu/private clipboard stress probe')
     parser.add_argument('--ui', action='store_true', help='Exercise shared Find actions with a fixed external Java CLI')
-    parser.add_argument('--inline', action='store_true', help='With --chat: opt into the interactive completion demo; click the owned editor and avoid typing')
     parser.add_argument('--demo', action='store_true', help='Pause on the owned dialogs and reading stage for a visible demonstration')
     args = parser.parse_args()
     if (args.settings_profile or args.settings_paint_only) and not args.settings:
         parser.error('--settings-profile and --settings-paint-only require --settings')
-    if args.settings and any((args.workbench, args.workbench_readonly, args.workbench_context, args.ui, args.chat, args.inline)):
+    if args.settings and any((args.workbench, args.workbench_readonly, args.workbench_context, args.ui)):
         parser.error('--settings is a separate owned-window fixture')
     if args.workbench_readonly and (not args.workbench or args.workbench_context):parser.error('--workbench-readonly requires --workbench and excludes --workbench-context')
     if args.workbench_context and not args.workbench:parser.error('--workbench-context requires --workbench')
-    if args.workbench and (args.ui or args.chat or args.inline):
+    if args.workbench and args.ui:
         parser.error('--workbench is a separate owned-window fixture')
-    if args.ui and (args.chat or args.inline):
-        parser.error('--ui is a separate owned-window fixture')
-    if args.inline and not args.chat:
-        parser.error('--inline requires --chat; it is an explicitly interactive fixture')
     jdk, jar = args.jdk.resolve(strict=True), args.jar.resolve(strict=True)
     output = args.output.absolute()
     if output.exists() or output.resolve() != output:
@@ -75,10 +69,8 @@ def main():
         env = dict(f.env, PATH=str(f.run_root / 'no-executables'), SHED_PORTABLE_FIXTURE_ROOT=str(f.root), SHED_LIVE_VISUAL_ONLY='1')
         if args.demo:
             env['SHED_DELEGATION_DEMO'] = '1'
-        if args.inline:
-            env['SHED_INLINE_DEMO'] = '1'
         props = ['-Duser.home=' + env['HOME'], '-Djava.io.tmpdir=' + env['TMPDIR'], '-Djava.util.prefs.userRoot=' + str(f.run_root / 'config')]
-        probe = 'AgentSettingsDesktopProbe' if args.settings else 'AgentWorkbenchDesktopProbe' if args.workbench else 'AgentUiDesktopProbe' if args.ui else 'AgentCliChatDesktopProbe' if args.chat else 'AgentDelegationDesktopProbe'
+        probe = 'AgentSettingsDesktopProbe' if args.settings else 'AgentWorkbenchDesktopProbe' if args.workbench else 'AgentUiDesktopProbe' if args.ui else 'AgentDelegationDesktopProbe'
         source = ROOT / 'src/benchmark/java/shed' / (probe + '.java')
         report['probe_sha256'] = digest(source)
         compile_cmd = [str(jdk / 'bin/javac'), *['-J' + p for p in props], '-proc:none', '-encoding', 'UTF-8', '-cp', str(jar), '-d', str(classes), str(source)]

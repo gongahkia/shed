@@ -437,6 +437,12 @@ since Docker was not running. This has not had a personal review yet.
 
 ## Agent chat and control
 
+**Update, 10 December 2026:** the built-in chat was removed by user decision;
+coding CLIs drive Shed from outside. The chat sections below are a record.
+The sidebar page is now Agent, with Changes as its home and Review and
+Advanced opening over it with Back to Changes. The approval prompt, control
+pill and Take Back Control are unchanged.
+
 The Chat page has a quiet header with Changes, New chat, and a settings
 button that reveals the CLI command field. The composer is a rounded field
 that shows focus, context chips are raised rows, and status text uses the

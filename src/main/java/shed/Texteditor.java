@@ -338,12 +338,11 @@ public class Texteditor extends JFrame implements KeyListener {
     private boolean allowsMachineNavigation(boolean opening) {
         var focused = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
         boolean explorer=opening&&focused!=null&&fileExplorer!=null&&SwingUtilities.isDescendingFrom(focused,fileExplorer);
-        boolean chat=agentDelegationController!=null&&agentDelegationController.allowsChatNavigationFrom(focused);
         // Vim normal mode is the default; while an agent holds control human input is suspended, so an idle
         // normal-mode editor (no pending key, count or register) is as safe as insert mode for agent navigation.
         boolean idleMode = editorState.mode == EditorMode.INSERT || editorState.mode == EditorMode.NORMAL && agentOwnsEditor();
         return idleMode && extraSelections.isEmpty() && recordingRegister == null
-            && inputController.allowsMachineNavigation() && (!isFocused() || focused == writingArea || explorer || chat);
+            && inputController.allowsMachineNavigation() && (!isFocused() || focused == writingArea || explorer);
     }
 
     EditorNavigation.Prepared prepareEditorNavigation(EditorNavigation.Command command) {

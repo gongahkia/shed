@@ -15,7 +15,6 @@ final class AgentDelegationController implements AutoCloseable {
     private long generation;
     private Runnable onActive=()->{},onEnd=()->{};
     private boolean closed,handedBack;
-    private volatile JComponent chatSurface;
     private String launchDescription="External CLI; Shed does not own its process.";
     private Set<AgentUiPermission> uiPermissions=Set.of();
     private final Map<String,Integer> uiActivity=new LinkedHashMap<>();
@@ -32,8 +31,7 @@ final class AgentDelegationController implements AutoCloseable {
         this.editor=editor;timer=new javax.swing.Timer(100,e->tick());
     }
     boolean ownsEditor(){return ownership!=null;}
-    boolean allowsBridge(String id){return lease.allowed(id)&&(chatSurface==null||ownership!=null);}
-    boolean allowsChatNavigationFrom(java.awt.Component focused){return chatSurface!=null&&ownership!=null&&lease.allowed(lease.id())&&ownership.allowsChatNavigationFrom(focused);}
+    boolean allowsBridge(String id){return lease.allowed(id);}
     void requireApproval(){lease.requireApproval();}
     Map<String,Object> command(String action,String id,String agent,String task) {
         if(closed)throw EditorMetadata.failure(WorkspaceApiException.Code.APP_SHUTTING_DOWN);
@@ -51,25 +49,6 @@ final class AgentDelegationController implements AutoCloseable {
         return lease.status(id);
     }
     void whenActive(Runnable active,Runnable ended){onActive=active;onEnd=ended;}
-    void chatTurn(String id,String agent,String task,JComponent surface,Runnable ready,Runnable ended) {
-        if(!editor.canDelegateWindow())throw WorkspaceApiException.invalidRequest("Save unsaved buffers and finish pending saves before sending.");
-        if(lease.id().equals(id)&&lease.allowed(id)&&lease.state().equals("active")) {
-            if(chatSurface!=surface||!validProject()||ownership!=null)throw EditorMetadata.failure(WorkspaceApiException.Code.BUSY);
-            onActive=ready;onEnd=ended;
-            ownership=new AgentEditorOwnership(editor.getRootPane(),()->List.copyOf(editor.editorPanes),lease.agent(),this::takeBack,chatSurface);
-            ownership.enableAgentMenus();
-            editor.toolWindowHost.watchAgentChanges("follow",agent);ready.run();return;
-        }
-        if(lease.running())throw EditorMetadata.failure(WorkspaceApiException.Code.BUSY);
-        chatSurface=surface;whenActive(ready,ended);launchDescription="Local CLI chat; the conversation remains available while the agent works.";
-        command("request",id,agent,task);
-    }
-    void chatTurnDone(String id) {
-        if(!lease.id().equals(id)||chatSurface==null)return;
-        if(ownership!=null){ownership.close();ownership=null;}AgentWorkbenchUi.retire(editor);editor.terminalController.revokeDelegatedRequests(lease.id());editor.clearAgentActivity();
-        editor.toolWindowHost.watchAgentChanges("pause",lease.agent());editor.toolWindowHost.watchAgentChanges("refresh",lease.agent());
-        onActive=()->{};editor.showMessage(lease.agent()+" replied · ready for your next message.");
-    }
     private void ask(String id) {
         if(closed||!lease.id().equals(id)||!lease.state().equals("awaiting-approval"))return;
         if(root==null||!editor.canDelegateWindow()){lease.revoke("rejected");handBack();editor.showMessage("Finish pending saves and resolve unsaved buffers or reload prompts before delegating control.");return;}
@@ -85,8 +64,8 @@ final class AgentDelegationController implements AutoCloseable {
             permissions.put(permission,option);choices.add(option);
         }
         var body=new JPanel(new java.awt.BorderLayout(0,WorkbenchStyle.px(8)));
-        if(chatSurface==null&&!lease.task().isBlank()){
-            // An external CLI's task is new to the human; a chat turn's task is the message they just sent.
+        if(!lease.task().isBlank()){
+            // The external CLI's task is new to the human, so the prompt shows it.
             var task=new JTextArea(lease.task(),3,40);task.setName("agent.approval.task");task.setEditable(false);task.setLineWrap(true);task.setWrapStyleWord(true);task.setCaretPosition(0);
             var font=UIManager.getFont("Label.font");if(font!=null)task.setFont(font);
             var scroll=new JScrollPane(task);scroll.setBorder(new WorkbenchStyle.FieldBorder());body.add(scroll,java.awt.BorderLayout.NORTH);
@@ -107,12 +86,12 @@ final class AgentDelegationController implements AutoCloseable {
             var selected=EnumSet.noneOf(AgentUiPermission.class);permissions.forEach((permission,option)->{if(option.isSelected())selected.add(permission);});uiPermissions=Set.copyOf(selected);
             rememberedPermissions.put(root,Set.copyOf(selected));
             lease.approve(id);
-            ownership=new AgentEditorOwnership(editor.getRootPane(),()->List.copyOf(editor.editorPanes),lease.agent(),this::takeBack,chatSurface);
+            ownership=new AgentEditorOwnership(editor.getRootPane(),()->List.copyOf(editor.editorPanes),lease.agent(),this::takeBack);
             ownership.enableAgentMenus();
-            editor.toolWindowHost.watchAgentChanges("session-start",lease.agent());if(chatSurface==null)editor.hideToolWindow();
+            editor.toolWindowHost.watchAgentChanges("session-start",lease.agent());editor.hideToolWindow();
             return null;
         });
-        prompt.open(chatSurface,500,chatSurface==null?440:360);
+        prompt.open(null,500,440);
     }
     private boolean validProject(){return Objects.equals(root,editor.workspaceController.activeRoot())&&generation==editor.workspaceRoots.generation();}
     private void tick() {
@@ -132,7 +111,6 @@ final class AgentDelegationController implements AutoCloseable {
     private void disposeApproval(){if(approval!=null){var dialog=approval;approval=null;dialog.dispose();}}
     private void handBack() {
         timer.stop();disposeApproval();
-        boolean chat=chatSurface!=null;chatSurface=null;
         boolean worked=ownership!=null;
         if(ownership!=null){ownership.close();ownership=null;}
         if(handedBack)return;handedBack=true;
@@ -140,7 +118,7 @@ final class AgentDelegationController implements AutoCloseable {
         try{onEnd.run();}finally{onActive=()->{};onEnd=()->{};launchDescription="External CLI; Shed does not own its process.";}
         editor.clearAgentActivity();
         if(worked&&!closed){editor.toolWindowHost.watchAgentChanges("pause",lease.agent());editor.toolWindowHost.watchAgentChanges("refresh",lease.agent());}
-        if(worked&&!closed&&!chat){editor.toolWindowHost.showAgentChanges();editor.showMessage(lease.agent()+" · "+lease.state()+" · control returned to you. Changes are available for review.");
+        if(worked&&!closed){editor.toolWindowHost.showAgentChanges();editor.showMessage(lease.agent()+" · "+lease.state()+" · control returned to you. Changes are available for review.");
             var status=lease.status(lease.id());if(status.get("summary") instanceof String summary&&!summary.isBlank()){String report=summary+(uiSummary().isEmpty()?"":"\n\n"+uiSummary());String agent=lease.agent();
                 // Read-only report with Copy Details; the summary is the agent's own account, so the title says so.
                 SwingUtilities.invokeLater(()->{if(!closed)ShedInformationDialog.showFor(editor,agent+" summary (agent-reported)",report);});}}

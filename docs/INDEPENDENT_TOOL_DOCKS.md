@@ -3,14 +3,14 @@
 Shed now keeps three presentation regions independent of source documents:
 
 - **Left:** the existing toggleable File Explorer.
-- **Right:** Source Control and Agent Chat pages in one resizable, toggleable sidebar.
+- **Right:** Source Control and Agent (changes and review) pages in one resizable, toggleable sidebar.
 - **Bottom:** Search, Problems, Replace, Tasks, Tests, Debug, Language reports and navigation Results.
 
 Terminal tabs and terminal editor splits remain unchanged, per the user's decision. No terminal process/session, keymap, font or environment code was modified. Native terminal behavior was not newly exercised.
 
 ## Use the docks
 
-**View → Source Control** and **View → Agent Chat…** toggle the corresponding right-side page. Switching between Source Control and Chat keeps both surfaces alive. The sidebar close control hides the right region; the bottom close control hides only the bottom region. **Tools → Hide docked tools** hides both. Opening a bottom tool leaves the right sidebar visible and in place.
+**View → Source Control** and **View → Agent Changes…** toggle the corresponding right-side page. Switching between Source Control and Agent keeps both surfaces alive. The sidebar close control hides the right region; the bottom close control hides only the bottom region. **Tools → Hide docked tools** hides both. Opening a bottom tool leaves the right sidebar visible and in place.
 
 Dragged right width and bottom height are retained independently within the window, through hide/reopen and focus-mode entry/exit. The existing session payload now records both regions and their selected pages. Legacy single-dock selections/ratios are read as compatible placement hints. Automatic bottom sizing still grows for denser tools until the user manually resizes it. Opening a tool does not start its task, test or debugger. Chat remains subject to the existing explicit control approval and source-input shield; other tool controls remain shielded during an active approved turn.
 
@@ -42,7 +42,7 @@ Rename previews use the central read-only comparison presentation; applying stil
 
 ```sh
 make run .
-make demo-chat
+make demo-delegation
 ```
 
 The controlled Chat demo also checks both docks, startup reports, quickfix, source-preserving report/comparison presentation, synthetic Git file selection and stale-project action rejection. It uses a fixed external Java CLI double and disposable files/preferences; it does not run a real coding model, Git backend, debugger, language server or native shell.

@@ -46,7 +46,7 @@ final class AgentWorkspaceController implements AutoCloseable {
         if (active != null && !active.running()) { active = null; status = "Agent API connection has stopped."; }
         String value = argument == null ? "" : argument.trim();
         return switch (value) {
-            case "delegate", "chat" -> {editor.toolWindowHost.showAgentChat();yield "Chat with your local coding agent.";}
+            case "delegate", "chat" -> {editor.toolWindowHost.showAgentChanges();yield "The built-in chat was removed. Run your coding CLI in a terminal and ask it to use Shed, or use :agent task.";}
             case "task" -> {AgentTaskLauncher.show(editor);yield "Advanced one-shot task setup.";}
             case "takeback" -> {editor.takeBackAgentControl();yield "Control returned to you.";}
             case "complete" -> editor.requestAiCompletion();
@@ -57,7 +57,7 @@ final class AgentWorkspaceController implements AutoCloseable {
                     value.equals("edit") ? AgentAction.EDIT : value.equals("ask") ? AgentAction.ASK : AgentAction.RUN);
                 yield "Describe your request in Advanced agent tools.";
             }
-            case "" -> { editor.toolWindowHost.showAgentChat();yield "Chat with your local coding agent."; }
+            case "" -> { editor.toolWindowHost.showAgentChanges();yield "Agent changes. Run your coding CLI in a terminal and ask it to use Shed, or use :agent task."; }
             case "watch" -> { editor.toolWindowHost.watchAgentChanges("start","Agent");yield "Watching external edits in Live changes."; }
             case "watch stop" -> {editor.toolWindowHost.watchAgentChanges("stop","Agent");yield "Watch stopped.";}
             case "changes" -> {editor.toolWindowHost.showAgentChanges();yield "Live change controls.";}

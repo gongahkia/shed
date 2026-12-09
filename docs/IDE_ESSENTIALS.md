@@ -36,4 +36,4 @@ The editor shows existing mappings with the same physical key/modifiers in the c
 
 Open **View → Source Control** for Git changes, history, pull requests, and repository operations. See [Source Control](SOURCE_CONTROL.md).
 
-Run `make run .` to try the features. The existing `make demo-chat` now exercises Outline, a normal save/history capture, confirmed undoable restore, comparison, shortcut recording/persistence, and the existing Chat/dock flow using a disposable fixed Java client. It does not run a real coding model or the unqualified native-shell harness. See [qualification commands, exact counts and limitations](performance/ide-essentials/INDEX.md).
+Run `make run .` to try the features. The desktop tour of Outline, save/history capture, undoable restore, comparison and shortcut recording ran inside the chat demo (`make demo-chat`), which was removed with the built-in chat on 10 December 2026; it has no replacement yet. See [qualification commands, exact counts and limitations](performance/ide-essentials/INDEX.md).

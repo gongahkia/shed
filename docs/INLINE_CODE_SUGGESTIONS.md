@@ -2,7 +2,7 @@
 
 Enable **View → Inline Code Suggestions**, or use the palette's **Inline Suggestions: Enable** action. It is off by default. Disable it through the same checkbox or **Inline Suggestions: Disable**. `:agent complete on|off` controls the same saved setting; `:agent complete` requests a suggestion now.
 
-This reuses Shed's existing OpenCode-backed completion connection. Install and authenticate OpenCode separately and configure `agent.opencode.command`, `.args` and optionally `.model` for your installation. The Chat provider picker does not select the completion backend. Enabling this feature authorizes bounded source context to be sent to the model configured through OpenCode. Shed does not install a model or include a subscription. See [backend setup](AGENT_WORKSPACE.md#initial-backend-setup).
+This reuses Shed's existing OpenCode-backed completion connection. Install and authenticate OpenCode separately and configure `agent.opencode.command`, `.args` and optionally `.model` for your installation. Enabling this feature authorizes bounded source context to be sent to the model configured through OpenCode. Shed does not install a model or include a subscription. See [backend setup](AGENT_WORKSPACE.md#initial-backend-setup).
 
 In Insert mode, type in the active source pane and pause. A suggestion appears as ghost text, including multiple lines, without modifying source or Undo history.
 
@@ -22,13 +22,9 @@ Context and replies remain bounded by the existing completion client. Previews r
 
 ```sh
 make run .
-make demo-chat
-make demo-completion
 ```
 
-`make demo-chat` uses a disposable project and fixed direct-Java CLI double to show the conversation, source reading/editing and cancellation. It does not invoke a cloud model.
-
-`make demo-completion` adds an **interactive** fixed-response completion tour. Click its source editor when prompted, then watch without typing until the tour finishes. It checks automatic ghost presentation, word/full acceptance, exact buffer Undo/Redo and disabling through the actual menu. It does not force the application into the foreground. A focus timeout or concurrent input fails the fixture instead of relaxing source checks. Run it separately from other typing or workloads.
+The interactive completion tour (`make demo-completion`) ran inside the chat demo and was removed with the built-in chat on 10 December 2026; it has no replacement yet.
 
 This implements fast insertion suggestions. Predictive rewrites, automatic imports and jumps to other edit locations/files are outside this pass. The scope follows familiar [Tab/Escape/word acceptance](https://cursor.com/help/ai-features/tab) interactions; it does not claim the proprietary prediction features described by [Windsurf/Devin Tab](https://docs.devin.ai/desktop/tab/overview).
 

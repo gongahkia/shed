@@ -11,9 +11,6 @@ final class AgentTaskInstructions {
         return List.of(Path.of(System.getProperty("java.home"),"bin",exe).toString(),"-cp",
             ShedVisualize.absoluteClassPath(System.getProperty("java.class.path"),Path.of(System.getProperty("user.dir"))),"shed.Texteditor","ctl");
     }
-    static String chatPrompt(String message,String agent) {
-        return context(message,agent)+"This is an ongoing conversation in Shed. Reply to the human normally, retain your native conversation context, and summarize relevant changes/checks in your reply. The human can send follow-up messages. Do not call session-finish: Shed manages the chat's visualization attachment. The visualization context is refreshed on every turn; use the current environment rather than an attachment remembered from an earlier turn.\n";
-    }
     static String prompt(String task,String agent) {
         return context(task,agent)+"Finish with a concise summary of changed files, checks actually run, failures and remaining work. The launcher returns control and opens the existing session change summary when your process exits. For an externally attached CLI, call session-finish --request-id <SHED_DELEGATION> --task-file - with your summary on standard input. Never claim that a successful exit proves tests passed.\n";
     }

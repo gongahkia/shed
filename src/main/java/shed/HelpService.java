@@ -141,9 +141,8 @@ public class HelpService {
             case "agent":
                 return "Help: AI assistance\n\n"
                     + "The command palette exposes AI: Complete, Edit Selection, Ask/Search and Run Task.\n"
-                    + ":agent chat opens an ongoing local CLI conversation (also View > Agent Chat).\n"
-                    + "Choose Codex, Claude Code or OpenCode, send a message, then approve control. Shed supplies visualization instructions every turn.\n"
-                    + "Enter sends; Shift+Enter inserts a newline. Stop returns editor control; New chat starts a separate native conversation.\n"
+                    + "Run your coding CLI (Codex, Claude Code, OpenCode) in a terminal and ask it to use Shed: it drives this window through shed ctl after you approve control.\n"
+                    + ":agent task starts a CLI on a one-off task from inside Shed. View > Agent Changes shows what an agent changed; Take Back Control (Ctrl+Shift+Esc) ends its control.\n"
                     + "The following reviewed ACP actions remain under Advanced.\n"
                     + ":agent complete requests inline ghost text; Tab accepts and Escape dismisses.\n"
                     + "Configure agent.opencode.model (or your OpenCode default), authenticate OpenCode, and set ai.completion.enabled=true.\n"

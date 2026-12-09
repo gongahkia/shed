@@ -171,7 +171,7 @@ Each action is unique by visible label and normalized command. The application r
 | Find in Current File | `:find` | Open the Find palette for the active document. |
 | Replace in Current File | `:replace` | Open the Replace palette for the active document. |
 | Go to Line | `:gotoline` | Jump to a line number in the active document. |
-| Agent Chat | `:agent chat` | Open the docked coding-agent chat. |
+| Agent Changes | `:agent watch` | Watch and review what an external coding agent changes. |
 | Tasks | `:task open` | Open the workspace Tasks popup. |
 | Tests | `:test open` | Open the Test Explorer popup. |
 | Import Coverage Report | `:coverage open` | Open Tests, then use Import Coverage to choose a local coverage report. |

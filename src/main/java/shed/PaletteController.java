@@ -159,7 +159,7 @@ final class PaletteController {
         action("Find in Current File", "find", "Open the Find palette for the active document."),
         action("Replace in Current File", "replace", "Open the Replace palette for the active document."),
         action("Go to Line", "gotoline", "Jump to a line number in the active document."),
-        action("Agent Chat", "agent chat", "Open the docked coding-agent chat."),
+        action("Agent Changes", "agent watch", "Watch and review what an external coding agent changes."),
         action("Tasks", "task open", "Open the workspace Tasks popup."),
         action("Tests", "test open", "Open the Test Explorer popup."),
         action("Import Coverage Report", "coverage open", "Open Tests, then use Import Coverage to choose a local coverage report."),

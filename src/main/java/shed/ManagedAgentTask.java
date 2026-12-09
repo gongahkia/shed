@@ -96,6 +96,8 @@ final class ManagedAgentTask {
     }
     private static void track(Process child,Map<Long,Child> tracked)throws IOException {
         child.descendants().limit(257).forEach(p->tracked.putIfAbsent(p.pid(),new Child(p,p.info().startInstant().orElse(null))));
+        // The budget bounds live descendants. CLIs such as Codex start a short-lived process per tool call, so exited ones must not accumulate.
+        tracked.values().removeIf(c->!c.handle().isAlive());
         if(tracked.size()>256)throw new IOException("Agent exceeded the child-process budget");
     }
     private static String snapshot(StringBuilder output) {

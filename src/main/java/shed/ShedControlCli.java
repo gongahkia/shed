@@ -98,7 +98,7 @@ final class ShedControlCli {
                     if(command.equals("open"))return emit(response,out);
                     var opened=result(response);var settled=result(client.exchange(client.navigationContextRequest()));
                     for(String field:List.of("paneId","documentId","documentRevision","caretOffset","selectionStart","selectionEnd","dirty"))
-                        if(!Objects.equals(opened.get(field),settled.get(field)))throw new WorkspaceApiException(WorkspaceApiException.Code.CONTEXT_CHANGED,"Opened source changed before reading");
+                        if(!Objects.equals(opened.get(field),settled.get(field))){throw new WorkspaceApiException(WorkspaceApiException.Code.CONTEXT_CHANGED,"Opened source changed before reading ("+field+")");}
                     var visible=context(settled);visible.put("offset",offset);visible.put("limit",limit);visible.put("agent",agent);
                     return emit(client.exchange(request("editor/source/read-visible",visible)),out);
                 }

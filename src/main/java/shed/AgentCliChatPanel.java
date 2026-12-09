@@ -169,7 +169,7 @@ final class AgentCliChatPanel implements ToolWindowHost.ToolSurface {
                     flush();paint.stop();active=false;job=-1;
                     var update=parsing.snapshot();if(update.session()!=null)nativeSession=update.session();
                     if(update.session()==null){lostContext=true;}
-                    String failure=!update.error().isEmpty()?update.error():error!=null?"Agent stopped or failed. Check the CLI's login, permissions and version.":result==null?"CLI returned no result.":result.exit()!=0?"CLI exited with code "+result.exit()+". Check its login, permissions and version.":update.session()==null?"CLI returned no conversation ID. Start a new chat after checking its version.":update.text().isBlank()?"CLI returned no supported reply; check its version and login.":null;
+                    String failure=!update.error().isEmpty()?update.error():error!=null?"Agent stopped or failed: "+AgentCliChatPanel.reason(error)+". Check the CLI's login, permissions and version.":result==null?"CLI returned no result.":result.exit()!=0?"CLI exited with code "+result.exit()+". Check its login, permissions and version.":update.session()==null?"CLI returned no conversation ID. Start a new chat after checking its version.":update.text().isBlank()?"CLI returned no supported reply; check its version and login.":null;
                     transcript.finishReply();reply="";stream=null;
                     if(failure==null)say("Ready");else problem(failure);
                     host.done(a);render();controls();
@@ -177,6 +177,8 @@ final class AgentCliChatPanel implements ToolWindowHost.ToolSurface {
             },()->ended(request));
         } catch(RuntimeException failed){active=false;turnLive.set(false);host.stop();problem(Objects.toString(failed.getMessage(),"Conversation unavailable"));controls();}
     }
+    /** The failure's own message, so a refused launch says why rather than only that it failed. */
+    static String reason(Throwable error){Throwable cause=error;while(cause.getCause()!=null&&cause.getCause()!=cause)cause=cause.getCause();String text=cause.getMessage();return text==null||text.isBlank()?cause.getClass().getSimpleName():text.length()>200?text.substring(0,200)+"…":text;}
     private void ended(long request){
         if(closed||request!=generation)return;
         flush();if(stream!=null&&stream.snapshot().session()!=null)nativeSession=stream.snapshot().session();

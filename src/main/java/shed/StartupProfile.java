@@ -35,4 +35,10 @@ final class StartupProfile {
         System.err.printf("  %-25s %7d ms%n", "JVM launch to full UI",
             System.currentTimeMillis() - ManagementFactory.getRuntimeMXBean().getStartTime());
     }
+
+    void printChromeReady() {
+        if (!enabled) return;
+        System.err.printf("  %-25s %7d ms%n", "JVM launch to menus",
+            System.currentTimeMillis() - ManagementFactory.getRuntimeMXBean().getStartTime());
+    }
 }

@@ -9,6 +9,8 @@ final class BundledEditorFont {
     static final String FAMILY = "JetBrains Mono";
     private static final String RESOURCE = "/assets/fonts/JetBrainsMono-Regular.ttf";
 
+    private static volatile boolean registrationDeferred;
+
     private BundledEditorFont() { }
 
     static boolean matches(String family) {
@@ -22,8 +24,29 @@ final class BundledEditorFont {
     }
 
     static String familyForLookup(Font font) {
+        // A logical font's family is its name; getFamily() would make macOS load every installed font.
+        if (isLogical(font.getName())) return font.getName();
         String family = font.getFamily();
-        return FAMILY.equals(family) ? NamedFamily.VALUE : family;
+        if (!FAMILY.equals(family)) return family;
+        // Registering scans installed fonts; staged startup registers on its font thread instead.
+        return registrationDeferred ? FAMILY : NamedFamily.VALUE;
+    }
+
+    /** Lets the startup font thread take over registration, so the event thread never waits for it. */
+    static void deferRegistration() {
+        registrationDeferred = true;
+    }
+
+    /** Registers the family by name; called off the event thread after the system font scan. */
+    static void registerDeferred() {
+        String ignored = NamedFamily.VALUE;
+        registrationDeferred = false;
+    }
+
+    private static boolean isLogical(String name) {
+        for (String logical : new String[] {Font.DIALOG, Font.DIALOG_INPUT, Font.MONOSPACED, Font.SERIF, Font.SANS_SERIF})
+            if (logical.equals(name)) return true;
+        return false;
     }
 
     private static final class NamedFamily {

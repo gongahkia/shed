@@ -154,7 +154,12 @@ public class Texteditor extends JFrame implements KeyListener {
     boolean suppressNextTypedChar;
     boolean closingDown;
     final Font stagedStartupFont;
+    /** Physical UI font used by the menus and footer until the system font scan finishes. */
+    final Font stagedUiFont;
+    /** True until system fonts are loaded; staged fonts stand in for every by-name font. */
     boolean stagedStartupPending;
+    /** True until the menu bar and footer are attached during staged startup. */
+    boolean stagedChromePending;
     ToolWindowHost.Tab pendingStartupToolTab;
     record PendingToolReport(ToolWindowHost.Tab tab,String title,String text){}
     PendingToolReport pendingStartupReport;
@@ -458,6 +463,9 @@ public class Texteditor extends JFrame implements KeyListener {
         configManager = new ConfigManager();
         stagedStartupFont = StagedStartupFont.forConfiguration(configManager);
         stagedStartupPending = stagedStartupFont != null;
+        stagedChromePending = stagedStartupPending;
+        stagedUiFont = StagedStartupFont.interfaceFont(stagedStartupFont);
+        if (stagedStartupPending) BundledEditorFont.deferRegistration();
         startupProfile.mark("configuration");
         toolchainService = new ToolchainService(Path.of(configManager.getSessionDirectory(), "toolchains"));
         devContainerSessions = new DevContainerSessionService();
@@ -657,23 +665,15 @@ public class Texteditor extends JFrame implements KeyListener {
         startupProfile.printAfterVisible();
         if (stagedStartupPending) {
             perfService.recordDuration("startup.editor-usable", startupStartedAt, "initial editor buffer visible");
-            Thread.ofPlatform().daemon(true).name("shed-startup-fonts").start(() -> {
-                try {
-                    StagedStartupFont.loadSystemFonts();
-                } catch (RuntimeException error) {
-                    errorReporter.report(error, "startup", "loading system fonts", "docs/EDITING_PERFORMANCE.md");
-                } finally {
-                    SwingUtilities.invokeLater(() -> {
-                        if (closingDown || !isDisplayable()) return;
-                        editorUiController.finishStagedStartup();
-                        agentWorkspaceController.applicationReady();
-                        perfService.recordDuration("startup.full-ui-ready", startupStartedAt, "menu and footer attached");
-                        startupProfile.printFullUiReady();
-                        promptRecoveryRestoreIfAvailable();
-                        openConfiguredOutline();
-                    });
-                }
+            // Menus and footer attach with staged physical fonts right after the first paint. Tool
+            // windows wait for the font scan: their styled text resolves fonts by family name.
+            SwingUtilities.invokeLater(() -> {
+                if (closingDown || !isDisplayable()) return;
+                editorUiController.attachStagedChrome();
+                perfService.recordDuration("startup.chrome-ready", startupStartedAt, "menu and footer attached");
+                startupProfile.printChromeReady();
             });
+            startStagedFontScan(startupStartedAt, startupProfile);
         }
         treeGitController.refreshGitContext();
         if (configManager.hasConfigLoadFailure() || configManager.hasConfigRepairs()) {
@@ -690,6 +690,27 @@ public class Texteditor extends JFrame implements KeyListener {
             openConfiguredOutline();
         }
         fileWatcherService.start();
+    }
+
+    private void startStagedFontScan(long startupStartedAt, StartupProfile startupProfile) {
+        // Finishing is queued to the event thread, so it runs after this constructor returns.
+        Thread.ofPlatform().daemon(true).name("shed-startup-fonts").start(() -> {
+            try {
+                StagedStartupFont.loadSystemFonts();
+            } catch (RuntimeException error) {
+                errorReporter.report(error, "startup", "loading system fonts", "docs/EDITING_PERFORMANCE.md");
+            } finally {
+                SwingUtilities.invokeLater(() -> {
+                    if (closingDown || !isDisplayable()) return;
+                    editorUiController.finishStagedStartup();
+                    agentWorkspaceController.applicationReady();
+                    perfService.recordDuration("startup.full-ui-ready", startupStartedAt, "tool windows and system fonts attached");
+                    startupProfile.printFullUiReady();
+                    promptRecoveryRestoreIfAvailable();
+                    openConfiguredOutline();
+                });
+            }
+        });
     }
 
     private boolean openStartupTargets(String[] arguments, long startupStartedAt) {

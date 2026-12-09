@@ -423,7 +423,7 @@ final class SessionConfigController {
     void applySetting(String key) {
         if(key!=null&&key.startsWith("ai.completion.")){
             editor.stopAiCompletionRequests();
-            if(!editor.stagedStartupPending)editor.setJMenuBar(ShedMenuBar.create(editor));
+            if(!editor.stagedChromePending)editor.setJMenuBar(ShedMenuBar.create(editor));
             editor.requestStatusBarRefresh();return;
         }
         if (!"ui.density".equals(key)) {
@@ -449,7 +449,7 @@ final class SessionConfigController {
     }
 
     void applyRuntimeConfigFromSettings() {
-        if (!editor.stagedStartupPending) editor.setJMenuBar(ShedMenuBar.create(editor));
+        if (!editor.stagedChromePending) editor.setJMenuBar(ShedMenuBar.create(editor));
         editor.snippetService.loadFromConfig(editor.configManager);
         MultiSelectionPolicy multiSelection = editor.configManager.getMultiSelectionPolicy();
         if (!multiSelection.enabled()) {

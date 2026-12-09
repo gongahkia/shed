@@ -49,6 +49,7 @@ final class EditorUiController {
     private static final int SCREEN_EDGE_MARGIN = 24;
     private final Texteditor editor;
     private final Map<Object, Font> systemUiFonts;
+    private final Map<Object, Font> stagedFontDefaults = new HashMap<>();
     private final DefaultListModel<String> commandPathModel = new DefaultListModel<>();
     private final Map<JTextArea, FileTreeDropPlacement> explorerDropPreviews = new IdentityHashMap<>();
     private JPopupMenu commandPathPopup;
@@ -1045,6 +1046,7 @@ final class EditorUiController {
 
     Font resolveGitDiffFont() {
         Font editorFont = resolveEditorFont();
+        if (usingStagedUiFont()) return editorFont.deriveFont(editorFont.getStyle(), (float) resolveUiFont().getSize());
         return new Font(BundledEditorFont.familyForLookup(editorFont), editorFont.getStyle(), resolveUiFont().getSize());
     }
 
@@ -1084,6 +1086,7 @@ final class EditorUiController {
     }
 
     Font resolveUiFont(float unscaledSize) {
+        if (usingStagedUiFont()) return stagedUiFont(Font.PLAIN, UiZoom.scale(Math.round(unscaledSize), editor.configManager.getUiZoom()));
         Font systemFont = systemUiFonts.getOrDefault("Label.font", new Font(Font.DIALOG, Font.PLAIN, 13));
         Font configuredFamily = resolveInstalledFont(editor.configManager.getUiFontFamily(), Math.max(1, Math.round(unscaledSize)));
         String family = configuredFamily == null ? Font.DIALOG : BundledEditorFont.familyForLookup(configuredFamily);
@@ -1091,6 +1094,7 @@ final class EditorUiController {
     }
 
     Font resolveUiFontAtSize(int size) {
+        if (usingStagedUiFont()) return stagedUiFont(Font.PLAIN, size);
         Font systemFont = systemUiFonts.getOrDefault("Label.font", new Font(Font.DIALOG, Font.PLAIN, 13));
         int resolvedSize = Math.max(1, size);
         Font configuredFamily = resolveInstalledFont(editor.configManager.getUiFontFamily(), resolvedSize);
@@ -1100,6 +1104,8 @@ final class EditorUiController {
 
     Font resolveTerminalFont() {
         int fontSize = UiZoom.scale(editor.configManager.getTerminalFontSize(), editor.configManager.getUiZoom());
+        // Theme refresh re-resolves the configured terminal family once system fonts are loaded.
+        if (usingStagedUiFont()) return editor.stagedStartupFont.deriveFont((float) fontSize);
         Font configuredFont = resolveInstalledFont(editor.configManager.getTerminalFontFamily(), fontSize);
         return configuredFont != null ? configuredFont : new Font(Font.MONOSPACED, Font.PLAIN, fontSize);
     }
@@ -1123,12 +1129,35 @@ final class EditorUiController {
         if (editor.stagedStartupPending) applyStagedFontRecursively(editor.getRootPane());
     }
 
+    /**
+     * Attaches the menu bar and footer while system fonts are still loading. Every font they
+     * receive is derived from a staged physical font, so nothing waits for the font scan.
+     */
+    void attachStagedChrome() {
+        if (!editor.stagedChromePending) return;
+        boolean editorHadFocus = editor.writingArea != null && editor.writingArea.isFocusOwner();
+        editor.stagedChromePending = false;
+        if (editor.stagedStartupPending) installStagedFontDefaults();
+        // Fonts go into UIManager before the menu bar is created or the footer is attached.
+        editor.add(editor.footerPanel, BorderLayout.SOUTH);
+        applyUiFont();
+        editor.setJMenuBar(ShedMenuBar.create(editor));
+        applyUiFont(editor.getJMenuBar());
+        editor.revalidate();
+        editor.repaint();
+        if (editorHadFocus) editor.writingArea.requestFocusInWindow();
+    }
+
+    /**
+     * Replaces the staged fonts with the configured system fonts once the font scan has finished,
+     * then attaches the tool windows, whose styled text resolves fonts by family name.
+     */
     void finishStagedStartup() {
         if (!editor.stagedStartupPending) return;
+        attachStagedChrome();
         boolean editorHadFocus = editor.writingArea != null && editor.writingArea.isFocusOwner();
         editor.stagedStartupPending = false;
-        editor.setJMenuBar(ShedMenuBar.create(editor));
-        editor.add(editor.footerPanel, BorderLayout.SOUTH);
+        restoreStagedFontDefaults();
         applyUiFont();
         editor.toolWindowHost = new ToolWindowHost(editor);
         editor.toolWindowHost.setVisible(false);
@@ -1159,6 +1188,37 @@ final class EditorUiController {
         var report=editor.pendingStartupReport;editor.pendingStartupReport=null;
         if(report!=null)editor.toolWindowHost.showReport(report.tab(),report.title(),report.text());
         if (editorHadFocus) editor.writingArea.requestFocusInWindow();
+    }
+
+    /**
+     * Look-and-feel fonts that {@link #applyUiFont()} does not replace (for example {@code defaultFont}
+     * and menu accelerator fonts) would otherwise trigger the system font scan when a menu is measured.
+     */
+    private void installStagedFontDefaults() {
+        stagedFontDefaults.clear();
+        List<String> keys = new ArrayList<>();
+        for (Object key : UIManager.getDefaults().keySet())
+            if (key instanceof String name && !systemUiFonts.containsKey(name)) keys.add(name);
+        for (String key : keys) {
+            // get() resolves lazy look-and-feel values, such as accelerator fonts, without measuring them.
+            if (UIManager.get(key) instanceof Font font) {
+                stagedFontDefaults.put(key, font);
+                UIManager.put(key, new FontUIResource(stagedUiFont(font.getStyle(), font.getSize())));
+            }
+        }
+    }
+
+    private void restoreStagedFontDefaults() {
+        for (Map.Entry<Object, Font> entry : stagedFontDefaults.entrySet()) UIManager.put(entry.getKey(), entry.getValue());
+        stagedFontDefaults.clear();
+    }
+
+    private boolean usingStagedUiFont() {
+        return editor.stagedStartupPending && editor.stagedUiFont != null;
+    }
+
+    private Font stagedUiFont(int style, int size) {
+        return editor.stagedUiFont.deriveFont(style, (float) Math.max(1, size));
     }
 
     private void applyUiFontWithProfile(StartupProfile profile) {
@@ -1600,6 +1660,8 @@ final class EditorUiController {
     }
 
     private Font resolveUiFont(Font unscaledFont) {
+        if (usingStagedUiFont())
+            return stagedUiFont(unscaledFont.getStyle(), Math.max(1, Math.round(unscaledFont.getSize2D() * scaledUiBodySize() / 13f)));
         Font configuredFamily = resolveInstalledFont(editor.configManager.getUiFontFamily(), Math.max(1, unscaledFont.getSize()));
         String family = configuredFamily == null ? Font.DIALOG : BundledEditorFont.familyForLookup(configuredFamily);
         int size = Math.max(1, Math.round(unscaledFont.getSize2D() * scaledUiBodySize() / 13f));
@@ -1705,6 +1767,8 @@ final class EditorUiController {
 
     private Font configuredUiFont(Font systemFont) {
         int requestedSize = editor.configManager.getUiFontSize();
+        // Staged startup requires the default UI family and size, so this matches the result below.
+        if (usingStagedUiFont()) return stagedUiFont(Font.PLAIN, UiZoom.scale(requestedSize == 0 ? 13 : requestedSize, editor.configManager.getUiZoom()));
         Font configuredFamily = resolveInstalledFont(editor.configManager.getUiFontFamily(), Math.max(1, requestedSize));
         String family = configuredFamily == null ? Font.DIALOG : BundledEditorFont.familyForLookup(configuredFamily);
         int size = requestedSize == 0 ? 13 : requestedSize;

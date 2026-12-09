@@ -8,9 +8,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 
-/** A physical macOS font lets the initial editor paint before Java scans installed fonts. */
+/**
+ * Physical macOS font files let the editor, menus and footer paint before Java scans installed fonts.
+ *
+ * <p>On macOS the first by-name font lookup, even for a logical font such as {@code Dialog}, makes the
+ * JDK's {@code CFontManager} open a native font for every installed face. With thousands of user fonts
+ * that takes many seconds, so staged startup only uses fonts created from files until the scan ends.
+ */
 final class StagedStartupFont {
     private static final Path MAC_MONO_FONT = Path.of("/System/Library/Fonts/SFNSMono.ttf");
+    private static final Path MAC_UI_FONT = Path.of("/System/Library/Fonts/SFNS.ttf");
 
     private StagedStartupFont() {
     }
@@ -34,7 +41,22 @@ final class StagedStartupFont {
         }
     }
 
+    /** The macOS system UI face, read from its file; falls back to the editor's staged font. */
+    static Font interfaceFont(Font stagedEditorFont) {
+        if (stagedEditorFont == null) return null;
+        if (!Files.isReadable(MAC_UI_FONT)) return stagedEditorFont;
+        try {
+            return Font.createFont(Font.TRUETYPE_FONT, MAC_UI_FONT.toFile());
+        } catch (FontFormatException | IOException | RuntimeException ignored) {
+            return stagedEditorFont;
+        }
+    }
+
     static void loadSystemFonts() {
-        GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
+        try {
+            GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
+        } finally {
+            BundledEditorFont.registerDeferred();
+        }
     }
 }

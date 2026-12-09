@@ -25,7 +25,12 @@ final class AgentChatTranscript extends JTextPane {
             @Override public ViewFactory getViewFactory(){return element->{
                 if(AbstractDocument.ParagraphElementName.equals(element.getName()))return new ParagraphView(element){
                     @Override public void paint(Graphics g,Shape allocation){if(Boolean.TRUE.equals(getAttributes().getAttribute("chat.user"))){var box=allocation.getBounds();g.setColor(color("shed.raised",getBackground()));((Graphics2D)g).setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);g.fillRoundRect(box.x,box.y,box.width,box.height,WorkbenchStyle.px(8),WorkbenchStyle.px(8));}super.paint(g,allocation);}
-                };return standard.create(element);
+                };
+                if(AbstractDocument.ContentElementName.equals(element.getName()))return new LabelView(element){
+                    // The longest unbreakable word must not set the paragraph's minimum width, or the paragraph outgrows the sidebar and clips.
+                    @Override public float getMinimumSpan(int axis){return axis==X_AXIS?0:super.getMinimumSpan(axis);}
+                };
+                return standard.create(element);
             };}
         });
     }

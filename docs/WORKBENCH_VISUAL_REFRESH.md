@@ -473,11 +473,16 @@ for this project"), the control pill, the amber reading highlight, the green
 writing replay, the Explorer M badge and the reply. `make demo` passed its
 animation stages. Not yet reviewed personally.
 
-Visual issues from that check, now fixed and verified locally with layout
-and paint checks against the build (not yet rechecked on the desktop):
+Visual issues from that check, now fixed. Rechecked on the macOS desktop
+(9 December 2026) with a real Codex turn in a narrow chat sidebar, Shed run
+with `-Dsun.java2d.metal=false` because of the separate Metal stall:
 - The CLI picker takes only the width beside Send, so a narrow sidebar
   shrinks it instead of drawing it under the button (checked at 180-400 px).
 - Between requests the agent pointer stays parked but faint and unlabelled,
   so its name no longer covers the edited line.
-- The chat transcript always wraps to the sidebar; a long path breaks across
-  lines instead of adding a horizontal scrollbar.
+- The chat transcript always wraps to the sidebar. A long path breaks at the
+  last character that fits instead of adding a horizontal scrollbar or, as
+  the first fix still did, clipping the part between break points.
+
+Still open: the composer's placeholder text is clipped, not wrapped, in a
+narrow sidebar.

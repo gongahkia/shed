@@ -47,7 +47,8 @@ public final class AgentWorkbenchDesktopProbe {
         }while(true);throw new AssertionError("Missing semantic target: "+scope+" / "+label);
     }
     static Map<String,Object> observe(String id)throws Exception{return MiniJson.asObject(MiniJson.asObject(cli("","ui-inspect",id).get("observation")).get("target"));}
-    static JDialog picker(){for(Window window:Window.getWindows())if(window instanceof JDialog dialog&&dialog.isShowing()&&Objects.toString(dialog.getName(),"").startsWith("picker."))return dialog;return null;}
+    /** Modal palette pickers only: the inline Find window is also named "picker.find" but is modeless and stays open. */
+    static JDialog picker(){for(Window window:Window.getWindows())if(window instanceof JDialog dialog&&dialog.isShowing()&&dialog.isModal()&&Objects.toString(dialog.getName(),"").startsWith("picker."))return dialog;return null;}
     static void pick(String action,String query)throws Exception {cli("","ui-run",action);await(()->picker()!=null);String filter=target("dialog.","picker.query");type(filter,query);String results=target("dialog.","picker.results");cli("","ui-select",results,"--index","0");cli("","ui-key",filter,"--key","ENTER");await(()->picker()==null);if(action.equals("files.open")){String content=Files.readString(project.resolve(query));await(()->editor.writingArea.getDocument()==editor.getCurrentBuffer().getDocument()&&editor.writingArea.getText().equals(content));}stage("Picker: "+action);}
     static void type(String id,String text)throws Exception{cli(text,"ui-type",id,"--text-file","-","--agent","Codex");stage("Typing into "+id);}
     public static void main(String[] args)throws Exception{
@@ -77,7 +78,7 @@ public final class AgentWorkbenchDesktopProbe {
             pick("files.open","Notes.md");await(()->editor.getCurrentBuffer().getDisplayName().equals("Notes.md"));action("preview.open");stage("Open actual Markdown preview");
             pick("buffers.open","Demo.txt");await(()->editor.getCurrentBuffer().getDisplayName().equals("Demo.txt"));
             action("pane.split.vertical");await(()->editor.editorPanes.size()==2);action("pane.close");await(()->editor.editorPanes.size()==1);stage("Split and pane closure");
-            action("panel.search");String query=target("tool.search/","Find");type(query,"demoToken");await(()->editor.toolWindowHost.isSelected(ToolWindowHost.Tab.SEARCH));picture("03-project-search");stage("Project search surface");
+            action("panel.search");String query=target("tool.search/","workspaceSearch.query");type(query,"demoToken");await(()->editor.toolWindowHost.isSelected(ToolWindowHost.Tab.SEARCH));picture("03-project-search");stage("Project search surface");
             action("bottom.hide");action("source.new");await(()->editor.getCurrentBuffer().getFile()==null);type("editor.active","Hello from the agent.\n");
             cli("Draft.txt","ui-run","files.save-as","--value-file","-");cli("","ui-wait");fileEquals(project.resolve("Draft.txt"),"Hello from the agent.\n");stage("Actual source typing and project-relative Save As");
             String draft="Hello from the agent.\n",block="// Large inserted block\n"+"// phased source presentation\n".repeat(9);

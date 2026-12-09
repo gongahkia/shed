@@ -186,7 +186,8 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
     }
     GitChangesToolPanel gitPanel(){return sourceControlPanel().git();}
     SourceControlPanel sourceControlPanel(){return (SourceControlPanel)surface(Tab.GIT);}
-    Map<Tab,JPanel> agentSurfaces(){var result=new EnumMap<Tab,JPanel>(Tab.class);surfaces.forEach((tab,ignored)->result.put(tab,surface(tab).component()));return result;}
+    /** Built tool surfaces only: enumerating UI targets must not construct every lazy panel on the EDT. Unbuilt tools stay reachable through the action/panel.* targets, which build on demand. */
+    Map<Tab,JPanel> agentSurfaces(){var result=new EnumMap<Tab,JPanel>(Tab.class);surfaces.forEach((tab,ignored)->{var built=existingSurface(tab);if(built!=null)result.put(tab,built.component());});return result;}
     void toggleRight(Tab tab){if(isSelected(tab)&&tab==Tab.AGENT)editor.workbenchDocks.showRight(false);else showTab(tab);}
     JPanel rightDock(){return chatDock;}
     boolean rightVisible(){return editor.workbenchDocks!=null&&editor.workbenchDocks.rightVisible();}

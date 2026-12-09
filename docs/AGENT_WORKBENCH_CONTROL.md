@@ -85,7 +85,7 @@ Errors include `INVALID_REQUEST`, `INVALID_OFFSET`, `PERMISSION_DENIED`, `PROJEC
 | Pickers | `PaletteController`, `PaletteFilterSession`, background project scanner | Project files, buffers and the admitted command palette; visible query, results and acceptance |
 | Explorer | `FileTreePanel`, `FileTreeModel` | Select, expand/collapse with arrows or double-click, open real files; existing change badges |
 | Panes/tabs | Existing pane/buffer controllers and `OpenEditorsBar` | Select/close tabs, focus panes, create/close splits and drag real dividers |
-| Search/reports | Existing Search, Replace, Outline, Problems, Tasks, Tests and Debug surfaces | Discover and use their actual fields, result rows, buttons and scroll containers; backend jobs retain existing behavior |
+| Search/reports | Existing Search, Replace, Outline, Problems, Tasks, Tests and Debug surfaces | Discover and use their actual fields, result rows, buttons and scroll containers once built; an unbuilt tool lists only its `action/panel.<tool>` opener, which builds it, so `workbench` never constructs every panel; backend jobs retain existing behavior |
 | Source control | Existing Git workbench and `ScmChangesPanel` | Provider selection, status/diff/history controls and approved actions; native backend qualification remains separate |
 | Terminal | Existing terminal session controllers and reviewed command request handler | Session creation/closure/focus, existing typed-command presentation, and native scrollbar models where present |
 | Preview | Existing `openPreviewForAgent`, real preview surfaces | Open and scroll supported Markdown/media previews; remote images remain disabled by the existing agent preview boundary |

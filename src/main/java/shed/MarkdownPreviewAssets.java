@@ -51,7 +51,9 @@ final class MarkdownPreviewAssets implements AutoCloseable {
     private static final Object MERMAID_LOCK = new Object();
     private static final Object MATH_LOCK = new Object();
     private final Path directory;
-    private final HttpClient remoteHttp;
+    /** Built on first remote fetch (a worker thread): creating it loads TLS trust, which must not run on the EDT when a preview opens. */
+    private HttpClient remoteHttp;
+    private boolean closedHttp;
     private final Map<String, String> renderedAssets = new ConcurrentHashMap<>();
     private final BooleanSupplier remoteImagesEnabled;
     private final Runnable remoteImageReady;
@@ -71,8 +73,6 @@ final class MarkdownPreviewAssets implements AutoCloseable {
         } catch (IOException error) {
             throw new IllegalStateException("cannot create Markdown preview cache", error);
         }
-        remoteHttp = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
-            .followRedirects(HttpClient.Redirect.NORMAL).build();
         this.remoteImagesEnabled = remoteImagesEnabled == null ? () -> false : remoteImagesEnabled;
         this.remoteImageReady = remoteImageReady == null ? () -> { } : remoteImageReady;
         remoteImageExecutor = Executors.newFixedThreadPool(2, daemonFactory());
@@ -138,7 +138,7 @@ final class MarkdownPreviewAssets implements AutoCloseable {
     @Override
     public void close() {
         remoteImageExecutor.shutdownNow();
-        remoteHttp.shutdownNow();
+        synchronized (this) { closedHttp = true; if (remoteHttp != null) remoteHttp.shutdownNow(); }
         try (var paths = Files.walk(directory)) {
             paths.sorted(Comparator.reverseOrder()).forEach(path -> {
                 try {
@@ -152,6 +152,13 @@ final class MarkdownPreviewAssets implements AutoCloseable {
         remoteImages.clear();
         pendingRemoteImages.clear();
         failedRemoteImages.clear();
+    }
+
+    private synchronized HttpClient remoteHttp() throws IOException {
+        if (closedHttp) throw new IOException("Markdown preview assets are closed");
+        if (remoteHttp == null) remoteHttp = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
+            .followRedirects(HttpClient.Redirect.NORMAL).build();
+        return remoteHttp;
     }
 
     static boolean isAllowedRemoteImageUri(String source) {
@@ -173,7 +180,7 @@ final class MarkdownPreviewAssets implements AutoCloseable {
                 .header("Accept", "image/png,image/jpeg,image/gif,image/bmp,image/svg+xml;q=0.9,*/*;q=0.1")
                 .GET()
                 .build();
-            HttpResponse<InputStream> response = remoteHttp.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<InputStream> response = remoteHttp().send(request, HttpResponse.BodyHandlers.ofInputStream());
             try (InputStream body = response.body()) {
                 if (response.statusCode() < 200 || response.statusCode() >= 300) {
                     throw new IOException("remote image returned HTTP " + response.statusCode());

@@ -364,9 +364,12 @@ public final class WorkbenchStyle {
             return arrow;
         }
         @Override public Dimension getMinimumSize(JComponent c) {
-            Dimension size = super.getMinimumSize(c); size.height = Math.max(px(40), size.height); return size;
+            Dimension size = super.getMinimumSize(c); if (!flat()) size.height = Math.max(px(40), size.height); return size;
         }
+        /** A "shed.flat" combo draws no field: it sits inside another frame, like a model picker in a chat composer. */
+        private boolean flat() { return Boolean.TRUE.equals(comboBox.getClientProperty("shed.flat")); }
         @Override public void paintCurrentValueBackground(Graphics g, Rectangle bounds, boolean focus) {
+            if (flat()) return;
             g.setColor(comboBox.getBackground()); g.fillRect(bounds.x, bounds.y, bounds.width, bounds.height);
         }
     }

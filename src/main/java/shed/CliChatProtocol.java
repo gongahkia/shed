@@ -32,14 +32,21 @@ final class CliChatProtocol {
         }
         @Override public String toString(){return title;}
     }
-    record Update(String session,String text,String status,String error){}
+    /** Steps are plain descriptions of the agent's tool calls, oldest first; edited lists project paths it changed. */
+    record Update(String session,String text,String status,String error,List<String> steps,List<String> edited){
+        Update(String session,String text,String status,String error){this(session,text,status,error,List.of(),List.of());}
+    }
     static final class Stream {
         private final Provider provider;
         private final StringBuilder pending=new StringBuilder(),partial=new StringBuilder();
         private final LinkedHashMap<String,String> messages=new LinkedHashMap<>();
+        private final LinkedHashMap<String,String> steps=new LinkedHashMap<>();
+        private final LinkedHashSet<String> edited=new LinkedHashSet<>();
         private String session,text="",status="Working…",error="";
         private boolean overflow;
-        Stream(Provider provider,String expected){this.provider=provider;session=expected;}
+        private final java.nio.file.Path root;
+        Stream(Provider provider,String expected){this(provider,expected,null);}
+        Stream(Provider provider,String expected,java.nio.file.Path root){this.provider=provider;session=expected;this.root=root==null?null:root.toAbsolutePath().normalize();}
         synchronized void accept(String chunk) {
             for(int i=0;i<chunk.length();i++) {
                 char c=chunk.charAt(i);
@@ -48,7 +55,7 @@ final class CliChatProtocol {
                 else {overflow=true;error="CLI output exceeded the message limit.";}
             }
         }
-        synchronized Update snapshot(){return new Update(session,text,status,error);}
+        synchronized Update snapshot(){return new Update(session,text,status,error,List.copyOf(steps.values()),List.copyOf(edited));}
         synchronized void finish(){if(!overflow&&!pending.isEmpty())line(pending.toString());pending.setLength(0);}
         private void identity(Object id){
             if(id==null)return;
@@ -68,6 +75,11 @@ final class CliChatProtocol {
                     String id=Objects.toString(item.get("id"),"answer");if(messages.size()>=64&&!messages.containsKey(id)){error="Too many response messages.";return;}
                     messages.put(id,bounded(item.get("text")));setText(String.join("\n\n",messages.values()));
                 } else if(type.equals("item.started"))status="Using project tools…";
+                if(Set.of("item.started","item.completed").contains(type)){
+                    String id=Objects.toString(item.get("id"),"");
+                    if("command_execution".equals(item.get("type")))step(id,ChatActivity.describe(Objects.toString(item.get("command"),""),root));
+                    if("file_change".equals(item.get("type"))&&item.get("changes") instanceof List<?> changes)for(Object change:changes)edit(Objects.toString(object(change).get("path"),""));
+                }
                 if(type.equals("error")||type.equals("turn.failed"))error="CLI reported a failed turn.";
             } else if(provider==Provider.CLAUDE) {
                 // Child-agent messages must not replace the main conversation or its reply.
@@ -77,6 +89,12 @@ final class CliChatProtocol {
                     var delta=object(object(e.get("event")).get("delta"));
                     if("text_delta".equals(delta.get("type"))){if(partial.length()+bounded(delta.get("text")).length()>65536){error="Reply exceeded the text limit.";return;}partial.append(bounded(delta.get("text")));setText(partial.toString());}
                 }
+                if(type.equals("assistant")&&object(e.get("message")).get("content") instanceof List<?> blocks)for(Object block:blocks){
+                    var tool=object(block);if(!"tool_use".equals(tool.get("type")))continue;
+                    var input=object(tool.get("input"));String name=Objects.toString(tool.get("name"),"");
+                    if(Set.of("Edit","Write","MultiEdit","NotebookEdit").contains(name))edit(Objects.toString(input.getOrDefault("file_path",input.get("notebook_path")),""));
+                    else step(Objects.toString(tool.get("id"),""),input.get("command") instanceof String command?ChatActivity.describe(command,root):ChatActivity.tool(name,Objects.toString(input.getOrDefault("file_path",input.getOrDefault("path",input.get("pattern"))),""),root));
+                }
                 if(type.equals("assistant")&&partial.isEmpty()){
                     Object content=object(e.get("message")).get("content");if(content instanceof List<?> blocks){var answer=new StringBuilder();for(Object block:blocks){var value=object(block);if("text".equals(value.get("type")))answer.append(bounded(value.get("text")));}setText(answer.toString());}
                 }
@@ -84,10 +102,22 @@ final class CliChatProtocol {
             } else {
                 identity(e.get("sessionID"));
                 if(type.equals("text")){String value=bounded(object(e.get("part")).get("text"));if(partial.length()+value.length()>65536){error="Reply exceeded the text limit.";return;}partial.append(value);setText(partial.toString());}
-                if(type.equals("tool_use"))status="Using project tools…";
+                if(type.equals("tool_use")){
+                    status="Using project tools…";
+                    var part=object(e.get("part"));var input=object(object(part.get("state")).get("input"));String tool=Objects.toString(part.get("tool"),"");
+                    if(Set.of("edit","write","patch").contains(tool))edit(Objects.toString(input.getOrDefault("filePath",input.get("path")),""));
+                    else step(Objects.toString(part.getOrDefault("callID",part.get("id")),""),input.get("command") instanceof String command?ChatActivity.describe(command,root):ChatActivity.tool(tool,Objects.toString(input.getOrDefault("filePath",input.getOrDefault("path",input.get("pattern"))),""),root));
+                }
                 if(type.equals("error"))error="CLI reported a failed turn.";
             }
         }
+        private void step(String id,String description){
+            if(description==null||description.isBlank())return;
+            String key=id.isBlank()?"step-"+steps.size():id;
+            if(steps.size()<200||steps.containsKey(key))steps.put(key,description);
+            if(description.startsWith("Edited "))edit(description.substring(7));
+        }
+        private void edit(String path){if(path==null||path.isBlank()||path.length()>4096)return;String shown=ChatActivity.shortPath(path,root);if(edited.size()<200)edited.add(shown);if(!steps.containsValue("Edited "+shown)&&steps.size()<200)steps.put("edit:"+shown,"Edited "+shown);}
         private void setText(String value){if(value.length()>65536){error="Reply exceeded the text limit.";return;}text=value;status="Replying…";}
         private String bounded(Object value){if(value instanceof String text){if(text.length()>65536){error="Reply exceeded the text limit.";return "";}return text;}return "";}
         private static Map<String,Object> object(Object value){return value instanceof Map<?,?>?MiniJson.asObject(value):Map.of();}

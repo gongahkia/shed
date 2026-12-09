@@ -25,4 +25,15 @@ class AgentChatTranscriptTest {
             for(int i=0;i<30;i++)view.user("x".repeat(4096));assertTrue(view.getText().length()<100000);
         });
     }
+    @Test void stepsShowAsQuietLinesAndWorkingShowsUntilTheFirstStep()throws Exception{
+        SwingUtilities.invokeAndWait(()->{
+            var view=new AgentChatTranscript();view.appearance(new Font(Font.DIALOG,Font.PLAIN,13));view.user("Task");view.beginReply("Codex");assertTrue(view.getText().contains("Working…"));
+            view.updateReply(java.util.List.of("Read calc.py"),"");assertFalse(view.getText().contains("Working…"));assertTrue(view.getText().contains("Read calc.py"));
+            view.updateReply(java.util.List.of("Read calc.py","Edited calc.py"),"Done");view.updateReply(java.util.List.of("Read calc.py","Edited calc.py"),"Done now");view.finishReply();
+            String text=view.getText();assertEquals(1,text.split("Edited calc.py",-1).length-1);assertTrue(text.indexOf("Edited calc.py")<text.indexOf("Done now"));
+            var muted=view.getStyledDocument().getCharacterElement(text.indexOf("Read calc.py")).getAttributes();assertFalse(StyleConstants.isBold(muted));
+            view.appearance(new Font(Font.DIALOG,Font.PLAIN,15));assertEquals(text,view.getText());
+            view.beginReply("Codex");view.finishReply();assertEquals(text,view.getText());
+        });
+    }
 }

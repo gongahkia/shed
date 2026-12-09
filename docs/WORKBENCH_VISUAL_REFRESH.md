@@ -484,5 +484,41 @@ with `-Dsun.java2d.metal=false` because of the separate Metal stall:
   last character that fits instead of adding a horizontal scrollbar or, as
   the first fix still did, clipping the part between break points.
 
-Still open: the composer's placeholder text is clipped, not wrapped, in a
-narrow sidebar.
+The composer placeholder now wraps in a narrow sidebar (it was clipped).
+
+### Chat brought in line with IDE agent chats (9 December 2026)
+
+Compared with the agent chats in VS Code and Zed, Shed's Chat had two header
+rows, a blank empty page, a boxed CLI picker, a faint Send button, a status
+line that was always present, and no sign of the agent's tool calls or of
+the files it changed. Changes:
+- One header row: Changes, New chat and CLI settings sit in the sidebar's
+  tab row beside Close, and only while the Chat page itself is shown.
+- Empty state: a short title and line on what Chat does, and three starting
+  points naming the active file ("Find bugs in calc.py"). They fill the
+  message box; nothing is sent until you press Send.
+- Composer: an Add selection (+) button, a flat CLI picker inside the frame,
+  a placeholder that names the CLI, and a round accent Send button once
+  there is text (dark arrow on light accents). The Enter/Shift+Enter hint
+  moved to Send's tooltip; the status line appears only when there is
+  something to say.
+- Steps: while a turn runs the reply shows "Working…", then one quiet ticked
+  line per tool call ("Read calc.py", "Edited calc.py", "Ran git status").
+  Steps come from Codex, Claude Code and OpenCode stream events and are kept
+  with the reply.
+- Changed files: a bar above the composer ("1 file changed · calc.py") with
+  Review, which opens the conversation's change summary. New chat clears it.
+
+Verified locally: build; the four chat test classes (25 tests) and seven
+related workbench classes (52 tests). On the macOS desktop (9 December
+2026), checked in Shed Light and in a Shed Dark preview (not saved):
+- the single header row and the empty state;
+- the suggestions naming the open file, and that clicking one fills the
+  composer;
+- the wrapped placeholder, flat picker and accent Send button;
+- the dark-theme fixes found in that check: suggestion colour after a theme
+  change, contrast of the Send arrow, and a provider mark that was black on
+  the dark composer.
+Not yet checked on the desktop: the step lines and the changed-files bar in
+a real CLI turn. The test checks them with a recorded Codex stream. Not yet
+reviewed personally.

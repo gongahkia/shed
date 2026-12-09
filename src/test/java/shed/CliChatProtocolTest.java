@@ -37,6 +37,20 @@ class CliChatProtocolTest {
         var s=new CliChatProtocol.Stream(CliChatProtocol.Provider.OPENCODE,null);s.accept("{\"type\":\"text\",\"sessionID\":\"ses_one\",\"part\":{\"text\":\"Reply\"}}\n");
         assertEquals("ses_one",s.snapshot().session());assertEquals("Reply",s.snapshot().text());s.accept("{\"type\":\"error\"}\n");assertFalse(s.snapshot().error().isBlank());
     }
+    @Test void toolCallsBecomeStepsAndEditsAreCollected() {
+        var codex=new CliChatProtocol.Stream(CliChatProtocol.Provider.CODEX,null,Path.of("/p"));
+        codex.accept("{\"type\":\"item.started\",\"item\":{\"id\":\"c1\",\"type\":\"command_execution\",\"command\":\"/bin/zsh -lc 'cat calc.py'\"}}\n");
+        codex.accept("{\"type\":\"item.completed\",\"item\":{\"id\":\"c1\",\"type\":\"command_execution\",\"command\":\"/bin/zsh -lc 'cat calc.py'\"}}\n");
+        codex.accept("{\"type\":\"item.completed\",\"item\":{\"id\":\"f1\",\"type\":\"file_change\",\"changes\":[{\"path\":\"/p/calc.py\",\"kind\":\"update\"}]}}\n");
+        assertEquals(java.util.List.of("Read calc.py","Edited calc.py"),codex.snapshot().steps());assertEquals(java.util.List.of("calc.py"),codex.snapshot().edited());
+        var claude=new CliChatProtocol.Stream(CliChatProtocol.Provider.CLAUDE,null,Path.of("/p"));
+        claude.accept("{\"type\":\"assistant\",\"session_id\":\"s\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Read\",\"input\":{\"file_path\":\"/p/calc.py\"}},{\"type\":\"tool_use\",\"id\":\"t2\",\"name\":\"Edit\",\"input\":{\"file_path\":\"/p/calc.py\"}}]}}\n");
+        assertEquals(java.util.List.of("Read calc.py","Edited calc.py"),claude.snapshot().steps());
+        var outside=new CliChatProtocol.Stream(CliChatProtocol.Provider.CODEX,null,Path.of("/p"));outside.accept("{\"type\":\"item.completed\",\"item\":{\"id\":\"f\",\"type\":\"file_change\",\"changes\":[{\"path\":\"/elsewhere/deep/x.py\"}]}}\n");assertEquals(java.util.List.of("deep/x.py"),outside.snapshot().edited());assertEquals("",claude.snapshot().text());
+        var open=new CliChatProtocol.Stream(CliChatProtocol.Provider.OPENCODE,null);
+        open.accept("{\"type\":\"tool_use\",\"sessionID\":\"ses_one\",\"part\":{\"callID\":\"x\",\"tool\":\"write\",\"state\":{\"input\":{\"filePath\":\"calc.py\"}}}}\n");
+        assertEquals(java.util.List.of("calc.py"),open.snapshot().edited());
+    }
     @Test void changedIdentitiesMalformedAndOversizedOutputFailBoundedly() {
         var s=new CliChatProtocol.Stream(CliChatProtocol.Provider.CODEX,"expected");s.accept("{\"type\":\"thread.started\",\"thread_id\":\"other\"}\n");assertEquals("expected",s.snapshot().session());assertFalse(s.snapshot().error().isBlank());
         var bad=new CliChatProtocol.Stream(CliChatProtocol.Provider.CLAUDE,null);bad.accept("{broken}\n");assertFalse(bad.snapshot().error().isBlank());

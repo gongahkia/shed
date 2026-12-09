@@ -23,6 +23,9 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
     private JPanel headerPanel;
     private final JPanel chatDock=new JPanel(new BorderLayout());
     private final JTabbedPane rightTabs=new JTabbedPane();
+    private javax.swing.JComponent rightActions;
+    private int laidOutActions=-1;
+    private int rightActionsWidth(){return rightActions==null||!rightActions.isVisible()?0:rightActions.getPreferredSize().width;}
     private final Map<Tab,ToolReportPanel> reports=new EnumMap<>(Tab.class);
     private final Map<Tab, ToolSurface> surfaces = new EnumMap<>(Tab.class);
     private final Map<Tab, ToolViewport> presentations = new EnumMap<>(Tab.class);
@@ -76,7 +79,12 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         chatDock.setName("workbench.rightDock");rightTabs.setName("workbench.rightTools");rightTabs.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
         rightTabs.addTab("Chat",presentations.get(Tab.AGENT));
         var close=new JButton(WorkbenchIcons.CLOSE);close.setName("workbench.right.close");WorkbenchStyle.quiet(close);AccessibilitySupport.describe(close,"Hide Chat","Hide Chat without closing its conversations.");close.addActionListener(e->{editor.workbenchDocks.showRight(false);editor.requestActivePaneFocus();});
-        var rightBody=new javax.swing.JLayeredPane(){public Dimension getPreferredSize(){return rightTabs.getPreferredSize();}public void doLayout(){rightTabs.setBounds(0,0,getWidth(),getHeight());close.setBounds(Math.max(0,getWidth()-headerHeight()),0,headerHeight(),headerHeight());}};
+        // The Chat page's own actions (Changes, New chat, CLI settings) share the tab row with Close instead of taking a second header row.
+        var rightBody=new javax.swing.JLayeredPane(){public Dimension getPreferredSize(){return rightTabs.getPreferredSize();}public void doLayout(){
+            if(rightActions==null&&existingSurface(Tab.AGENT) instanceof AgentWorkbenchPanel agents&&agents.headerActions()!=null){rightActions=agents.headerActions();add(rightActions,javax.swing.JLayeredPane.PALETTE_LAYER);rightTabs.revalidate();}
+            rightTabs.setBounds(0,0,getWidth(),getHeight());close.setBounds(Math.max(0,getWidth()-headerHeight()),0,headerHeight(),headerHeight());
+            if(rightActions!=null){int width=rightActionsWidth();rightActions.setBounds(Math.max(0,getWidth()-headerHeight()-width),0,width,headerHeight());if(width!=laidOutActions){laidOutActions=width;rightTabs.revalidate();rightTabs.repaint();}}
+        }};
         rightBody.add(rightTabs,javax.swing.JLayeredPane.DEFAULT_LAYER);rightBody.add(close,javax.swing.JLayeredPane.PALETTE_LAYER);chatDock.add(rightBody);
         rightTabs.addChangeListener(e->{if(!closed&&rightTabs.getSelectedComponent()==presentations.get(Tab.AGENT))refresh(Tab.AGENT);});
         KeyboardFocusSupport.installEscape(chatDock,editor::requestActivePaneFocus);
@@ -310,7 +318,7 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
                 return new java.awt.Insets(0, 0, 0, headerHeight() * 2);
             }
         });
-        rightTabs.setFont(editor.resolveUiFont());rightTabs.setUI(new WorkbenchStyle.TabsUI(){protected java.awt.Insets getTabAreaInsets(int placement){return new java.awt.Insets(0,0,0,headerHeight());}});
+        rightTabs.setFont(editor.resolveUiFont());rightTabs.setUI(new WorkbenchStyle.TabsUI(){protected java.awt.Insets getTabAreaInsets(int placement){return new java.awt.Insets(0,0,0,headerHeight()+rightActionsWidth());}});
         for(var report:reports.values())report.appearance(editor.resolveUiFont(),editor.resolveEditorFont());
         for (ToolSurface surface : surfaces.values()) surface.refreshAppearance();
         for (ToolViewport view : presentations.values()) view.revalidate();

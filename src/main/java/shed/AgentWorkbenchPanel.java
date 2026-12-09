@@ -109,9 +109,11 @@ final class AgentWorkbenchPanel implements ToolWindowHost.ToolSurface, AutoClose
         if(liveChanges==null)throw WorkspaceApiException.invalidRequest("Live changes unavailable");
         return liveChanges.command(action,name);
     }
+    JComponent headerActions(){return chat==null?null:chat.headerActions();}
     private void display(java.awt.Component surface,String title){
         if(chatViews==null)return;
         displayed=surface;chatViews.removeAll();
+        if(chat!=null){chat.headerActions().setVisible(surface==chat.component());var row=chat.headerActions().getParent();if(row!=null){row.revalidate();row.repaint();}}
         if(surface!=chat.component()){
             // One quiet header row: the way back, then the current view's name.
             var back=new JButton(WorkbenchIcons.PREVIOUS);back.setName("agent.backToChat");back.setToolTipText("Back to Chat");

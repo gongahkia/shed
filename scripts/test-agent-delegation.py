@@ -14,6 +14,16 @@ from native_fixture import Fixture, UnsafeFixture, checked, digest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+
+def macos_java2d_options():
+    """Same Java 2D pipeline as scripts/shed: OpenGL on macOS unless SHED_JAVA2D_PIPELINE=metal.
+
+    JDK 21's Metal pipeline can stall the EDT when a modal picker opens (docs/MACOS_METAL_PICKER_STALL.md).
+    """
+    if sys.platform != 'darwin' or os.environ.get('SHED_JAVA2D_PIPELINE', '').lower() == 'metal':
+        return []
+    return ['-Dsun.java2d.metal=false']
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--jdk', type=Path, required=True)
@@ -84,7 +94,7 @@ def main():
         for key in ('DISPLAY', 'XAUTHORITY'):
             if os.environ.get(key):
                 desktop_env[key] = os.environ[key]
-        command = [str(jdk / 'bin/java'), '-Djava.awt.headless=false', *(['-Dshed.settings.paintOnly=true'] if args.settings_paint_only else []), *(['-Dshed.settings.profile=true'] if args.settings_profile else []), *(['-Dshed.workbench.contextOnly=true'] if args.workbench_context else []), *(['-Dshed.workbench.readOnly=true'] if args.workbench_readonly else []), *props, '-cp', str(classes) + os.pathsep + str(jar), 'shed.' + probe, str(work), str(project)]
+        command = [str(jdk / 'bin/java'), '-Djava.awt.headless=false', *macos_java2d_options(), *(['-Dshed.settings.paintOnly=true'] if args.settings_paint_only else []), *(['-Dshed.settings.profile=true'] if args.settings_profile else []), *(['-Dshed.workbench.contextOnly=true'] if args.workbench_context else []), *(['-Dshed.workbench.readOnly=true'] if args.workbench_readonly else []), *props, '-cp', str(classes) + os.pathsep + str(jar), 'shed.' + probe, str(work), str(project)]
         report['command'] = command
         with (work / 'stdout.log').open('w') as log:
             process = subprocess.Popen(command, cwd=project, env=desktop_env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)

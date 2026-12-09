@@ -121,6 +121,13 @@ def demo_succeeded(report, loop=False):
     return report.get('exit') == 0 and report.get('result', {}).get('state') in states
 
 
+
+def macos_java2d_options():
+    """Same Java 2D pipeline as scripts/shed: OpenGL on macOS unless SHED_JAVA2D_PIPELINE=metal (docs/MACOS_METAL_PICKER_STALL.md)."""
+    if sys.platform != 'darwin' or os.environ.get('SHED_JAVA2D_PIPELINE', '').strip().lower() == 'metal':
+        return []
+    return ['-Dsun.java2d.metal=false']
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--jdk', type=Path)
@@ -245,7 +252,7 @@ class FormatFixture {
         session.write_text(json.dumps({'fixture': str(f.root), 'jar': str(jar), 'jar_sha256': report['jar_sha256'],
                                        'java': str(jdk / 'bin/java'), 'environment': env}))
         session.chmod(0o600)
-        command = [str(jdk / 'bin/java'), '-Djava.awt.headless=false', *props, '-cp', str(classes) + ':' + str(jar),
+        command = [str(jdk / 'bin/java'), '-Djava.awt.headless=false', *macos_java2d_options(), *props, '-cp', str(classes) + ':' + str(jar),
                    f'shed.{probe}', str(work), str(project)]
         if args.edge_cases:
             command.append('--edge-cases')

@@ -3769,6 +3769,7 @@ public class Texteditor extends JFrame implements KeyListener {
             return;
         }
         System.setProperty("apple.laf.useScreenMenuBar", "true");
+        MacRenderingPipeline.applyDefault();
         ApplicationErrorReporter reporter = new ApplicationErrorReporter();
         reporter.install();
         SwingUtilities.invokeLater(() -> new Texteditor(args, reporter));

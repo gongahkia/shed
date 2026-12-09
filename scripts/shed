@@ -33,6 +33,12 @@ if [ ! -x "$toolchain" ]; then
     exit 1
 fi
 java=$("$toolchain" java) || exit 1
+# JDK 21's Metal pipeline can stall the EDT when a modal picker opens; see
+# docs/MACOS_METAL_PICKER_STALL.md. SHED_JAVA2D_PIPELINE=metal opts back in.
+java2d=
+if [ "$(uname -s)" = Darwin ] && [ "${SHED_JAVA2D_PIPELINE:-}" != metal ]; then
+    java2d=-Dsun.java2d.metal=false
+fi
 archive=
 case "${1:-}" in ctl|delegate|visualize|--*) ;; *)
     if [ "${SHED_CDS:-1}" != 0 ]; then
@@ -47,11 +53,11 @@ case "${1:-}" in ctl|delegate|visualize|--*) ;; *)
 esac
 if [ -n "$archive" ]; then
     if [ "${SHED_STARTUP_PROFILE:-0}" = 1 ]; then
-        exec "$java" -Xshare:auto -XX:+AutoCreateSharedArchive "-XX:SharedArchiveFile=$archive" -Dshed.startup.profile=true -jar "$jar" "$@"
+        exec "$java" $java2d -Xshare:auto -XX:+AutoCreateSharedArchive "-XX:SharedArchiveFile=$archive" -Dshed.startup.profile=true -jar "$jar" "$@"
     fi
-    exec "$java" -Xshare:auto -XX:+AutoCreateSharedArchive "-XX:SharedArchiveFile=$archive" -jar "$jar" "$@"
+    exec "$java" $java2d -Xshare:auto -XX:+AutoCreateSharedArchive "-XX:SharedArchiveFile=$archive" -jar "$jar" "$@"
 fi
 if [ "${SHED_STARTUP_PROFILE:-0}" = 1 ]; then
-    exec "$java" -Dshed.startup.profile=true -jar "$jar" "$@"
+    exec "$java" $java2d -Dshed.startup.profile=true -jar "$jar" "$@"
 fi
-exec "$java" -jar "$jar" "$@"
+exec "$java" $java2d -jar "$jar" "$@"

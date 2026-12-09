@@ -77,7 +77,8 @@ printf '%s\n' "$MODULES" > "$PACKAGE_ROOT/runtime-modules.txt"
 
 "$JPACKAGE" --type app-image --dest "$APP_IMAGE_DIR" --input "$INPUT_DIR" --main-jar "$JAR_NAME" --main-class shed.Texteditor \
   --name "$APP_NAME" --app-version "$VERSION" --vendor Shed --description "Shed text editor" --copyright "Copyright Shed" \
-  --mac-package-identifier dev.shed.app --mac-package-name Shed --icon "$ICON_PATH" --runtime-image "$RUNTIME_DIR"
+  --mac-package-identifier dev.shed.app --mac-package-name Shed --icon "$ICON_PATH" --runtime-image "$RUNTIME_DIR" \
+  --java-options -Dsun.java2d.metal=false
 
 APP_BUNDLE="$APP_IMAGE_DIR/$APP_NAME.app"
 APP_JAR="$APP_BUNDLE/Contents/app/$JAR_NAME"
@@ -88,6 +89,7 @@ INFO_PLIST="$APP_BUNDLE/Contents/Info.plist"
 [[ -x "$RUNTIME_JAVA" ]] || fail "missing bundled Java runtime"
 [[ -f "$INFO_PLIST" ]] || fail "missing app Info.plist"
 plutil -lint "$INFO_PLIST" >/dev/null
+grep -Fx 'java-options=-Dsun.java2d.metal=false' "$APP_BUNDLE/Contents/app/$APP_NAME.cfg" >/dev/null || fail "app launcher is missing the OpenGL pipeline option"
 [[ "$(plutil -extract CFBundleIdentifier raw "$INFO_PLIST")" == "dev.shed.app" ]] || fail "unexpected bundle identifier"
 [[ "$(plutil -extract CFBundleShortVersionString raw "$INFO_PLIST")" == "$VERSION" ]] || fail "unexpected bundle version"
 codesign --force --deep --sign - "$APP_BUNDLE" || fail "ad-hoc app signing failed"

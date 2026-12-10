@@ -187,7 +187,47 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
     private List<AgentUiTarget> unique(List<AgentUiTarget> targets){var map=new LinkedHashMap<String,AgentUiTarget>();for(var target:targets)map.putIfAbsent(target.id(),target);return map.values().stream().limit(4096).toList();}
     private boolean owned(Window window){for(Window owner=window.getOwner();owner!=null;owner=owner.getOwner())if(owner==editor)return true;return false;}
     private static boolean containsFileChooser(Component c){if(c instanceof JFileChooser)return true;if(c instanceof Container p)for(Component child:p.getComponents())if(containsFileChooser(child))return true;return false;}
-    private void add(List<AgentUiTarget> targets,String id,String label,AgentUiPermission permission,AgentUiTarget.Action action){targets.add(new AgentUiTarget("action/"+id,label,editor.getRootPane(),permission,action));}
+    private void add(List<AgentUiTarget> targets,String id,String label,AgentUiPermission permission,AgentUiTarget.Action action){targets.add(new AgentUiTarget("action/"+id,label,editor.getRootPane(),permission,action,()->anchorFor(id)));}
+    /**
+     * Where the agent pointer goes for an action, in root-pane coordinates: the caret for source commands, the tab bar
+     * for buffers, the header button, tool window or Explorer it changes, and the top of the window for commands that
+     * open a palette there. Null falls back to the window centre.
+     */
+    Point anchorFor(String id){
+        var pane=editor.getActivePane();var area=pane!=null&&!pane.isDisposed()&&pane.getTerminalPane()==null?pane.getTextArea():null;
+        if(id.startsWith("find.")||id.equals("replace.open"))return editor.inlineFindBar.isShowing()?centre(editor.inlineFindBar):caret(area);
+        if(id.startsWith("tabs.")||id.equals("buffers.open"))return editor.openEditorsBar!=null&&editor.openEditorsBar.isShowing()?centre(editor.openEditorsBar):caret(area);
+        if(id.equals("explorer.toggle"))return centre(button("Toggle Explorer"));
+        if(id.startsWith("pane.split."))return centre(button("Split and focus"));
+        if(id.equals("preview.open")){Point p=centre(button("Markdown Preview"));return p!=null?p:caret(area);}
+        if(id.equals("pane.close")||id.equals("terminal.close"))return pane==null?null:centre((JComponent)pane.getComponent());
+        if(id.startsWith("files."))return editor.fileExplorer!=null&&editor.fileExplorer.isShowing()?centre(editor.fileExplorer):null;
+        if(id.startsWith("panel.")){
+            for(var tab:ToolWindowHost.Tab.values())if(id.equals("panel."+tab.name().toLowerCase(Locale.ROOT))){var surface=editor.toolWindowHost.agentSurfaces().get(tab);if(surface!=null&&surface.isShowing())return centre(surface);}
+            return null;
+        }
+        if(Set.of("line.open","symbols.open","navigation.back","navigation.forward","source.undo","source.redo","source.save","source.new","source.format","symbol.rename","code.actions","outline.toggle").contains(id)||id.startsWith("completion."))return caret(area);
+        // Palettes and pickers (files, buffers, commands, settings, themes) open near the top of the window.
+        var root=editor.getRootPane();return root.isShowing()?new Point(root.getWidth()/2,Math.min(root.getHeight()/2,WorkbenchStyle.px(72))):null;
+    }
+    private Point caret(JTextArea area){
+        if(area==null||!area.isShowing())return null;
+        try{var view=area.modelToView2D(area.getCaretPosition());var visible=area.getVisibleRect();
+            if(view!=null&&visible.contains(view.getCenterX(),view.getCenterY()))return SwingUtilities.convertPoint(area,new Point((int)view.getCenterX(),(int)view.getCenterY()),editor.getRootPane());
+            return SwingUtilities.convertPoint(area,new Point((int)visible.getCenterX(),(int)visible.getCenterY()),editor.getRootPane());
+        }catch(BadLocationException unavailable){return null;}
+    }
+    private Point centre(Component component){
+        if(component==null||!component.isShowing())return null;
+        return SwingUtilities.convertPoint(component,new Point(component.getWidth()/2,component.getHeight()/2),editor.getRootPane());
+    }
+    private AbstractButton button(String name){return findButton(editor.getRootPane().getContentPane(),name,0);}
+    private static AbstractButton findButton(Component component,String name,int depth){
+        if(depth>16)return null;
+        if(component instanceof AbstractButton button&&component.isShowing()&&(name.equals(button.getToolTipText())||button.getAccessibleContext()!=null&&name.equals(button.getAccessibleContext().getAccessibleName())))return button;
+        if(component instanceof Container parent)for(Component child:parent.getComponents()){var found=findButton(child,name,depth+1);if(found!=null)return found;}
+        return null;
+    }
     private void menu(List<AgentUiTarget> targets,String id,String label,AgentUiPermission permission,PlainKeymap.Action action){add(targets,id,label,permission,v->editor.inputController.performAgentMenuAction(action));}
     private void actions(List<AgentUiTarget> targets){
         menu(targets,"find.open","Find",AgentUiPermission.NAVIGATE,PlainKeymap.Action.FIND);

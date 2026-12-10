@@ -7,8 +7,9 @@ import javax.swing.*;
 import javax.swing.text.JTextComponent;
 
 /** A live semantic target, rebuilt from existing controllers; never a persistent component cache. */
-record AgentUiTarget(String id,String label,JComponent component,AgentUiPermission permission,Action action) {
+record AgentUiTarget(String id,String label,JComponent component,AgentUiPermission permission,Action action,java.util.function.Supplier<Point> anchor) {
     interface Action { void run(String value); }
+    AgentUiTarget(String id,String label,JComponent component,AgentUiPermission permission,Action action){this(id,label,component,permission,action,null);}
     AgentUiTarget {
         if(id==null||!id.matches("[A-Za-z0-9_.:/-]{1,160}")||component==null||permission==null)throw new IllegalArgumentException("Invalid UI target");
     }
@@ -28,6 +29,8 @@ record AgentUiTarget(String id,String label,JComponent component,AgentUiPermissi
         return "surface";
     }
     Point point(int index){
+        // An action shows the agent pointer on the control a person would use for it, not the middle of the window.
+        if(anchor!=null&&index<0){Point p=anchor.get();if(p!=null)return p;}
         if(component instanceof JSplitPane split)return split.getOrientation()==JSplitPane.HORIZONTAL_SPLIT?new Point(split.getDividerLocation()+split.getDividerSize()/2,split.getHeight()/2):new Point(split.getWidth()/2,split.getDividerLocation()+split.getDividerSize()/2);
         if(component instanceof JScrollBar bar){double fraction=(double)(bar.getValue()-bar.getMinimum())/Math.max(1,bar.getMaximum()-bar.getMinimum());return bar.getOrientation()==JScrollBar.VERTICAL?new Point(bar.getWidth()/2,(int)(bar.getHeight()*fraction)+Math.min(12,bar.getHeight()/2)):new Point((int)(bar.getWidth()*fraction)+Math.min(12,bar.getWidth()/2),bar.getHeight()/2);}
         Rectangle bounds=null;

@@ -324,7 +324,7 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
     }
     private void checkActiveSource(boolean write){var buffer=editor.getCurrentBuffer();if(!allowed(buffer))throw fail(WorkspaceApiException.Code.PROJECT_UNAUTHORIZED);if(write&&buffer.getFile()!=null)sourcePolicy.checkPath(root.relativize(checkedPaths.get(buffer.getFile().toPath().toAbsolutePath().normalize())),AgentPolicy.Capability.APPLY);}
     private void folderChange(String value){
-        var request=AgentProjectFolders.parse(value);editor.asyncJobService.submit("agent project folder",token->AgentProjectFolders.apply(root,request,sourcePolicy,()->!token.isCancelled()&&currentPermission(AgentUiPermission.FILES)),(job,result,error)->{if(!current())return;editor.showMessage(error==null?result:"Project folder operation failed: "+error.getMessage());if(editor.fileExplorer!=null)editor.fileExplorer.refreshExternalChanges();});
+        var request=AgentProjectFolders.parse(value);editor.asyncJobService.submit("agent project folder",token->AgentProjectFolders.apply(root,request,sourcePolicy,()->!token.isCancelled()&&currentPermission(AgentUiPermission.FILES)),(job,result,error)->{if(!current())return;editor.showMessage(error==null?result:"Project folder operation failed: "+error.getMessage());if(error==null)revealChange(request.kind().equals("delete")?parentOf(request.path()):request.kind().equals("rename")?request.destination():request.path());else if(editor.fileExplorer!=null)editor.fileExplorer.refreshExternalChanges();});
     }
     private void fileChanges(String value){
         var inputs=EditorProjectChanges.parse(MiniJson.parseStrict(value));
@@ -337,7 +337,17 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
             var proposed=proposals.propose(UUID.randomUUID().toString(),"approved project UI","file changes",inputs);
             if(token.isCancelled()||!currentPermission(AgentUiPermission.FILES))throw fail(WorkspaceApiException.Code.AUTHORIZATION_REVOKED);
             return proposals.apply((String)proposed.get("id"),((Number)proposed.get("revision")).intValue());
-        },(job,result,error)->{if(!current())return;editor.showMessage(error==null?"Project files updated":"Project files could not be updated");if(editor.fileExplorer!=null)editor.treeGitController.showFileTree(root.toString());});
+        },(job,result,error)->{if(!current())return;editor.showMessage(error==null?"Project files updated":"Project files could not be updated");
+            if(error!=null){if(editor.fileExplorer!=null)editor.fileExplorer.refreshExternalChanges();return;}
+            var first=inputs.getFirst();revealChange(first.kind()==WorkspaceProposalService.Kind.DELETE?parentOf(first.document()):first.destination()!=null?first.destination():first.document());});
+    }
+    private static String parentOf(String relative){Path parent=Path.of(relative).getParent();return parent==null?"":parent.toString();}
+    /** Shows a file change the agent made: the Explorer reveals the path and the agent pointer rests on it. */
+    private void revealChange(String relative){
+        var explorer=editor.fileExplorer;if(explorer==null||!explorer.isShowing())return;
+        explorer.refreshExternalChanges();
+        Path path=relative.isEmpty()?root:WorkspacePaths.resolve(root,relative);
+        explorer.reveal(path.toFile(),row->{if(row!=null&&current())presence.glideTo(explorer.tree(),new Point((int)row.getCenterX(),(int)row.getCenterY()),activeAgent,motion(),"writing");});
     }
     private boolean currentPermission(AgentUiPermission permission){try{var task=new java.util.concurrent.FutureTask<Boolean>(() -> current()&&permitted(permission));SwingUtilities.invokeLater(task);return task.get(1,java.util.concurrent.TimeUnit.SECONDS);}catch(Exception unavailable){return false;}}
     @Override public void close(){if(closed)return;closed=true;for(Window window:Window.getWindows())if(window instanceof JDialog dialog&&dialog.isShowing()&&owned(dialog)&&!previousWindows.contains(dialog)&&!Objects.toString(dialog.getName(),"").startsWith("agent.approval"))dialog.dispose();previousWindows.clear();if(editor.getRootPane().getClientProperty(OWNER)==this)editor.getRootPane().putClientProperty(OWNER,null);if(tour!=null){tour.close();tour=null;}session.close();created.clear();dialogPermissions.clear();}

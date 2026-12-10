@@ -79,6 +79,19 @@ final class AgentUiPresentation extends JComponent implements AutoCloseable {
 
     void anchor(Point point) {requireEdt();explicitPoint=new Point(point);}
 
+    /** Moves the agent pointer to a point, marks the activity there briefly, then lets it rest: for changes made outside a ui-* request. */
+    void glideTo(Component control, Point point, String agent, boolean motion, String activity) {
+        requireEdt();showAt(control,point,agent,motion);long started=System.nanoTime();
+        var timer=new javax.swing.Timer(16,null);
+        timer.addActionListener(e->{
+            float elapsed=(System.nanoTime()-started)/1_000_000f;
+            if(target.get()!=control){timer.stop();return;}
+            frame(motion?Math.min(1f,elapsed/360f):1f,false);this.activity(activity,Math.min(1,elapsed/900f));
+            if(elapsed>=(motion?1100:300)){timer.stop();settle();}
+        });
+        timer.start();
+    }
+
     void activity(String value,double phase) {
         requireEdt(); activity=value;setColor(AgentTextPulse.color(component(),AgentTextPulse.role(value))); activityPhase=Math.clamp(phase,0,1); repaint(drawingBounds());
     }

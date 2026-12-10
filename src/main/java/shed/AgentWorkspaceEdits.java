@@ -34,4 +34,18 @@ final class AgentWorkspaceEdits {
         }
         return null;
     }
+
+    /** Null when an agent may create, rename or delete these project paths, otherwise the reason it may not. */
+    static String deniedPaths(List<Path> paths,Path root,java.util.function.Predicate<AgentUiPermission> permitted){
+        if(!permitted.test(AgentUiPermission.FILES))return "The agent may not create, rename or delete files in this session";
+        if(root==null)return "No project is open";
+        Path project=root.toAbsolutePath().normalize();var policy=AgentWorkbenchUi.projectPolicy();
+        for(Path candidate:paths){
+            Path path=candidate.toAbsolutePath().normalize();
+            if(path.equals(project))return "The project folder itself cannot be changed";
+            if(!path.startsWith(project))return "That path is outside the project";
+            try{policy.checkPath(project.relativize(path),AgentPolicy.Capability.APPLY);}catch(WorkspaceApiException blocked){return "That file is protected: "+project.relativize(path);}
+        }
+        return null;
+    }
 }

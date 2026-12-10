@@ -115,8 +115,14 @@ final class FileTreePanel extends JPanel {
                 if (!installingListings) pendingFolderChange = folderMotion.beforeChange(event.getPath(), true);
             }
         });
+        tree.setComponentPopupMenu(new ExplorerFileActions(editor, this).menu());
         tree.addMouseListener(new MouseAdapter() {
             @Override public void mousePressed(MouseEvent event) {
+                // Right-click acts on the row under the pointer, as in other file explorers.
+                if (javax.swing.SwingUtilities.isRightMouseButton(event) || event.isPopupTrigger()) {
+                    int row = tree.getClosestRowForLocation(event.getX(), event.getY());
+                    if (row >= 0 && tree.getRowBounds(row) != null && tree.getRowBounds(row).contains(tree.getRowBounds(row).x, event.getY())) tree.setSelectionRow(row);
+                }
                 FileTreePanel.this.onActivate.run();if(editor.toolWindowHost!=null)editor.toolWindowHost.pauseAgentFollowing();
             }
 
@@ -297,6 +303,30 @@ final class FileTreePanel extends JPanel {
         } finally {
             layer.dispose();
         }
+    }
+
+    JTree tree(){return tree;}
+    java.io.File rootFile(){return model.rootNode().file();}
+    void open(java.io.File file){openFile.accept(file);}
+
+    /**
+     * Selects and scrolls to a file once the tree lists it (listings load in the background), expanding its
+     * folders on the way, then reports the row's bounds in tree coordinates; null if it never appears.
+     */
+    void reveal(java.io.File file,java.util.function.Consumer<java.awt.Rectangle> shown){
+        java.nio.file.Path wanted=file.toPath().toAbsolutePath().normalize();int[] attempts={0};
+        var timer=new javax.swing.Timer(100,null);
+        timer.addActionListener(e->{
+            if(!isDisplayable()||++attempts[0]>40){timer.stop();shown.accept(null);return;}
+            for(int row=0;row<tree.getRowCount();row++){
+                var path=tree.getPathForRow(row);
+                if(!(path.getLastPathComponent() instanceof FileTreeModel.Node node))continue;
+                java.nio.file.Path here=node.file().toPath().toAbsolutePath().normalize();
+                if(here.equals(wanted)){timer.stop();tree.setSelectionRow(row);tree.scrollRowToVisible(row);shown.accept(tree.getRowBounds(row));return;}
+                if(wanted.startsWith(here)&&!tree.isExpanded(path)){tree.expandPath(path);return;}
+            }
+        });
+        timer.setInitialDelay(0);timer.start();
     }
 
     void focusTree() {

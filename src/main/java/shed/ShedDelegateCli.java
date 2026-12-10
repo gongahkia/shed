@@ -23,6 +23,12 @@ final class ShedDelegateCli {
         if(task.isBlank()||task.length()>4096)throw new IllegalArgumentException("Use a bounded task description");
         new AgentDelegation().request("validate",agent,task);
         Path descriptor=connect==null?Path.of((String)ShedVisualize.launch(project,agent,true).get("descriptor")):Path.of(connect);
+        String id=awaitApproval(descriptor,agent,task);
+        System.out.println(MiniJson.stringify(Map.of("schemaVersion",1,"state","active","descriptor",descriptor.toAbsolutePath().toString(),"delegationId",id,
+            "environment",Map.of("SHED_CONTROL",descriptor.toAbsolutePath().toString(),"SHED_DELEGATION",id),"instructions",AgentTaskInstructions.prompt(task,agent))));
+    }
+    /** Asks the window for a control session and waits up to 110 seconds for the human; returns the approved session id. */
+    static String awaitApproval(Path descriptor,String agent,String task)throws IOException,InterruptedException {
         var identity=WorkspaceStatusAttachment.Descriptor.read(descriptor);Path key=descriptor.resolveSibling("status-"+identity.attachmentId()+".key");
         String id=UUID.randomUUID().toString();Map<String,Object> status;
         try(var c=WorkspaceBridgeClient.control(descriptor,key)) { status=call(c,identity,"request",id,agent,task); }
@@ -31,8 +37,7 @@ final class ShedDelegateCli {
             Thread.sleep(300);try(var c=WorkspaceBridgeClient.control(descriptor,key)){status=call(c,identity,"status",id,"","");}
         }
         if(!"active".equals(status.get("state")))throw new WorkspaceApiException(WorkspaceApiException.Code.AUTHORIZATION_REVOKED,"Delegation was not approved or could not become ready");
-        System.out.println(MiniJson.stringify(Map.of("schemaVersion",1,"state","active","descriptor",descriptor.toAbsolutePath().toString(),"delegationId",id,
-            "environment",Map.of("SHED_CONTROL",descriptor.toAbsolutePath().toString(),"SHED_DELEGATION",id),"instructions",AgentTaskInstructions.prompt(task,agent))));
+        return id;
     }
     private static Map<String,Object> call(WorkspaceBridgeClient c,WorkspaceStatusAttachment.Descriptor d,String action,String id,String agent,String task)throws IOException {
         var reply=ShedControlCli.result(c.exchange(ShedControlCli.request("editor/delegation",Map.of("schemaVersion",1,"instanceId",d.instanceId(),"windowId",d.windowId(),"projectId",d.projectId(),"action",action,"requestId",id,"agent",agent,"task",task))));

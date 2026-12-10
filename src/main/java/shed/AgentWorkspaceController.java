@@ -156,7 +156,7 @@ final class AgentWorkspaceController implements AutoCloseable {
                 if (live != null && !live.disposed.get()) SwingUtilities.invokeLater(() -> {
                     var controller = owner.get();
                     if (controller != null && !controller.disposed.get() && controller.active == server) {
-                        controller.editor.takeBackAgentControl(); controller.active = null; controller.status = "Agent API attachment has stopped or expired.";
+                        controller.editor.takeBackAgentControl(); controller.active = null; controller.editor.terminalAgentAccess.attachmentChanged(null); controller.status = "Agent API attachment has stopped or expired.";
                     }
                 });
             });
@@ -172,6 +172,7 @@ final class AgentWorkspaceController implements AutoCloseable {
                 status = "Agent API could not start. Check local diagnostics and owner-only session directory permissions.";
             } else {
                 active = server;
+                if (server.controlEnabled()) editor.terminalAgentAccess.attachmentChanged(server);
                 if (statusOnly || metadataMode) {
                     applicationStatus = server.statusApplication();
                     if (applicationReady) applicationStatus.ready();
@@ -310,7 +311,7 @@ final class AgentWorkspaceController implements AutoCloseable {
         stopping = true;
         generation.incrementAndGet();
         if (startingJob >= 0) editor.asyncJobService.cancel(startingJob);
-        startingJob = -1; active = null;
+        startingJob = -1; active = null; editor.terminalAgentAccess.attachmentChanged(null);
         if (editor.agentNavigationInteraction != null) { editor.agentNavigationInteraction.close(); editor.agentNavigationInteraction = null; }
         for (WorkspaceBridgeServer server : owned) release(server);
         status = owned.isEmpty() ? "Agent API is stopped; no listener is running."

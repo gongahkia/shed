@@ -242,7 +242,20 @@ final class TerminalController {
     private PtyTerminalPane startPty(File directory, List<String> command, TerminalLinkResolver.SourcePathMapper mapper,
                                      Map<String, String> environment) throws IOException {
         return PtyTerminalPane.open(directory, editor.configManager, editor.resolveTerminalFont(), command, this::openTerminalLink,
-            mapper, environment);
+            mapper, withAgentAccess(environment));
+    }
+
+    /** A coding CLI started here can ask to control this window (TerminalAgentAccess); the launch's own environment wins. */
+    private Map<String, String> withAgentAccess(Map<String, String> environment) {
+        var access = editor.terminalAgentAccess.environment();
+        var merged = new java.util.LinkedHashMap<>(access);
+        if (environment != null) merged.putAll(environment);
+        // Keep `shed` reachable when the launch sets its own PATH (e.g. a toolchain).
+        if (access.containsKey("PATH") && environment != null && environment.containsKey("PATH")) {
+            String bin = access.get("PATH").split(java.util.regex.Pattern.quote(java.io.File.pathSeparator), 2)[0];
+            merged.put("PATH", bin + java.io.File.pathSeparator + environment.get("PATH"));
+        }
+        return merged;
     }
 
     private static String workbenchTitle(TerminalLaunch launch) {
@@ -404,7 +417,7 @@ final class TerminalController {
 
     private void installRestoredTerminal(EditorPane pane, File workingDirectory) throws IOException {
         PtyTerminalPane terminalPane = PtyTerminalPane.open(workingDirectory, editor.configManager, editor.resolveTerminalFont(),
-            ShellCommand.interactiveCommand(), this::openTerminalLink);
+            ShellCommand.interactiveCommand(), this::openTerminalLink, null, withAgentAccess(Map.of()));
         FileBuffer terminalBuffer = FileBuffer.createScratch(nextTerminalTitle("Terminal"), "");
         editor.buffers.add(terminalBuffer);
         pane.setBuffer(terminalBuffer);

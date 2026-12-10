@@ -24,14 +24,25 @@ final class ShedControlCli {
                 else throw new IllegalArgumentException();
             }
             if(command==null) throw new IllegalArgumentException();
+            String window=System.getenv(TerminalAgentAccess.WINDOW);
+            if(command.equals("help")){if(path!=null||!options.isEmpty())throw new IllegalArgumentException();out.print(window==null||window.isBlank()?HELP:AgentTaskInstructions.terminalHelp());out.flush();return 0;}
             String endpoint=options.remove("--connect");
             if(endpoint==null) endpoint=System.getenv("SHED_CONTROL");
+            // In one of Shed's own terminals, SHED_WINDOW names that window's control attachment and any approved session.
+            Path windowPointer=(endpoint==null||endpoint.isBlank())&&window!=null&&!window.isBlank()?Path.of(window):null;
+            if(windowPointer!=null){
+                try{endpoint=TerminalAgentAccess.descriptor(windowPointer).toString();}
+                catch(IOException|RuntimeException unavailable){out.println(WorkspaceRpc.error("ctl",-32000,"This Shed window is not accepting agents yet",Map.of("code","UNAVAILABLE","outcome","rejected","hint","Open a project in Shed, check that Settings > Agents in the terminal can ask for control is on, then open a new terminal.")));return 69;}
+            }
             if(endpoint==null || endpoint.isBlank()) throw new IllegalArgumentException();
+            if(command.equals("attach")) return attach(Path.of(endpoint),windowPointer,path,options,input,out);
             Path descriptor=Path.of(endpoint); var identity=WorkspaceStatusAttachment.Descriptor.read(descriptor);
             String key=options.remove("--credential");
             Path credential=key==null?descriptor.resolveSibling("status-"+identity.attachmentId()+".key"):Path.of(key);
             try(var client=WorkspaceBridgeClient.control(descriptor,credential)) {
-                String delegation=options.remove("--delegation");if(delegation==null)delegation=System.getenv("SHED_DELEGATION");client.delegation(delegation);
+                String delegation=options.remove("--delegation");if(delegation==null)delegation=System.getenv("SHED_DELEGATION");
+                String windowSession=windowPointer==null?null:windowSession(windowPointer);if(delegation==null)delegation=windowSession;client.delegation(delegation);
+                if(windowSession!=null&&Set.of("session-status","session-finish").contains(command))options.putIfAbsent("--request-id",windowSession);
                 if(ShedWorkbenchCli.COMMANDS.contains(command)){mutationSent=!ShedWorkbenchCli.readonly(command);return ShedWorkbenchCli.run(client,identity,command,path,options,input,out);}
                 if(Set.of("session-request","session-status","session-finish").contains(command)) {
                     if(path!=null)throw new IllegalArgumentException();String id=required(options,"--request-id"),agent="",task="";
@@ -39,6 +50,10 @@ final class ShedControlCli {
                     if(command.equals("session-finish") && options.containsKey("--task-file")){String file=required(options,"--task-file");task=WorkspaceFrames.decode(file.equals("-")?input.readNBytes(4097):boundedFile(Path.of(file),4096));}
                     if(!id.matches("[A-Za-z0-9_-]{1,64}")||!options.isEmpty())throw new IllegalArgumentException();
                     mutationSent=!command.equals("session-status");
+                    if(command.equals("session-finish")&&windowPointer!=null&&id.equals(windowSession)){
+                        int status=emit(client.exchange(request("editor/delegation",Map.of("schemaVersion",1,"instanceId",identity.instanceId(),"windowId",identity.windowId(),"projectId",identity.projectId(),"action","finish","requestId",id,"agent",agent,"task",task))),out);
+                        if(status==0)Files.deleteIfExists(TerminalAgentAccess.delegationFile(windowPointer));return status;
+                    }
                     return emit(client.exchange(request("editor/delegation",Map.of("schemaVersion",1,"instanceId",identity.instanceId(),"windowId",identity.windowId(),"projectId",identity.projectId(),"action",command.substring(8),"requestId",id,"agent",agent,"task",task))),out);
                 }
                 if (command.equals("sync")) {
@@ -190,10 +205,37 @@ final class ShedControlCli {
             boolean unknown=mutationSent && Set.of(WorkspaceApiException.Code.TIMEOUT,WorkspaceApiException.Code.SESSION_INVALID,WorkspaceApiException.Code.SESSION_EXPIRED,WorkspaceApiException.Code.OUTCOME_UNKNOWN).contains(failure.code());
             out.println(WorkspaceRpc.error("ctl",-32000,"Control request failed",Map.of("code",unknown?"OUTCOME_UNKNOWN":failure.code().name(),"outcome",unknown?"unknown":"rejected")));return unknown?79:65;
         } catch(IllegalArgumentException invalid) {
-            out.println(WorkspaceRpc.error("ctl",-32602,"Usage: shed ctl --connect <descriptor> state|sync|open <path>|read|read-file|intent|activity|activity-state|progress|cancel|propose|propose-files|replace|diagnostics|feedback|preview|preview-state|preview-capture|watch|watch-state|watch-stop|follow|pause|session-request|session-status|session-finish|terminal-run|terminal-status|terminal-cancel|ui-actions|ui-state|ui-action|ui-text|ui-targets|ui-inspect|ui-do|ui-run|ui-click|ui-double-click|ui-context|ui-hover|ui-type|ui-key|ui-scroll|ui-select|ui-drag|ui-read|ui-copy|ui-paste|ui-wait|ui-sequence [options]",Map.of("code","INVALID_REQUEST")));return 64;
+            out.println(WorkspaceRpc.error("ctl",-32602,"Usage: shed ctl help (start here) | shed ctl --connect <descriptor> attach|state|sync|open <path>|read|read-file|intent|activity|activity-state|progress|cancel|propose|propose-files|replace|diagnostics|feedback|preview|preview-state|preview-capture|watch|watch-state|watch-stop|follow|pause|session-request|session-status|session-finish|terminal-run|terminal-status|terminal-cancel|ui-actions|ui-state|ui-action|ui-text|ui-targets|ui-inspect|ui-do|ui-run|ui-click|ui-double-click|ui-context|ui-hover|ui-type|ui-key|ui-scroll|ui-select|ui-drag|ui-read|ui-copy|ui-paste|ui-wait|ui-sequence [options]",Map.of("code","INVALID_REQUEST")));return 64;
         } catch(IOException failure) {
             out.println(WorkspaceRpc.error("ctl",-32000,"Control connection or input unavailable",Map.of("code",mutationSent?"OUTCOME_UNKNOWN":"TRANSPORT_ERROR","outcome",mutationSent?"unknown":"rejected")));return mutationSent?79:74;
         }
+    }
+    static final String HELP="""
+        Shed is an editor that coding agents can drive visibly: the human watches files open, reads highlight and edits replay.
+        From one of Shed's own terminals: run `shed ctl help` there for step-by-step instructions (`shed ctl attach` asks the human for control).
+        From any other terminal: `shed delegate <project> --agent <name> --task-file -` opens the project in Shed, asks the human to approve, and prints the full instructions and environment once approved.
+        Every command: shed ctl [--connect <descriptor>] <command> ...; SHED_CONTROL and SHED_DELEGATION select the window and session.
+        """;
+    /** Asks this terminal's window for control, waits for the human, then remembers the session for later commands in this terminal. */
+    private static int attach(Path descriptor,Path windowPointer,String path,Map<String,String> options,InputStream input,PrintWriter out)throws IOException {
+        if(windowPointer==null)throw new IllegalArgumentException(); // outside Shed's terminals, use `shed delegate`
+        String agent=required(options,"--agent"),file=required(options,"--task-file");
+        if(path!=null||!options.isEmpty())throw new IllegalArgumentException();
+        String task=WorkspaceFrames.decode(file.equals("-")?input.readNBytes(4097):boundedFile(Path.of(file),4096));
+        if(task.isBlank()||task.length()>4096||agent.isBlank()||agent.length()>40||agent.codePoints().anyMatch(Character::isISOControl))throw new IllegalArgumentException();
+        new AgentDelegation().request("validate",agent,task);
+        String id;
+        try{id=ShedDelegateCli.awaitApproval(descriptor,agent,task);}
+        catch(WorkspaceApiException declined){out.println(WorkspaceRpc.error("ctl",-32000,"The human did not approve control, or approval timed out",Map.of("code",declined.code().name(),"outcome","rejected")));return 65;}
+        catch(InterruptedException stopped){Thread.currentThread().interrupt();out.println(WorkspaceRpc.error("ctl",-32000,"Stopped while waiting for approval",Map.of("code","CANCELLED","outcome","unknown")));return 79;}
+        Path session=TerminalAgentAccess.delegationFile(windowPointer);Files.deleteIfExists(session);
+        PrivateWorkspaceFiles.create(session.getParent(),session.getFileName().toString(),id.getBytes(StandardCharsets.UTF_8));
+        out.println(MiniJson.stringify(Map.of("schemaVersion",1,"state","active","agent",agent,"instructions",AgentTaskInstructions.terminalPrompt(task,agent))));
+        return out.checkError()?74:0;
+    }
+    private static String windowSession(Path pointer){
+        try{Path file=TerminalAgentAccess.delegationFile(pointer);return Files.exists(file,LinkOption.NOFOLLOW_LINKS)?new String(PrivateWorkspaceFiles.read(file,128),StandardCharsets.UTF_8).trim():null;}
+        catch(IOException|RuntimeException unreadable){return null;}
     }
     static byte[] boundedFile(Path path,int maximum) throws IOException {
         try(var stream=Files.newInputStream(path)){byte[] bytes=stream.readNBytes(maximum+1);if(bytes.length>maximum)throw new IllegalArgumentException();return bytes;}

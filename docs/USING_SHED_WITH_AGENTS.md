@@ -4,6 +4,21 @@
 
 Shed has no built-in chat (it was removed on 10 December 2026). Talk to your coding CLI (Codex, Claude Code, OpenCode or another) where you already use it, and ask it to use Shed. Shed is the surface the agent works in: you approve control once, then watch it open, read and edit the real files, and take control back at any time with **Take Back Control** (Ctrl+Shift+Esc). **View → Agent Changes…** shows what it changed and opens Review.
 
+### From Shed's own terminal
+
+Open a terminal in Shed (`:terminal`), start your CLI there (`codex`, `claude`, `opencode`), and say "use Shed". The agent can find out how by itself: every Shed terminal has a `shed` command and `SHED_WINDOW`, which names the window the terminal belongs to.
+
+```sh
+shed ctl help                                                     # step-by-step instructions for the agent
+printf '%s\n' 'Turn on format on save' | shed ctl attach --agent Codex --task-file -
+shed ctl ui-targets                                               # after you approve; no environment to copy
+shed ctl session-finish --task-file - <<< 'Turned on format on save.'
+```
+
+`attach` shows the usual approval prompt in that window and waits up to two minutes. Nothing is granted until you click **Allow Control**, and **Take Back Control** works as always. After approval, later `shed ctl` commands in the same terminal use the approved session automatically (it is kept in an owner-only file next to the window's pointer and removed by `session-finish`). Opening a terminal starts the window's authenticated control listener if it is not already running. Turn this off with **Settings → Agents in the terminal can ask for control** (`agent.terminal.attach = false`); it applies to terminals opened afterwards. Outside Shed's terminals `shed ctl help` explains `shed delegate` instead.
+
+Status: verified locally by unit tests and the build (10 December 2026). Not yet run end to end on screen, and not yet user-approved.
+
 To start a CLI on a one-off task from inside Shed, use `:agent task` (Delegate Task). It starts the CLI with Shed's instructions and the same approval prompt.
 
 Reads performed through the instructed `ctl read <path>` open and highlight the real file. Ordinary writes use the existing watcher and animations. Agent instruction compliance still matters: ordinary filesystem reads cannot be inferred by the watcher. Native tool permissions and login remain those of the CLI; Shed adds no permission-bypass flags.

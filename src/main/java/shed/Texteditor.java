@@ -292,6 +292,7 @@ public class Texteditor extends JFrame implements KeyListener {
     void ownAgentSession(AgentSessionService session) { agentWorkspaceController.ownSession(session); }
 
     AgentDelegationController agentDelegation(){return agentDelegationController;}
+    final TerminalAgentAccess terminalAgentAccess=new TerminalAgentAccess(this);
     boolean canDelegateWindow(){return !closingDown&&!stagedStartupPending&&!reloadPromptActive&&!formatOnSaveController.busy()&&buffers.stream().noneMatch(FileBuffer::isModified);}
     void takeBackAgentControl(){if(agentDelegationController!=null)agentDelegationController.takeBack();}
     boolean agentApprovalRequired(){return agentDelegationController!=null&&agentDelegationController.lease.approvalRequired();}
@@ -516,6 +517,7 @@ public class Texteditor extends JFrame implements KeyListener {
             @Override public void windowClosed(java.awt.event.WindowEvent event) {
                 if (focusModeController != null) focusModeController.close();
                 if (agentDelegationController != null) agentDelegationController.close();
+                terminalAgentAccess.close();
                 if (toolWindowHost != null) toolWindowHost.close();
                 workspaceDocumentSource.close(); agentWorkspaceController.close(); inlineCompletionController.close();
             }
@@ -3693,6 +3695,7 @@ public class Texteditor extends JFrame implements KeyListener {
         if (workspaceDocumentSource != null) workspaceDocumentSource.close();
         if (agentDelegationController != null) agentDelegationController.close();
         if (agentWorkspaceController != null) agentWorkspaceController.close();
+        terminalAgentAccess.close();
         if (windowPlacementStore != null) windowPlacementStore.save(this);
         disposeMarkdownPreviews();
         if (recoverySnapshotTimer != null) {

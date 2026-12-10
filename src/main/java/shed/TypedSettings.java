@@ -215,7 +215,7 @@ final class TypedSettings {
         if (key.startsWith("session.")) {
             return "Session";
         }
-        if (key.startsWith("terminal.")) {
+        if (key.startsWith("terminal.") || key.equals("agent.terminal.attach")) {
             return "Terminal";
         }
         if (key.startsWith("snippets.")) {

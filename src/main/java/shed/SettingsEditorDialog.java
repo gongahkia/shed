@@ -458,6 +458,7 @@ final class SettingsEditorDialog extends JDialog {
             case "ui.font.size" -> "Interface font size";
             case "ui.zoom" -> "Interface scale";
             case "ui.reduce.motion" -> "Reduce motion";
+            case "agent.terminal.attach" -> "Agents in the terminal can ask for control";
             case "ui.density" -> "Interface density";
             case "ui.outline.visible" -> "Open Outline on startup";
             case "keymap.profile" -> "Keyboard profile";

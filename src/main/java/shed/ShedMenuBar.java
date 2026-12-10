@@ -51,6 +51,8 @@ final class ShedMenuBar {
             public void menuDeselected(javax.swing.event.MenuEvent event) { }
             public void menuCanceled(javax.swing.event.MenuEvent event) { }
         });
+        // Switching the project ends an agent session; agents never drive it.
+        workspace.putClientProperty("shed.agent.disabled", true);
         file.add(workspace);
         item(file, "Local History…", -1, 0, () -> LocalHistoryDialog.showFor(editor));
         item(file, "Git Diff…", -1, 0, () -> command("git diff"));
@@ -111,7 +113,7 @@ final class ShedMenuBar {
         view.add(panes);
         JMenu tools = new JMenu("Tool Windows");
         for (ToolWindowHost.Tab tab : ToolWindowHost.Tab.values()) {
-            item(tools, ToolWindowHost.title(tab), -1, 0, () -> editor.showToolWindow(tab));
+            item(tools, ToolWindowHost.title(tab), -1, 0, () -> editor.showToolWindow(tab), ToolWindowHost.agentPermission(tab));
         }
         item(tools, "Terminal", -1, 0, () -> show(editor.terminalController.openWorkbenchTerminal(false)));
         item(tools, "Terminal Pop-out", -1, 0, () -> show(editor.terminalController.openWorkbenchTerminal(true)));
@@ -123,7 +125,7 @@ final class ShedMenuBar {
         item(view, "Tasks", -1, 0, () -> editor.showToolWindow(ToolWindowHost.Tab.TASKS));
         item(view, "Tests", -1, 0, () -> editor.showToolWindow(ToolWindowHost.Tab.TESTS));
         dockToggle(view,"Agent Changes…",ToolWindowHost.Tab.AGENT);
-        var inline=new javax.swing.JCheckBoxMenuItem("Inline Code Suggestions");inline.setName("editor.inlineSuggestions");inline.setSelected(Boolean.parseBoolean(editor.configManager.get("ai.completion.enabled","false")));inline.setToolTipText("Opt in to bounded source context through OpenCode. Tab accepts; Ctrl/Command+Right accepts a word; Escape dismisses.");
+        var inline=new javax.swing.JCheckBoxMenuItem("Inline Code Suggestions");inline.setName("editor.inlineSuggestions");inline.putClientProperty(AgentUiTargets.PERMISSION,agentPermission("Inline Code Suggestions"));inline.setSelected(Boolean.parseBoolean(editor.configManager.get("ai.completion.enabled","false")));inline.setToolTipText("Opt in to bounded source context through OpenCode. Tab accepts; Ctrl/Command+Right accepts a word; Escape dismisses.");
         inline.addActionListener(e->{if(!editor.agentOwnsEditor())show(editor.setAiCompletionEnabled(inline.isSelected()));inline.setSelected(Boolean.parseBoolean(editor.configManager.get("ai.completion.enabled","false")));});view.add(inline);
         view.addMenuListener(new javax.swing.event.MenuListener(){public void menuSelected(javax.swing.event.MenuEvent e){inline.setSelected(Boolean.parseBoolean(editor.configManager.get("ai.completion.enabled","false")));}public void menuDeselected(javax.swing.event.MenuEvent e){}public void menuCanceled(javax.swing.event.MenuEvent e){}});
 
@@ -156,11 +158,28 @@ final class ShedMenuBar {
         return menu;
     }
 
+    /**
+     * What an agent needs for a menu command. Kept in step with the agent actions in AgentWorkbenchUi:
+     * the same command needs the same permission however the agent reaches it.
+     */
+    static AgentUiPermission agentPermission(String label) {
+        return switch (label) {
+            case "Settings…", "Keyboard Shortcuts…", "Toggle Open Editors", "Toggle Minimap", "Inline Code Suggestions" -> AgentUiPermission.APPEARANCE;
+            case "New File", "Save", "Undo", "Redo", "Cut", "Paste", "Replace…", "Replace in Files…", "Close Buffer", "Local History…" -> AgentUiPermission.EDIT;
+            case "Save As…" -> AgentUiPermission.FILES;
+            case "Git Diff…", "Source Control…" -> AgentUiPermission.VCS;
+            case "Terminal", "Terminal Pop-out", "New Terminal", "Tasks", "Tests", "Command Palette…" -> AgentUiPermission.TOOLS;
+            default -> AgentUiPermission.NAVIGATE;
+        };
+    }
+
     private void item(JMenu menu, String label, int key, int modifiers, Runnable run) {
+        item(menu, label, key, modifiers, run, agentPermission(label));
+    }
+
+    private void item(JMenu menu, String label, int key, int modifiers, Runnable run, AgentUiPermission permission) {
         JMenuItem item = new JMenuItem(label);
         item.setName("menu."+AgentUiTargets.slug(menu.getText())+"."+AgentUiTargets.slug(label));
-        AgentUiPermission permission=label.equals("Settings…")||label.equals("Keyboard Shortcuts…")?AgentUiPermission.APPEARANCE:
-            java.util.Set.of("Save","Save As…","New File","Undo","Redo","Cut","Paste","Replace…","Close Buffer").contains(label)?AgentUiPermission.EDIT:AgentUiPermission.NAVIGATE;
         Runnable agentAction=run;
         if(label.equals("Open File…"))agentAction=()->show(editor.treeGitController.showAgentFileFinder(editor.workspaceController.activeRoot(),editor::agentOwnsEditor));
         if(label.equals("Recent Files…")||label.equals("Open Folder…")||label.equals("Quit Shed")||label.equals("Cut")||label.equals("Paste")||label.equals("Copy"))item.putClientProperty("shed.agent.disabled",true);

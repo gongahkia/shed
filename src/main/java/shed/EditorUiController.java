@@ -615,6 +615,7 @@ final class EditorUiController {
         JMenuItem cut = editorContextItem(menu, "Cut", () -> runEditorContextClipboard(textArea, KeyEvent.VK_X));
         JMenuItem copy = editorContextItem(menu, "Copy", () -> runEditorContextClipboard(textArea, KeyEvent.VK_C));
         JMenuItem paste = editorContextItem(menu, "Paste", () -> runEditorContextClipboard(textArea, KeyEvent.VK_V));
+        for (JMenuItem changing : List.of(undo, redo, cut, paste)) changing.putClientProperty(AgentUiTargets.PERMISSION, AgentUiPermission.EDIT);
         menu.addSeparator();
         JMenuItem selectAll = editorContextItem(menu, "Select All", () -> {
             editor.clearExtraCursors();

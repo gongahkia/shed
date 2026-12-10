@@ -496,6 +496,11 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         if (!editor.goyoModeEnabled) showTab(tab);
     }
 
+    /** What an agent needs to open a tool window; the menu, palette and agent actions all use this. */
+    static AgentUiPermission agentPermission(Tab tab) {
+        return switch (tab) { case DEBUG, TASKS, TESTS -> AgentUiPermission.TOOLS; case GIT -> AgentUiPermission.VCS; case REPLACE -> AgentUiPermission.EDIT; default -> AgentUiPermission.NAVIGATE; };
+    }
+
     static String title(Tab tab) {
         return switch (tab) { case GIT -> "Source Control"; case DEBUG -> "Debug"; case TASKS -> "Tasks"; case TESTS -> "Tests"; case PROBLEMS -> "Problems"; case REPLACE -> "Replace in Files"; case SEARCH -> "Find in Files"; case LANGUAGE -> "Language Services"; case QUICKFIX -> "Results"; case AGENT -> "Agent"; };
     }

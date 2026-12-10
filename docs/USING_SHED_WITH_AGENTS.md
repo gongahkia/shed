@@ -19,6 +19,8 @@ shed ctl session-finish --task-file - <<< 'Turned on format on save.'
 
 Status: verified locally by unit tests and the build (10 December 2026). Not yet run end to end on screen, and not yet user-approved.
 
+Once attached, an agent can also change a setting in one step with `shed ctl set <key> <value>` (you watch Settings open and the value change), type into a running terminal and press keys there (answer a prompt, press Ctrl-C), rename a symbol, format a file or run code actions through Shed's preview, and create, rename or delete files from the Explorer's right-click menu. See [workbench control](AGENT_WORKBENCH_CONTROL.md#surfaces-and-workflows).
+
 To start a CLI on a one-off task from inside Shed, use `:agent task` (Delegate Task). It starts the CLI with Shed's instructions and the same approval prompt.
 
 Reads performed through the instructed `ctl read <path>` open and highlight the real file. Ordinary writes use the existing watcher and animations. Agent instruction compliance still matters: ordinary filesystem reads cannot be inferred by the watcher. Native tool permissions and login remain those of the CLI; Shed adds no permission-bypass flags.

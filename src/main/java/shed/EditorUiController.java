@@ -622,6 +622,11 @@ final class EditorUiController {
             textArea.selectAll();
         });
         menu.addSeparator();
+        // Same commands as :lsp rename, :format and :lsp codeaction; each opens Shed's own review before changing files.
+        JMenuItem rename = editorContextItem(menu, "Rename Symbol…", () -> editor.showMessage(editor.lspRename("")));
+        JMenuItem format = editorContextItem(menu, "Format Document", () -> editor.showMessage(editor.formatCurrentBuffer()));
+        JMenuItem codeActions = editorContextItem(menu, "Code Actions…", () -> editor.showMessage(editor.lspCodeActions("")));
+        for (JMenuItem changing : List.of(rename, format, codeActions)) changing.putClientProperty(AgentUiTargets.PERMISSION, AgentUiPermission.EDIT);
         var symbolActions = new SymbolMenuItems(textArea, menu);
         menu.addPopupMenuListener(new PopupMenuListener() {
             @Override public void popupMenuWillBecomeVisible(PopupMenuEvent event) {
@@ -638,6 +643,10 @@ final class EditorUiController {
                 copy.setEnabled(selected);
                 paste.setEnabled(editable && (agent||clipboardContainsText()));
                 selectAll.setEnabled(textArea.getDocument().getLength() > 0);
+                boolean source = pane != null && pane.getBuffer() != null && pane.getBuffer().hasFilePath() && !pane.getBuffer().isLargeFile();
+                rename.setEnabled(editable && source);
+                format.setEnabled(editable && source);
+                codeActions.setEnabled(editable && source);
                 symbolActions.update(pane);
                 applyUiTheme(menu);
             }

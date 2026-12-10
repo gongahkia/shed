@@ -66,6 +66,7 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         if(target.id().startsWith("completion/")||target.id().startsWith("action/completion."))checkActiveSource(target.id().equals("action/completion.accept"));
         if(target.id().startsWith("action/")&&Set.of("find.open","find.next","find.previous","replace.open","line.open","symbols.open","source.undo","source.redo","preview.open").contains(target.id().substring(7)))checkActiveSource(false);
         if(target.component() instanceof JMenuItem item&&Set.of("Find…","Replace…","Undo","Redo","Save","Save As…").contains(item.getText()))checkActiveSource(false);
+        if(target.component() instanceof JMenuItem item&&Set.of("Rename Symbol…","Format Document","Code Actions…").contains(item.getText()))checkActiveSource(true);
         var pane=pane(target.component());if(pane!=null){if(!allowed(pane.getBuffer())||pane.getBuffer().isLargeFile()||pane.getTerminalPane()!=null)throw fail(WorkspaceApiException.Code.PROJECT_UNAUTHORIZED);
             if(kind.equals("paste")&&!permitted(AgentUiPermission.EDIT))throw fail(WorkspaceApiException.Code.PERMISSION_DENIED);
         }
@@ -223,6 +224,9 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         add(targets,"preview.open","Open Markdown preview",AgentUiPermission.NAVIGATE,v->{checkActiveSource(false);editor.showMessage(editor.markdownController.openPreviewForAgent());});
         add(targets,"terminal.new","New project terminal",AgentUiPermission.TOOLS,v->editor.showMessage(editor.terminalController.openProjectTerminal(root)));
         add(targets,"terminal.close","Close terminal",AgentUiPermission.TOOLS,v->{if(editor.getActivePane().getTerminalPane()==null)throw fail(WorkspaceApiException.Code.UNSUPPORTED);if(!checkedPaths.containsKey(editor.getActivePane().getTerminalPane().getWorkingDirectory().toPath().toAbsolutePath().normalize()))throw fail(WorkspaceApiException.Code.PROJECT_UNAUTHORIZED);editor.closeTerminalSession(editor.getCurrentBuffer());});
+        add(targets,"symbol.rename","Rename symbol at the caret",AgentUiPermission.EDIT,v->{checkActiveSource(true);editor.showMessage(editor.lspRename(v));});
+        add(targets,"source.format","Format document",AgentUiPermission.EDIT,v->{checkActiveSource(true);formatVisibly();});
+        add(targets,"code.actions","Code actions at the caret",AgentUiPermission.EDIT,v->{checkActiveSource(true);editor.showMessage(editor.lspCodeActions(v));});
         add(targets,"settings.open","Settings",AgentUiPermission.APPEARANCE,v->editor.showMessage(editor.showSettingsInspector()));
         add(targets,"themes.open","Theme gallery",AgentUiPermission.APPEARANCE,v->editor.showMessage(editor.showThemes()));
         add(targets,"focus.toggle","Focus mode",AgentUiPermission.NAVIGATE,v->editor.showMessage(editor.focusModeController.handleFocusCommand("toggle")));
@@ -302,6 +306,21 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         prompt.onPrimary(()->{if(field.getText().isBlank())return "Enter a project-relative path.";chosen[0]=field.getText().trim();return null;});
         prompt.open(editor,460,170);
         return chosen[0];
+    }
+    /** Formats the active file and shows the changed lines as the agent's edit, as it would show a typed edit. */
+    private void formatVisibly(){
+        var pane=editor.getActivePane();var buffer=pane.getBuffer();String before=buffer.getContent();long revision=buffer.documentRevision();
+        editor.showMessage(editor.formatCurrentBuffer());
+        // Language-server and external formatters finish asynchronously; mark the change once it lands.
+        var watch=new javax.swing.Timer(120,null);long until=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        watch.addActionListener(e->{
+            if(!current()||pane.isDisposed()||pane.getBuffer()!=buffer||System.nanoTime()>until){watch.stop();return;}
+            if(buffer.documentRevision()==revision)return;
+            watch.stop();String after=buffer.getContent();int start=0;while(start<Math.min(before.length(),after.length())&&before.charAt(start)==after.charAt(start))start++;
+            int endBefore=before.length(),endAfter=after.length();while(endBefore>start&&endAfter>start&&before.charAt(endBefore-1)==after.charAt(endAfter-1)){endBefore--;endAfter--;}
+            if(endAfter>start){pane.agentPresentation().showApplied(start,endAfter);pane.agentPresentation().setAgentName(activeAgent);}
+        });
+        watch.start();
     }
     private void checkActiveSource(boolean write){var buffer=editor.getCurrentBuffer();if(!allowed(buffer))throw fail(WorkspaceApiException.Code.PROJECT_UNAUTHORIZED);if(write&&buffer.getFile()!=null)sourcePolicy.checkPath(root.relativize(checkedPaths.get(buffer.getFile().toPath().toAbsolutePath().normalize())),AgentPolicy.Capability.APPLY);}
     private void folderChange(String value){

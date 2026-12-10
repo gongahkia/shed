@@ -1713,6 +1713,14 @@ final class LspController {
         if (operations == null || operations.isEmpty()) {
             return result;
         }
+        if (editor != null && editor.agentOwnsEditor()) {
+            String denied = AgentWorkspaceEdits.denied(operations, editor.workspaceController.activeRoot(), editor.agentDelegation()::uiAllowed);
+            if (denied != null) {
+                result.failedFiles = 1;
+                result.failureReason = denied;
+                return result;
+            }
+        }
         WorkspaceEditPlan plan = buildWorkspaceEditPlan(operations, result, source);
         if (plan == null || result.failedFiles > 0) {
             if (result.failureReason == null || result.failureReason.isBlank()) {

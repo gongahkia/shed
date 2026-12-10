@@ -21,9 +21,11 @@ final class ShedControlCli {
                             || ++i==args.length || options.putIfAbsent(arg,args[i])!=null) throw new IllegalArgumentException();
                 } else if(command==null) command=arg;
                 else if(path==null) path=arg;
+                else if(command.equals("set")&&!options.containsKey("--value")) options.put("--value",arg); // shed ctl set <key> <value>
                 else throw new IllegalArgumentException();
             }
             if(command==null) throw new IllegalArgumentException();
+            if(command.equals("set")&&(path==null||!options.containsKey("--value"))) throw new IllegalArgumentException();
             String window=System.getenv(TerminalAgentAccess.WINDOW);
             if(command.equals("help")){if(path!=null||!options.isEmpty())throw new IllegalArgumentException();out.print(window==null||window.isBlank()?HELP:AgentTaskInstructions.terminalHelp());out.flush();return 0;}
             String endpoint=options.remove("--connect");
@@ -205,7 +207,7 @@ final class ShedControlCli {
             boolean unknown=mutationSent && Set.of(WorkspaceApiException.Code.TIMEOUT,WorkspaceApiException.Code.SESSION_INVALID,WorkspaceApiException.Code.SESSION_EXPIRED,WorkspaceApiException.Code.OUTCOME_UNKNOWN).contains(failure.code());
             out.println(WorkspaceRpc.error("ctl",-32000,"Control request failed",Map.of("code",unknown?"OUTCOME_UNKNOWN":failure.code().name(),"outcome",unknown?"unknown":"rejected")));return unknown?79:65;
         } catch(IllegalArgumentException invalid) {
-            out.println(WorkspaceRpc.error("ctl",-32602,"Usage: shed ctl help (start here) | shed ctl --connect <descriptor> attach|state|sync|open <path>|read|read-file|intent|activity|activity-state|progress|cancel|propose|propose-files|replace|diagnostics|feedback|preview|preview-state|preview-capture|watch|watch-state|watch-stop|follow|pause|session-request|session-status|session-finish|terminal-run|terminal-status|terminal-cancel|ui-actions|ui-state|ui-action|ui-text|ui-targets|ui-inspect|ui-do|ui-run|ui-click|ui-double-click|ui-context|ui-hover|ui-type|ui-key|ui-scroll|ui-select|ui-drag|ui-read|ui-copy|ui-paste|ui-wait|ui-sequence [options]",Map.of("code","INVALID_REQUEST")));return 64;
+            out.println(WorkspaceRpc.error("ctl",-32602,"Usage: shed ctl help (start here) | shed ctl --connect <descriptor> attach|set <key> <value>|state|sync|open <path>|read|read-file|intent|activity|activity-state|progress|cancel|propose|propose-files|replace|diagnostics|feedback|preview|preview-state|preview-capture|watch|watch-state|watch-stop|follow|pause|session-request|session-status|session-finish|terminal-run|terminal-status|terminal-cancel|ui-actions|ui-state|ui-action|ui-text|ui-targets|ui-inspect|ui-do|ui-run|ui-click|ui-double-click|ui-context|ui-hover|ui-type|ui-key|ui-scroll|ui-select|ui-drag|ui-read|ui-copy|ui-paste|ui-wait|ui-sequence [options]",Map.of("code","INVALID_REQUEST")));return 64;
         } catch(IOException failure) {
             out.println(WorkspaceRpc.error("ctl",-32000,"Control connection or input unavailable",Map.of("code",mutationSent?"OUTCOME_UNKNOWN":"TRANSPORT_ERROR","outcome",mutationSent?"unknown":"rejected")));return mutationSent?79:74;
         }

@@ -241,6 +241,74 @@ final class SettingsEditorDialog extends JDialog {
         }
     }
 
+    /**
+     * An agent changing one setting the way a person would: it types the key into the search field, moves to the
+     * setting's control and changes it there, so the person sees each step. Reports the outcome through done.
+     */
+    static void agentSet(Texteditor editor, String key, String value, String agent, boolean motion, java.util.function.Consumer<String> done) {
+        var known = editor.settingsApplication.search(key).stream().filter(s -> s.key().equals(key)).findFirst().orElse(null);
+        if (known == null) { done.accept(key + ": Error: unknown setting"); return; }
+        if (!ConfigSettingsApplication.agentMayChange(key)) { done.accept(key + ": Error: only you can change this setting; agents cannot"); return; }
+        SettingsEditorDialog dialog = null;
+        for (var window : editor.getOwnedWindows()) if (window instanceof SettingsEditorDialog open && open.isShowing()) dialog = open;
+        if (dialog == null) { dialog = new SettingsEditorDialog(editor, ""); dialog.setVisible(true); }
+        dialog.toFront();
+        dialog.runAgentSet(known, value, agent, motion, done);
+    }
+
+    private void runAgentSet(SettingsApplication.Setting setting, String value, String agent, boolean motion, java.util.function.Consumer<String> done) {
+        var presence = editor.agentPresence();
+        String key = setting.key();
+        modifiedOnly.setSelected(false);
+        if (categories.getModel().getSize() > 0) categories.setSelectedIndex(0);
+        search.setText("");
+        presence.showAt(search, new java.awt.Point(search.getWidth() / 2, search.getHeight() / 2), agent, motion);
+        int[] typed = {0};
+        long[] started = {System.nanoTime()};
+        Timer[] step = {null};
+        step[0] = new Timer(motion ? 30 : 1, event -> {
+            if (!isDisplayable()) { step[0].stop(); done.accept(key + ": Error: Settings closed"); return; }
+            if (typed[0] < key.length()) {
+                typed[0] = motion ? typed[0] + 1 : key.length();
+                search.setText(key.substring(0, typed[0]));
+                presence.frame(1, true); presence.activity("writing", typed[0] / (double) key.length());
+                return;
+            }
+            JComponent control = settingControl(settings, key);
+            if (control == null || !control.isShowing()) {
+                if (System.nanoTime() - started[0] > 4_000_000_000L) { step[0].stop(); presence.settle(); done.accept(key + ": Error: the setting did not appear"); }
+                return;
+            }
+            step[0].stop();
+            control.scrollRectToVisible(new java.awt.Rectangle(0, 0, control.getWidth(), control.getHeight()));
+            presence.glideTo(control, new java.awt.Point(control.getWidth() / 2, control.getHeight() / 2), agent, motion, "writing");
+            Timer apply = new Timer(motion ? 450 : 1, e -> done.accept(applyAgentValue(control, key, value)));
+            apply.setRepeats(false); apply.start();
+        });
+        step[0].start();
+    }
+
+    private String applyAgentValue(JComponent control, String key, String value) {
+        if (!isDisplayable()) return key + ": Error: Settings closed";
+        String before = feedback.getText();
+        if (control instanceof JCheckBox box) {
+            if (!value.equalsIgnoreCase("true") && !value.equalsIgnoreCase("false")) return key + ": Error: use true or false";
+            if (box.isSelected() == Boolean.parseBoolean(value)) return key + ": already " + value.toLowerCase(java.util.Locale.ROOT);
+            box.doClick();
+        } else if (control instanceof JComboBox<?> combo) {
+            boolean listed = false;
+            for (int i = 0; i < combo.getItemCount(); i++) if (value.equals(String.valueOf(combo.getItemAt(i)))) listed = true;
+            if (!listed) { var choices = new java.util.ArrayList<String>(); for (int i = 0; i < combo.getItemCount(); i++) choices.add(String.valueOf(combo.getItemAt(i))); return key + ": Error: choose one of " + String.join(", ", choices); }
+            if (value.equals(String.valueOf(combo.getSelectedItem()))) return key + ": already " + value;
+            combo.setSelectedItem(value);
+        } else if (control instanceof JTextField field) {
+            if (value.equals(field.getText())) return key + ": already " + value;
+            field.requestFocusInWindow(); field.setText(value); field.postActionEvent();
+        } else return key + ": Error: this setting cannot be changed here";
+        String after = feedback.getText();
+        return after.equals(before) ? key + ": no change" : after;
+    }
+
     private void resetScroll() {
         if (settingsScroll != null) settingsScroll.getViewport().setViewPosition(new java.awt.Point(0, 0));
     }
@@ -428,7 +496,8 @@ final class SettingsEditorDialog extends JDialog {
 
     private boolean persist(String key, String value) {
         if (refreshing) return false;
-        String result = application.update(key, value);
+        String result = editor.agentOwnsEditor() && !ConfigSettingsApplication.agentMayChange(key)
+            ? "Error: only you can change this setting; agents cannot" : application.update(key, value);
         feedback.setText(key + ": " + result);
         feedback.getAccessibleContext().setAccessibleDescription(feedback.getText());
         if (result.startsWith("Error")) {

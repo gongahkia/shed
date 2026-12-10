@@ -21,6 +21,19 @@ final class ConfigSettingsApplication implements SettingsApplication {
         this.applied = Objects.requireNonNull(applied);
     }
 
+    /**
+     * Whether an agent with appearance permission may change this setting. Settings that choose programs to run,
+     * loosen a protection, grant consent or govern agents themselves stay with the person.
+     */
+    static boolean agentMayChange(String key) {
+        if (key == null) return false;
+        String k = key.toLowerCase(java.util.Locale.ROOT);
+        if (k.startsWith("agent.") || k.startsWith("process.") || k.startsWith("shell.command") || k.startsWith("updates.")) return false;
+        for (String risky : List.of("command", ".args", "profile", "path", "executable", "url", "token", "secret", "key", "trust", "consent", "protect", "remote"))
+            if (k.contains(risky)) return false;
+        return true;
+    }
+
     @Override public List<Setting> search(String query) {
         return config.searchTypedSettings(query).stream().map(d -> new Setting(d.key(), d.category(), d.type(),
             d.currentValue(), d.defaultValue(), d.description(), d.allowedValues(), d.applyBehavior())).toList();

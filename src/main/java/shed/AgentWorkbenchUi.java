@@ -267,6 +267,7 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         add(targets,"symbol.rename","Rename symbol at the caret",AgentUiPermission.EDIT,v->{checkActiveSource(true);editor.showMessage(editor.lspRename(v));});
         add(targets,"source.format","Format document",AgentUiPermission.EDIT,v->{checkActiveSource(true);formatVisibly();});
         add(targets,"code.actions","Code actions at the caret",AgentUiPermission.EDIT,v->{checkActiveSource(true);editor.showMessage(editor.lspCodeActions(v));});
+        add(targets,"settings.set",settingSequence==0?"Change a setting":"Change a setting #"+settingSequence+" "+settingResult,AgentUiPermission.APPEARANCE,this::changeSetting);
         add(targets,"settings.open","Settings",AgentUiPermission.APPEARANCE,v->editor.showMessage(editor.showSettingsInspector()));
         add(targets,"themes.open","Theme gallery",AgentUiPermission.APPEARANCE,v->editor.showMessage(editor.showThemes()));
         add(targets,"focus.toggle","Focus mode",AgentUiPermission.NAVIGATE,v->editor.showMessage(editor.focusModeController.handleFocusCommand("toggle")));
@@ -380,6 +381,13 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         },(job,result,error)->{if(!current())return;editor.showMessage(error==null?"Project files updated":"Project files could not be updated");
             if(error!=null){if(editor.fileExplorer!=null)editor.fileExplorer.refreshExternalChanges();return;}
             var first=inputs.getFirst();revealChange(first.kind()==WorkspaceProposalService.Kind.DELETE?parentOf(first.document()):first.destination()!=null?first.destination():first.document());});
+    }
+    private int settingSequence;private String settingResult="";
+    /** Value {"key":..., "value":...}: changes one setting visibly through the Settings window (see SettingsEditorDialog.agentSet). */
+    private void changeSetting(String value){
+        var request=MiniJson.asObject(MiniJson.parseStrict(value));
+        if(request==null||!request.keySet().equals(Set.of("key","value"))||!(request.get("key") instanceof String key)||!(request.get("value") instanceof String setting)||key.length()>128||setting.length()>4096)throw fail(WorkspaceApiException.Code.INVALID_REQUEST);
+        SettingsEditorDialog.agentSet(editor,key,setting,activeAgent,motion(),result->{if(closed)return;settingSequence++;settingResult=result;editor.showMessage(result);});
     }
     private static String parentOf(String relative){Path parent=Path.of(relative).getParent();return parent==null?"":parent.toString();}
     /** Shows a file change the agent made: the Explorer reveals the path and the agent pointer rests on it. */

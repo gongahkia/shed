@@ -6,7 +6,7 @@ import java.util.*;
 
 /** Harness-neutral frontend for semantic controls; neither a shell driver nor a desktop robot. */
 final class ShedWorkbenchCli {
-    static final Set<String> COMMANDS=Set.of("ui-targets","ui-inspect","ui-do","ui-scroll","ui-click","ui-double-click","ui-context","ui-hover","ui-type","ui-key","ui-select","ui-drag","ui-copy","ui-paste","ui-read","ui-run","ui-wait","ui-sequence");
+    static final Set<String> COMMANDS=Set.of("set","ui-targets","ui-inspect","ui-do","ui-scroll","ui-click","ui-double-click","ui-context","ui-hover","ui-type","ui-key","ui-select","ui-drag","ui-copy","ui-paste","ui-read","ui-run","ui-wait","ui-sequence");
     static boolean readonly(String command){return Set.of("ui-targets","ui-inspect","ui-wait").contains(command);}
     private final WorkspaceBridgeClient client;
     private final WorkspaceStatusAttachment.Descriptor identity;
@@ -17,6 +17,17 @@ final class ShedWorkbenchCli {
         if(command.equals("ui-targets")){if(target!=null)throw new IllegalArgumentException();int offset=number(options,"--offset",0);if(!options.isEmpty())throw new IllegalArgumentException();result=cli.exchange("state",Map.of("offset",offset));}
         else if(command.equals("ui-inspect")){if(target==null)throw new IllegalArgumentException();int offset=number(options,"--offset",0);if(!options.isEmpty())throw new IllegalArgumentException();result=cli.exchange("inspect",Map.of("target",target,"offset",offset));}
         else if(command.equals("ui-wait")){if(target!=null)throw new IllegalArgumentException();int timeout=number(options,"--timeout-ms",2500);String id=options.remove("--request-id");if(timeout<50||timeout>3000||!options.isEmpty())throw new IllegalArgumentException();long until=System.nanoTime()+timeout*1_000_000L;int polls=0;do{result=cli.exchange("state",Map.of("offset",0));var state=MiniJson.asObject(result.get("observation"));var last=MiniJson.asObject(state.get("last"));if((id==null||id.equals(String.valueOf(last.get("id"))))&&Set.of("painted","ui-updated","failed","idle").contains(last.get("stage"))&&!Boolean.TRUE.equals(state.get("busy"))){if("failed".equals(last.get("stage")))throw new WorkspaceApiException(WorkspaceApiException.Code.valueOf((String)last.get("code")),"UI action failed");break;}if(System.nanoTime()>until||++polls>60)throw new WorkspaceApiException(WorkspaceApiException.Code.TIMEOUT,"UI is still pending; inspect the active dialog or tool");try{Thread.sleep(50);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new WorkspaceApiException(WorkspaceApiException.Code.CANCELLED,"UI wait cancelled");}}while(true);}
+        else if(command.equals("set")){
+            // shed ctl set <key> <value>: one setting, changed visibly in the Settings window, then the outcome.
+            String value=options.remove("--value"),agent=options.remove("--agent");if(agent==null)agent="Agent";
+            if(target==null||value==null||!options.isEmpty())throw new IllegalArgumentException();
+            String before=cli.settingLabel();
+            cli.perform("action","action/settings.set",agent,null,Map.of("value",MiniJson.stringify(Map.of("key",target,"value",value))));
+            String label=before;long until=System.nanoTime()+8_000_000_000L;
+            while(label.equals(before)&&System.nanoTime()<until){try{Thread.sleep(150);}catch(InterruptedException stopped){Thread.currentThread().interrupt();break;}label=cli.settingLabel();}
+            boolean finished=!label.equals(before);String outcome=finished?label.replaceFirst("^Change a setting #\\d+ ",""):"still in progress; check Settings";
+            result=Map.of("schemaVersion",2,"key",target,"value",value,"finished",finished,"ok",finished&&!outcome.contains("Error"),"result",outcome);
+        }
         else if(command.equals("ui-sequence")){
             if(target!=null)throw new IllegalArgumentException();String file=required(options,"--steps-file"),agent=options.remove("--agent");if(agent==null)agent="Agent";if(!options.isEmpty())throw new IllegalArgumentException();
             var steps=MiniJson.asArray(MiniJson.parseStrict(cli.file(file,24_000)));if(steps==null||steps.isEmpty()||steps.size()>32)throw new IllegalArgumentException();
@@ -38,6 +49,10 @@ final class ShedWorkbenchCli {
             if(!options.isEmpty())throw new IllegalArgumentException();result=cli.perform(kind,target,agent,expected,args);
         }
         out.println(MiniJson.stringify(Map.of("jsonrpc","2.0","id","ctl","result",result)));return out.checkError()?74:0;
+    }
+    private String settingLabel()throws IOException{
+        var observation=MiniJson.asObject(exchange("inspect",Map.of("target","action/settings.set","offset",0)).get("observation"));
+        var target=observation==null?null:MiniJson.asObject(observation.get("target"));return target==null?"":String.valueOf(target.get("label"));
     }
     private Map<String,Object> perform(String kind,String target,String agent,String expected,Map<String,Object> args)throws IOException{
         long revision=expected==null?((Number)MiniJson.asObject(exchange("state",Map.of("offset",0)).get("observation")).get("revision")).longValue():Long.parseLong(expected);

@@ -42,6 +42,7 @@ final class AgentUiSession implements AutoCloseable {
     private javax.swing.Timer timer;
     private CompletableFuture<Map<String,Object>> pending;
     private boolean closed,clipboardPresent;
+    private String agent="Agent";
     private Runnable cleanup=()->{};
     private Popup tooltip;
     private javax.swing.Timer tooltipTimer;
@@ -76,7 +77,7 @@ final class AgentUiSession implements AutoCloseable {
         requireEdt();clearTooltip();state(0);
         if(pending!=null)throw fail(WorkspaceApiException.Code.BUSY);
         if(request.revision()!=revision)throw fail(WorkspaceApiException.Code.CONTEXT_CHANGED);
-        var target=target(request.target());check(target,request.kind());host.validate(target,request);
+        var target=target(request.target());check(target,request.kind());host.validate(target,request);agent=request.agent();
         if(!authorized.getAsBoolean())throw fail(WorkspaceApiException.Code.AUTHORIZATION_REVOKED);
         var c=target.component();if(Set.of("text","key","select","read").contains(request.kind()))c.requestFocusInWindow();var completed=new CompletableFuture<Map<String,Object>>();
         String expectedContext=host.contextKey();
@@ -103,6 +104,20 @@ final class AgentUiSession implements AutoCloseable {
                 double phase=duration==0?1:Math.clamp((double)(elapsed-approach)/duration,0,1);
                 if(scrolling!=null){presence.activity("scrolling",phase);scrolling.frame(phase);if(phase<1)return;finish(id,request,target,Map.of("viewport",scrolling.state()),completed,null);return;}
                 if(request.kind().equals("hover")){String tip=c.getToolTipText();if(tip!=null&&!tip.isBlank()&&c.isShowing()&&!GraphicsEnvironment.isHeadless()){var view=c.createToolTip();view.setTipText(AgentUiTarget.bounded(tip,512));Point location=new Point(interactionAnchor);SwingUtilities.convertPointToScreen(location,c);tooltip=PopupFactory.getSharedInstance().getPopup(c,view,location.x+14,location.y+22);tooltip.show();tooltipTimer=new javax.swing.Timer(1800,e->clearTooltip());tooltipTimer.setRepeats(false);tooltipTimer.start();}finish(id,request,target,Map.of("tooltip",AgentUiTarget.bounded(tip,512)),completed,null);return;}
+                var terminal=AgentTerminalInput.of(c);
+                if(terminal!=null&&request.kind().equals("text")){
+                    // Typing into a running terminal: characters go to its program as they appear, like a person typing.
+                    if(!Set.of("set","insert").contains(request.args().get("mode")))throw fail(WorkspaceApiException.Code.UNSUPPORTED);
+                    if(!terminal.connected())throw fail(WorkspaceApiException.Code.BOUNDARY_UNAVAILABLE);
+                    if(written[0]==0&&terminal.busy())throw fail(WorkspaceApiException.Code.BUSY);
+                    String value=AgentUiRequest.string(request.args(),"text",AgentUiRequest.MAX_TEXT);
+                    int count=AgentTextPulse.typedUnits(value,elapsed-approach,host.motion());
+                    if(count>0&&count<value.length()&&Character.isHighSurrogate(value.charAt(count-1)))count--;
+                    if(count>written[0]){terminal.send(value.substring(written[0],count));written[0]=count;}
+                    terminal.activity(request.agent(),"typing");presence.activity("writing",phase);presence.frame(1,false);
+                    if(count<value.length())return;
+                    terminal.activity(request.agent(),"");revision++;finishAt[0]=elapsed;return;
+                }
                 if(request.kind().equals("text")&&Set.of("set","insert").contains(request.args().get("mode"))){
                     var field=text(c);String value=AgentUiRequest.string(request.args(),"text",AgentUiRequest.MAX_TEXT);
                     if(desired[0]==null){
@@ -218,6 +233,14 @@ final class AgentUiSession implements AutoCloseable {
         bounds(field,field.getSelectionStart(),field.getSelectionEnd());host.edit(target,field.getSelectionStart(),field.getSelectionEnd(),value);
     }
     private void key(AgentUiTarget target,String key)throws Exception{
+        var terminal=AgentTerminalInput.of(target.component());
+        if(terminal!=null){
+            // Keys a person would press in a terminal: Enter, arrows, Ctrl-C to interrupt, Ctrl-D to end input.
+            String bytes=AgentTerminalInput.sequence(key);if(bytes==null)throw fail(WorkspaceApiException.Code.UNSUPPORTED);
+            if(!terminal.connected())throw fail(WorkspaceApiException.Code.BOUNDARY_UNAVAILABLE);
+            if(terminal.busy())throw fail(WorkspaceApiException.Code.BUSY);
+            terminal.send(bytes);terminal.activity(agent,"typing");terminal.activity(agent,"");return;
+        }
         key=key.replace("mod ",System.getProperty("os.name","").startsWith("Mac")?"meta ":"control ");
         if(Set.of("meta C","control C","meta X","control X").contains(key)){copy(target,key.endsWith("X"));return;}
         if(Set.of("meta V","control V").contains(key)){paste(target);return;}

@@ -170,13 +170,14 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
                 if(pane==editor.getActivePane())targets.add(new AgentUiTarget("editor.active","Active editor",area,AgentUiPermission.NAVIGATE,null));
                 targets.add(new AgentUiTarget(id+"/scrollbar.vertical","Vertical scrollbar",pane.getScrollPane().getVerticalScrollBar(),AgentUiPermission.NAVIGATE,null));
                 targets.add(new AgentUiTarget(id+"/scrollbar.horizontal","Horizontal scrollbar",pane.getScrollPane().getHorizontalScrollBar(),AgentUiPermission.NAVIGATE,null));}
+            if(pane.getTerminalPane()!=null)targets.add(new AgentUiTarget(id+"/terminal","Terminal",pane.getTerminalPane().getInputComponent(),AgentUiPermission.TOOLS,null));
             if(pane.getComponent() instanceof JComponent component)AgentUiTargets.collect(component,id+"/surface",pane.getTerminalPane()==null?AgentUiPermission.NAVIGATE:AgentUiPermission.TOOLS,targets);
             targets.add(new AgentUiTarget(id+"/focus","Select editor pane",(JComponent)pane.getComponent(),AgentUiPermission.NAVIGATE,v->editor.activateEditorPane(pane)));
         }
         if(editor.workbenchDocks!=null){targets.add(new AgentUiTarget("layout/right","Right sidebar divider",editor.workbenchDocks,AgentUiPermission.NAVIGATE,null));targets.add(new AgentUiTarget("layout/bottom","Bottom divider",editor.workbenchDocks.bottomSplit(),AgentUiPermission.NAVIGATE,null));}
         if(editor.explorerSidebar!=null)targets.add(new AgentUiTarget("layout/explorer","Explorer divider",editor.explorerSidebar,AgentUiPermission.NAVIGATE,null));
         for(var entry:editor.toolWindowHost.agentSurfaces().entrySet()){
-            AgentUiPermission permission=switch(entry.getKey()){case DEBUG,TASKS,TESTS->AgentUiPermission.TOOLS;case GIT->AgentUiPermission.VCS;case REPLACE->AgentUiPermission.EDIT;default->AgentUiPermission.NAVIGATE;};
+            AgentUiPermission permission=ToolWindowHost.agentPermission(entry.getKey());
             AgentUiTargets.collect(entry.getValue(),"tool."+entry.getKey().name().toLowerCase(Locale.ROOT),permission,targets);
         }
         targets.removeIf(t->t.component() instanceof JPasswordField);
@@ -213,7 +214,7 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         add(targets,"pane.close","Close pane",AgentUiPermission.NAVIGATE,v->editor.showMessage(editor.closeActiveWindow()));
         add(targets,"right.hide","Hide right sidebar",AgentUiPermission.NAVIGATE,v->editor.workbenchDocks.showRight(false));
         add(targets,"bottom.hide","Hide bottom tools",AgentUiPermission.NAVIGATE,v->editor.workbenchDocks.showBottom(false));
-        for(var tab:ToolWindowHost.Tab.values())add(targets,"panel."+tab.name().toLowerCase(Locale.ROOT),"Open "+tab, switch(tab){case DEBUG,TASKS,TESTS->AgentUiPermission.TOOLS;case GIT->AgentUiPermission.VCS;case REPLACE->AgentUiPermission.EDIT;default->AgentUiPermission.NAVIGATE;},v->editor.showToolWindow(tab));
+        for(var tab:ToolWindowHost.Tab.values())add(targets,"panel."+tab.name().toLowerCase(Locale.ROOT),"Open "+tab,ToolWindowHost.agentPermission(tab),v->editor.showToolWindow(tab));
         add(targets,"completion.show","Show completion suggestions",AgentUiPermission.NAVIGATE,v->editor.inputController.showInlineCompletion());
         add(targets,"completion.accept","Accept current completion",AgentUiPermission.EDIT,v->acceptCompletion());
         add(targets,"completion.next","Next completion",AgentUiPermission.NAVIGATE,v->editor.completionPopupNavigate(1));
@@ -230,7 +231,7 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         add(targets,"files.folder","Checked empty-folder operation",AgentUiPermission.FILES,this::folderChange);
         add(targets,"files.change","Checked project file changes",AgentUiPermission.FILES,this::fileChanges);
     }
-    public boolean deferKey(AgentUiTarget target,String key){return (target.component() instanceof JMenuItem||target.component() instanceof JTextField)&&key.equals("ENTER")||target.id().startsWith("tabs/")&&key.equals("DELETE")||deferKey(key);}
+    public boolean deferKey(AgentUiTarget target,String key){if(AgentTerminalInput.of(target.component())!=null)return false;return (target.component() instanceof JMenuItem||target.component() instanceof JTextField)&&key.equals("ENTER")||target.id().startsWith("tabs/")&&key.equals("DELETE")||deferKey(key);}
     public boolean deferKey(String key){
         var action=keyAction(editor.getRootPane(),key.replace("mod ",System.getProperty("os.name","").startsWith("Mac")?"meta ":"control "));
         return Set.of(PlainKeymap.Action.OPEN,PlainKeymap.Action.FIND_FILE,PlainKeymap.Action.SAVE_AS,PlainKeymap.Action.COMMANDS,PlainKeymap.Action.GO_TO_LINE,PlainKeymap.Action.SYMBOLS,PlainKeymap.Action.CLOSE).contains(action)||action==PlainKeymap.Action.SAVE&&editor.getCurrentBuffer().getFile()==null;

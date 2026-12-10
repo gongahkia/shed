@@ -45,6 +45,32 @@ final class PtyTerminalPane implements AutoCloseable {
         this.shellIntegration = shellIntegration;
         widget.getTerminalPanel().addKeyListener(new java.awt.event.KeyAdapter(){@Override public void keyPressed(java.awt.event.KeyEvent event){humanUsed=true;}});
         widget.getTerminalPanel().addMouseListener(new java.awt.event.MouseAdapter(){@Override public void mousePressed(java.awt.event.MouseEvent event){humanUsed=true;}});
+        widget.getTerminalPanel().putClientProperty(AgentTerminalInput.PROPERTY,agentInput());
+    }
+
+    /** Free typing by an approved agent: what it sends goes to the program as if typed, with the agent glow while it types. */
+    private AgentTerminalInput agentInput(){
+        return new AgentTerminalInput(){
+            private AgentTerminalDecoration decoration;
+            private javax.swing.Timer idle;
+            public void send(String bytes){if(!closed&&process.isRunning())widget.getTerminalStarter().sendString(bytes,false);}
+            public List<String> screen(){
+                var buffer=widget.getTerminalTextBuffer();buffer.lock();
+                try{
+                    var rows=new java.util.ArrayList<String>(java.util.Arrays.asList(buffer.getScreenLines().split("\n",-1)));
+                    rows.replaceAll(String::stripTrailing);while(!rows.isEmpty()&&rows.getLast().isEmpty())rows.removeLast();return rows;
+                }finally{buffer.unlock();}
+            }
+            public boolean connected(){return !closed&&process.isRunning();}
+            public boolean busy(){return agentCommand!=null&&!agentCommand.result().isDone();}
+            public void activity(String agent,String phase){
+                if(phase.isEmpty()){if(idle!=null)idle.restart();return;}
+                if(decoration==null)decoration=new AgentTerminalDecoration(getComponent(),getInputComponent(),agent);
+                decoration.phase(phase);
+                if(idle==null){idle=new javax.swing.Timer(1500,e->{if(decoration!=null){decoration.close();decoration=null;}});idle.setRepeats(false);}
+                idle.restart();
+            }
+        };
     }
 
     static PtyTerminalPane open(File workingDirectory, ConfigManager configManager, Font terminalFont) throws IOException {

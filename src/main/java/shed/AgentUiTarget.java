@@ -14,6 +14,7 @@ record AgentUiTarget(String id,String label,JComponent component,AgentUiPermissi
     }
     String role(){
         if(action!=null)return "action";
+        if(AgentTerminalInput.of(component)!=null)return "terminal";
         if(component instanceof JTextComponent)return "text";
         if(component instanceof AbstractButton)return "button";
         if(component instanceof JComboBox<?>)return "combobox";
@@ -43,6 +44,7 @@ record AgentUiTarget(String id,String label,JComponent component,AgentUiPermissi
         var m=new LinkedHashMap<String,Object>();m.put("id",id);m.put("label",bounded(label,100));m.put("role",role());
         m.put("permission",permission.name().toLowerCase(Locale.ROOT));m.put("enabled",permitted&&component.isEnabled());m.put("visible",component.isShowing());
         if(component instanceof JTextComponent text){m.put("length",text.getDocument().getLength());m.put("editable",text.isEditable());m.put("caret",text.getCaretPosition());m.put("start",text.getSelectionStart());m.put("end",text.getSelectionEnd());}
+        if(AgentTerminalInput.of(component) instanceof AgentTerminalInput terminal){m.put("count",terminal.screen().size());m.put("connected",terminal.connected());m.put("busy",terminal.busy());}
         if(component instanceof JList<?> list){m.put("count",list.getModel().getSize());m.put("selected",list.getSelectedIndex());}
         if(component instanceof JTable table){m.put("count",table.getRowCount());m.put("selected",table.getSelectedRow());}
         if(component instanceof JTree tree){m.put("count",tree.getRowCount());m.put("selected",tree.getMinSelectionRow());}
@@ -54,7 +56,8 @@ record AgentUiTarget(String id,String label,JComponent component,AgentUiPermissi
         var values=new ArrayList<Map<String,Object>>();
         for(int i=offset;i<offset+24;i++){
             String text;
-            if(component instanceof JList<?> list){if(i>=list.getModel().getSize())break;var value=list.getModel().getElementAt(i);
+            if(AgentTerminalInput.of(component) instanceof AgentTerminalInput terminal){var rows=terminal.screen();if(i>=rows.size())break;text=rows.get(i);}
+            else if(component instanceof JList<?> list){if(i>=list.getModel().getSize())break;var value=list.getModel().getElementAt(i);
                 @SuppressWarnings({"rawtypes","unchecked"}) Component rendered=((ListCellRenderer)list.getCellRenderer()).getListCellRendererComponent(list,value,i,false,false);
                 text=rendered instanceof JLabel label?label.getText():String.valueOf(value);
             }else if(component instanceof JTable table){if(i>=table.getRowCount())break;var row=new StringBuilder();for(int c=0;c<Math.min(4,table.getColumnCount());c++){if(c>0)row.append(" · ");row.append(bounded(String.valueOf(table.getValueAt(i,c)),120));}text=row.toString();

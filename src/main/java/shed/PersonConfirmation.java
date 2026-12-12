@@ -48,6 +48,15 @@ final class PersonConfirmation {
         return prompt;
     }
 
+    /** Closes the questions agents left open (each counts as Don't Allow); for when the agent's session ends. */
+    static void closeAgentQuestions(java.awt.Window owner) {
+        for (java.awt.Window window : java.awt.Window.getWindows()) {
+            if (!window.isShowing() || !"agent.approval.request".equals(window.getName())) continue;
+            for (java.awt.Window current = window.getOwner(); current != null; current = current.getOwner())
+                if (current == owner) { window.dispatchEvent(new java.awt.event.WindowEvent(window, java.awt.event.WindowEvent.WINDOW_CLOSING)); break; }
+        }
+    }
+
     /** A yes/no question from a panel, answered by the person only (replaces JOptionPane.showConfirmDialog there). */
     static boolean confirm(java.awt.Component parent, String message, String title) {
         var pane = new javax.swing.JOptionPane(message, javax.swing.JOptionPane.WARNING_MESSAGE, javax.swing.JOptionPane.YES_NO_OPTION);

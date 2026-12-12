@@ -251,9 +251,9 @@ class TestServiceTest {
         assertEquals(source, selected.file());
         assertEquals(4, selected.line());
         assertTrue(adapter.discovery(loaded.specs().getFirst()).argv().isEmpty());
-        assertEquals(List.of("python", "-m", "unittest", "-v", selected.id()),
+        assertEquals(List.of(TestAdapterRegistry.systemPython(), "-m", "unittest", "-v", selected.id()),
             adapter.run(loaded.specs().getFirst(), List.of(selected), root).argv());
-        assertEquals(List.of("python", "-m", "unittest", "discover", "-v"),
+        assertEquals(List.of(TestAdapterRegistry.systemPython(), "-m", "unittest", "discover", "-v"),
             adapter.run(loaded.specs().getFirst(), List.of(), root).argv());
 
         List<TestService.TestCase> results = adapter.parseRun(root, new TestService.Command(List.of(), List.of()), """

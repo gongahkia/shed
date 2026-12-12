@@ -27,7 +27,7 @@ final class AgentWindowTidy {
     void tidy() {
         var timer = new Timer(LINGER_MILLIS, event -> {
             for (Window window : Window.getWindows()) {
-                if (!(window instanceof JDialog dialog) || !dialog.isShowing() || before.contains(dialog) || dialog.isModal()) continue;
+                if (!(window instanceof JDialog dialog) || !dialog.isShowing() || before.contains(dialog)) continue;
                 // The allowed-commands list is the person's to edit but only shows what the agent just changed, so it closes too.
                 boolean viewer = "agent.commands".equals(dialog.getName());
                 if (!ownedBy(dialog) || PersonConfirmation.isPersonOnly(dialog) && !viewer || String.valueOf(dialog.getName()).startsWith("agent.approval")) continue;

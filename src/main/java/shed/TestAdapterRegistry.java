@@ -69,6 +69,17 @@ final class TestAdapterRegistry {
         final List<TestService.TestCase> noDiscovery(Path root, String output) { return List.of(); }
     }
 
+    /** "python" where it exists; otherwise "python3", the only name macOS and many Linux systems provide. */
+    static String systemPython() {
+        String path = System.getenv("PATH");
+        if (path != null) for (String directory : path.split(java.io.File.pathSeparator)) {
+            if (directory.isBlank()) continue;
+            try { if (Files.isExecutable(Path.of(directory, "python"))) return "python"; }
+            catch (RuntimeException invalid) { /* skip a malformed PATH entry */ }
+        }
+        return "python3";
+    }
+
     private static final class MavenAdapter extends BuiltInAdapter {
         @Override public String id() { return "maven"; }
         @Override public boolean supports(Path root) { return Files.isRegularFile(root.resolve("pom.xml")); }
@@ -153,8 +164,9 @@ final class TestAdapterRegistry {
             if (Files.isExecutable(unixVirtualEnvironment)) return List.of(unixVirtualEnvironment.toString(), "-m", "unittest");
             Path windowsVirtualEnvironment = root.resolve(".venv/Scripts/python.exe");
             if (Files.isExecutable(windowsVirtualEnvironment)) return List.of(windowsVirtualEnvironment.toString(), "-m", "unittest");
-            return List.of("python", "-m", "unittest");
+            return List.of(systemPython(), "-m", "unittest");
         }
+
 
         @Override public TestService.Command discovery(TestService.AdapterSpec spec) {
             return new TestService.Command(List.of(), List.of());

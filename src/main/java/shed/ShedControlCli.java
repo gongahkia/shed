@@ -247,7 +247,10 @@ final class ShedControlCli {
             }
         } catch(WorkspaceApiException failure) {
             boolean unknown=mutationSent && Set.of(WorkspaceApiException.Code.TIMEOUT,WorkspaceApiException.Code.SESSION_INVALID,WorkspaceApiException.Code.SESSION_EXPIRED,WorkspaceApiException.Code.OUTCOME_UNKNOWN).contains(failure.code());
-            out.println(WorkspaceRpc.error("ctl",-32000,"Control request failed",Map.of("code",unknown?"OUTCOME_UNKNOWN":failure.code().name(),"outcome",unknown?"unknown":"rejected")));return unknown?79:65;
+            var data=new LinkedHashMap<String,Object>(Map.of("code",unknown?"OUTCOME_UNKNOWN":failure.code().name(),"outcome",unknown?"unknown":"rejected"));
+            if(failure.code()==WorkspaceApiException.Code.BUSY)data.put("hint","Another Shed action is still running, perhaps waiting for the person to answer in Shed; try again once it finishes");
+            if(unknown)data.put("hint","Shed did not confirm the outcome; check the Shed window or read the state again before repeating the command");
+            out.println(WorkspaceRpc.error("ctl",-32000,"Control request failed",data));return unknown?79:65;
         } catch(IllegalArgumentException invalid) {
             out.println(WorkspaceRpc.error("ctl",-32602,"Usage: shed ctl help (start here) | shed ctl --connect <descriptor> attach|set <key> <value>|state|sync|open <path>|read|read-file|intent|activity|activity-state|progress|cancel|propose|propose-files|replace|diagnostics|feedback|preview|preview-state|preview-capture|watch|watch-state|watch-stop|follow|pause|session-request|session-status|session-finish|terminal-run|terminal-status|terminal-output|terminal-cancel|ui-actions|ui-state|ui-action|ui-text|ui-targets|ui-inspect|ui-do|ui-run|ui-click|ui-double-click|ui-context|ui-hover|ui-type|ui-key|ui-scroll|ui-select|ui-drag|ui-read|ui-copy|ui-paste|ui-wait|ui-sequence [options]",Map.of("code","INVALID_REQUEST")));return 64;
         } catch(IOException failure) {

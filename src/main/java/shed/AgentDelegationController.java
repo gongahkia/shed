@@ -116,6 +116,8 @@ final class AgentDelegationController implements AutoCloseable {
         boolean worked=ownership!=null;
         if(ownership!=null){ownership.close();ownership=null;}
         if(handedBack)return;handedBack=true;
+        // Questions the agent asked no longer matter once it has gone; closing one counts as Don't Allow.
+        PersonConfirmation.closeAgentQuestions(editor);
         uiPermissions=Set.of();AgentWorkbenchUi.retire(editor);editor.terminalController.revokeDelegatedRequests(lease.id());
         try{onEnd.run();}finally{onActive=()->{};onEnd=()->{};launchDescription="External CLI; Shed does not own its process.";}
         editor.clearAgentActivity();

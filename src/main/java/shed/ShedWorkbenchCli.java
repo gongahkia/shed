@@ -169,14 +169,36 @@ final class ShedWorkbenchCli {
         // so its late result is never reported as this command's.
         String before;long busyUntil=System.nanoTime()+Math.min(timeoutMs,120_000L)*1_000_000L;
         while(true){
-            before=label(target);
-            try{perform("action",target,agent,null,Map.of("value",value));break;}
-            catch(WorkspaceApiException failure){if(failure.code()!=WorkspaceApiException.Code.BUSY||System.nanoTime()>busyUntil)throw failure;pause(300);}
+            before=label(target);String requestId;
+            try{var observation=MiniJson.asObject(perform("action",target,agent,null,Map.of("value",value)).get("observation"));requestId=observation==null?null:String.valueOf(observation.get("id"));}
+            catch(WorkspaceApiException failure){if(failure.code()!=WorkspaceApiException.Code.BUSY||System.nanoTime()>busyUntil)throw failure;pause(300);continue;}
+            // Shed accepts the request, then may still refuse the action itself (BUSY while another of its kind runs,
+            // perhaps waiting for the person). Watch for that rather than waiting on a label that will never change.
+            String refused=refusal(requestId);
+            if(refused==null)break;
+            if(!refused.equals("BUSY")||System.nanoTime()>busyUntil)throw new WorkspaceApiException(WorkspaceApiException.Code.valueOf(refused),"UI action failed");
+            pause(500);
         }
         String label=before;long until=System.nanoTime()+timeoutMs*1_000_000L;
         while(label.equals(before)&&System.nanoTime()<until){try{Thread.sleep(150);}catch(InterruptedException stopped){Thread.currentThread().interrupt();break;}label=label(target);}
         boolean finished=!label.equals(before);String outcome=finished?label.replaceFirst("^.*? #\\d+ ",""):pending;
         return Map.of("finished",finished,"ok",finished&&!outcome.contains("Error")&&!outcome.toLowerCase(Locale.ROOT).contains("failed"),"result",outcome);
+    }
+    /** Waits briefly for the request to land; returns its error code if Shed refused it, otherwise null. */
+    private String refusal(String requestId)throws IOException{
+        if(requestId==null)return null;
+        long until=System.nanoTime()+10_000_000_000L;
+        while(System.nanoTime()<until){
+            var state=MiniJson.asObject(exchange("state",Map.of("offset",0)).get("observation"));
+            var last=state==null?null:MiniJson.asObject(state.get("last"));
+            boolean busy=state!=null&&Boolean.TRUE.equals(state.get("busy"));
+            if(last!=null&&requestId.equals(String.valueOf(last.get("id")))){
+                if("failed".equals(last.get("stage")))return String.valueOf(last.get("code"));
+                if(!busy&&Set.of("painted","ui-updated","idle").contains(last.get("stage")))return null;
+            }else if(!busy)return null;
+            pause(100);
+        }
+        return null;
     }
     /** The search.text or files.find value for shed ctl search/files, taking its options; throws when malformed. */
     static Map<String,Object> findValue(String command,String target,Map<String,String> options){

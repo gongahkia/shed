@@ -30,16 +30,21 @@ final class GitBranchesPanel extends JPanel {
     private final JButton switchBranch = FlatWorkbenchControls.button("Switch to branch");
     private final javax.swing.JTextField filter = FlatWorkbenchControls.search("Find a branch");
     private List<String> branchLines = List.of();
-    private Function<String, String> switchAction;
+    private Function<String, String> switchAction, createAction;
+    private final JButton newBranch = FlatWorkbenchControls.button("New Branch…");
+    private Texteditor editor;
+    private String lastResult = "";
     private Runnable refreshAction;
 
     static void showFor(Texteditor editor, String root, String listing,
-                        Function<String, String> switchAction, Runnable refreshAction) {
+                        Function<String, String> switchAction, Function<String, String> createAction, Runnable refreshAction) {
         if (!SwingUtilities.isEventDispatchThread()) {
-            SwingUtilities.invokeLater(() -> showFor(editor, root, listing, switchAction, refreshAction));
+            SwingUtilities.invokeLater(() -> showFor(editor, root, listing, switchAction, createAction, refreshAction));
             return;
         }
         GitBranchesPanel dialog = new GitBranchesPanel(editor);
+        dialog.editor = editor;
+        dialog.createAction = createAction;
         dialog.load(root, listing, switchAction, refreshAction);
         SourceControlPanel.open(editor, SourceControlPanel.Section.BRANCHES, dialog);
     }
@@ -89,6 +94,9 @@ final class GitBranchesPanel extends JPanel {
         updateSwitchAction();
         switchBranch.addActionListener(event -> switchSelection());
         buttons.add(switchBranch);
+        newBranch.setName("git.branches.new");
+        newBranch.addActionListener(event -> askNewBranch());
+        buttons.add(newBranch);
         JButton refresh = FlatWorkbenchControls.button("Refresh");
         refresh.addActionListener(event -> refreshAction.run());
         buttons.add(refresh);
@@ -132,7 +140,48 @@ final class GitBranchesPanel extends JPanel {
         String branch = localSelection();
         if (branch == null) return;
         String result = switchAction.apply(branch);
+        lastResult = result;
         status.setText(result);
         if ("Switch complete".equals(result)) refreshAction.run();
     }
+
+    /** Creates a branch from the current commit and switches to it, as git switch -c does. */
+    String create(String name) {
+        String result = createAction == null ? "Branch creation is unavailable" : createAction.apply(name);
+        lastResult = result;
+        status.setText(result);
+        if ("Switch complete".equals(result) || result.startsWith("Created")) refreshAction.run();
+        return result;
+    }
+
+    private void askNewBranch() {
+        if (editor == null) return;
+        var name = FlatWorkbenchControls.textField("Branch name");
+        name.setName("git.branches.name");
+        var prompt = new AgentPrompt(editor, "git.branch.new", "New Branch", "Create a branch and switch to it", "Create", true)
+            .detail("Starts from the current commit; your changes come along.").body(name).focus(name);
+        prompt.onPrimary(() -> {
+            String problem = TreeGitController.branchNameProblem(name.getText().strip());
+            if (problem != null) return problem;
+            String result = create(name.getText().strip());
+            return result.startsWith("Created") ? null : result;
+        });
+        prompt.open(this, 420, 200);
+    }
+
+    // Agent actions (AgentGitActions) use the same filter, list and buttons a person does.
+    javax.swing.JTextField agentFilter() { return filter; }
+    JList<String> agentList() { return branches; }
+    JButton agentSwitchButton() { return switchBranch; }
+    JButton agentNewButton() { return newBranch; }
+    String agentLastResult() { return lastResult; }
+    /** Selects the local branch row named name; false when it is not listed. */
+    boolean agentSelect(String name) {
+        for (int i = 0; i < model.size(); i++) {
+            String row = model.get(i);
+            if (!row.stripLeading().startsWith("remotes/") && name.equals(TreeGitController.localBranchName(row))) { branches.setSelectedIndex(i); branches.ensureIndexIsVisible(i); return true; }
+        }
+        return false;
+    }
+    void agentSwitch() { switchSelection(); }
 }

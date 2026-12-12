@@ -12,20 +12,22 @@ final class ShedControlCli {
         var out = new PrintWriter(new OutputStreamWriter(output, StandardCharsets.UTF_8), true);
         boolean mutationSent = false;
         try {
-            var options = new LinkedHashMap<String,String>(); String command = null, path = null;
+            var options = new LinkedHashMap<String,String>(); String command = null, path = null; var gitArgs = new ArrayList<String>();
             for (int i=1;i<args.length;i++) {
                 String arg=args[i];
                 if (arg.equals("--json")) continue;
                 if (arg.startsWith("--")) {
-                    if (!Set.of("--connect","--credential","--offset","--limit","--start","--end","--revision","--document","--text-file","--request-id","--session-id","--agent","--phase","--completed","--total","--changes-file","--commands-file","--output","--kind","--status","--ranges","--focus","--sha256","--timeout-ms","--delegation","--task-file","--ui-revision","--args-file","--steps-file","--axis","--unit","--amount","--mode","--key","--index","--value-file").contains(arg)
+                    if (!Set.of("--connect","--credential","--offset","--limit","--start","--end","--revision","--document","--text-file","--request-id","--session-id","--agent","--phase","--completed","--total","--changes-file","--commands-file","--output","--kind","--status","--ranges","--focus","--sha256","--timeout-ms","--delegation","--task-file","--ui-revision","--args-file","--steps-file","--axis","--unit","--amount","--mode","--key","--index","--value-file","--command","--tail").contains(arg)
                             || ++i==args.length || options.putIfAbsent(arg,args[i])!=null) throw new IllegalArgumentException();
                 } else if(command==null) command=arg;
                 else if(path==null) path=arg;
                 else if(command.equals("set")&&!options.containsKey("--value")) options.put("--value",arg); // shed ctl set <key> <value>
+                else if(command.equals("git")) gitArgs.add(arg); // shed ctl git <stage|unstage|commit|branch|switch|fetch|pull> [arguments]
                 else throw new IllegalArgumentException();
             }
             if(command==null) throw new IllegalArgumentException();
             if(command.equals("set")&&(path==null||!options.containsKey("--value"))) throw new IllegalArgumentException();
+            if(command.equals("git")){if(path==null)throw new IllegalArgumentException();options.put("--value",MiniJson.stringify(ShedWorkbenchCli.gitValue(path,gitArgs)));}
             String window=System.getenv(TerminalAgentAccess.WINDOW);
             if(command.equals("help")){if(path!=null||!options.isEmpty())throw new IllegalArgumentException();out.print(window==null||window.isBlank()?HELP:AgentTaskInstructions.terminalHelp());out.flush();return 0;}
             String endpoint=options.remove("--connect");

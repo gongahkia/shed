@@ -167,6 +167,12 @@ final class GitRemotesPanel extends JPanel {
         activeJobId = jobId;
     }
 
+    // Agent actions (AgentGitActions) press the same Fetch and Pull buttons; Push stays with the person.
+    JButton agentButton(GitHistoryModel.RemoteAction action) { return action == GitHistoryModel.RemoteAction.FETCH ? fetch : action == GitHistoryModel.RemoteAction.PULL ? pull : null; }
+    boolean agentBusy() { return activeJobId >= 0; }
+    boolean agentLoaded() { return snapshot != null; }
+    String agentState() { return state.getText(); }
+
     private boolean confirm(GitHistoryModel.RemoteAction action) {
         String message = switch (action) {
             case PULL -> "Run git pull --ff-only against the configured upstream? This can update the working tree.";

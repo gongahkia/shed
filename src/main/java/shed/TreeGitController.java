@@ -1467,6 +1467,16 @@ final class TreeGitController {
     }
 
 
+    /** Why name cannot be a new branch name, or null. Kept strict: it is passed to git as an argument. */
+    static String branchNameProblem(String name) {
+        if (name == null || name.isBlank()) return "Enter a branch name";
+        if (name.length() > 200) return "Branch name is too long";
+        if (!name.matches("[A-Za-z0-9._/-]+") || name.startsWith("-") || name.startsWith("/") || name.endsWith("/") || name.endsWith(".")
+            || name.endsWith(".lock") || name.contains("..") || name.contains("//") || name.contains("/.") || name.startsWith(".") || name.equals("HEAD"))
+            return "Use letters, digits, '.', '_', '-' and '/' only, for example feature/login";
+        return null;
+    }
+
     String showGitBranches(File gitRoot) {
         CommandResult result = runCommand(gitRoot, List.of("git", "branch", "--all", "--verbose"));
         if (result.exitCode != 0) {
@@ -1484,6 +1494,14 @@ final class TreeGitController {
                     refreshGitGutter();
                 }
                 return switched;
+            }, name -> {
+                String problem = branchNameProblem(name);
+                if (problem != null) return problem;
+                String switched = runGitSwitch(gitRoot, "-c " + name);
+                if (!"Switch complete".equals(switched)) return switched;
+                editor.gitBranch = resolveBranchName(gitRoot);
+                refreshGitGutter();
+                return "Created and switched to " + name;
             }, () -> showGitBranches(gitRoot));
         return "Showing git branches";
     }

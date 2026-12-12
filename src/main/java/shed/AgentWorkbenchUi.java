@@ -201,6 +201,7 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         if(id.startsWith("pane.split."))return centre(button("Split and focus"));
         if(id.equals("preview.open")){Point p=centre(button("Markdown Preview"));return p!=null?p:caret(area);}
         if(id.equals("pane.close")||id.equals("terminal.close"))return pane==null?null:centre((JComponent)pane.getComponent());
+        if(id.startsWith("git.")){var surface=editor.toolWindowHost.agentSurfaces().get(ToolWindowHost.Tab.GIT);return surface!=null&&surface.isShowing()?centre(surface):null;}
         if(id.startsWith("files."))return editor.fileExplorer!=null&&editor.fileExplorer.isShowing()?centre(editor.fileExplorer):null;
         if(id.startsWith("panel.")){
             for(var tab:ToolWindowHost.Tab.values())if(id.equals("panel."+tab.name().toLowerCase(Locale.ROOT))){var surface=editor.toolWindowHost.agentSurfaces().get(tab);if(surface!=null&&surface.isShowing())return centre(surface);}
@@ -267,6 +268,8 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         add(targets,"symbol.rename","Rename symbol at the caret",AgentUiPermission.EDIT,v->{checkActiveSource(true);editor.showMessage(editor.lspRename(v));});
         add(targets,"source.format","Format document",AgentUiPermission.EDIT,v->{checkActiveSource(true);formatVisibly();});
         add(targets,"code.actions","Code actions at the caret",AgentUiPermission.EDIT,v->{checkActiveSource(true);editor.showMessage(editor.lspCodeActions(v));});
+        for(String operation:List.of("stage","unstage","commit","branch","switch","fetch","pull"))
+            add(targets,"git."+operation,"Git "+operation+(gitSequence==0?"":" #"+gitSequence+" "+gitResult),AgentUiPermission.VCS,v->changeGit(operation,v));
         add(targets,"settings.set",settingSequence==0?"Change a setting":"Change a setting #"+settingSequence+" "+settingResult,AgentUiPermission.APPEARANCE,this::changeSetting);
         add(targets,"settings.open","Settings",AgentUiPermission.APPEARANCE,v->editor.showMessage(editor.showSettingsInspector()));
         add(targets,"themes.open","Theme gallery",AgentUiPermission.APPEARANCE,v->editor.showMessage(editor.showThemes()));
@@ -383,6 +386,15 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
             var first=inputs.getFirst();revealChange(first.kind()==WorkspaceProposalService.Kind.DELETE?parentOf(first.document()):first.destination()!=null?first.destination():first.document());});
     }
     private int settingSequence;private String settingResult="";
+    private int gitSequence;private String gitResult="";private boolean gitRunning;
+    /** Value per AgentGitActions.problem, e.g. {"message":"Fix typo","paths":["README.md"]}; done visibly in Source Control. */
+    private void changeGit(String operation,String value){
+        var request=MiniJson.asObject(MiniJson.parseStrict(value.isBlank()?"{}":value));
+        if(request==null||AgentGitActions.problem(operation,request)!=null)throw fail(WorkspaceApiException.Code.INVALID_REQUEST);
+        if(gitRunning)throw fail(WorkspaceApiException.Code.BUSY);
+        gitRunning=true;
+        AgentGitActions.run(editor,operation,request,activeAgent,motion(),result->{gitRunning=false;if(closed)return;gitSequence++;gitResult=result;editor.showMessage(result);});
+    }
     /** Value {"key":..., "value":...}: changes one setting visibly through the Settings window (see SettingsEditorDialog.agentSet). */
     private void changeSetting(String value){
         var request=MiniJson.asObject(MiniJson.parseStrict(value));

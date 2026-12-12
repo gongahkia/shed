@@ -160,6 +160,7 @@ final class SourceControlPanel implements ToolWindowHost.ToolSurface {
     }
     @Override public void refresh() { if (isGitPage()) git.refresh(); }
     GitChangesToolPanel git() { return git; }
+    JPanel page(Section section) { return sections.get(section); }
 
     private void refreshDiff() {
         git.reloadDiff();

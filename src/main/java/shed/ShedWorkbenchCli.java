@@ -6,7 +6,7 @@ import java.util.*;
 
 /** Harness-neutral frontend for semantic controls; neither a shell driver nor a desktop robot. */
 final class ShedWorkbenchCli {
-    static final Set<String> COMMANDS=Set.of("set","ui-targets","ui-inspect","ui-do","ui-scroll","ui-click","ui-double-click","ui-context","ui-hover","ui-type","ui-key","ui-select","ui-drag","ui-copy","ui-paste","ui-read","ui-run","ui-wait","ui-sequence");
+    static final Set<String> COMMANDS=Set.of("set","git","ui-targets","ui-inspect","ui-do","ui-scroll","ui-click","ui-double-click","ui-context","ui-hover","ui-type","ui-key","ui-select","ui-drag","ui-copy","ui-paste","ui-read","ui-run","ui-wait","ui-sequence");
     static boolean readonly(String command){return Set.of("ui-targets","ui-inspect","ui-wait").contains(command);}
     private final WorkspaceBridgeClient client;
     private final WorkspaceStatusAttachment.Descriptor identity;
@@ -21,12 +21,15 @@ final class ShedWorkbenchCli {
             // shed ctl set <key> <value>: one setting, changed visibly in the Settings window, then the outcome.
             String value=options.remove("--value"),agent=options.remove("--agent");if(agent==null)agent="Agent";
             if(target==null||value==null||!options.isEmpty())throw new IllegalArgumentException();
-            String before=cli.settingLabel();
-            cli.perform("action","action/settings.set",agent,null,Map.of("value",MiniJson.stringify(Map.of("key",target,"value",value))));
-            String label=before;long until=System.nanoTime()+8_000_000_000L;
-            while(label.equals(before)&&System.nanoTime()<until){try{Thread.sleep(150);}catch(InterruptedException stopped){Thread.currentThread().interrupt();break;}label=cli.settingLabel();}
-            boolean finished=!label.equals(before);String outcome=finished?label.replaceFirst("^Change a setting #\\d+ ",""):"still in progress; check Settings";
-            result=Map.of("schemaVersion",2,"key",target,"value",value,"finished",finished,"ok",finished&&!outcome.contains("Error"),"result",outcome);
+            var outcome=cli.runAndWait("action/settings.set",agent,MiniJson.stringify(Map.of("key",target,"value",value)),8_000,"still in progress; check Settings");
+            result=Map.of("schemaVersion",2,"key",target,"value",value,"finished",outcome.get("finished"),"ok",outcome.get("ok"),"result",outcome.get("result"));
+        }
+        else if(command.equals("git")){
+            // shed ctl git <stage|unstage|commit|branch|switch|fetch|pull> ...: done visibly in Source Control, then the outcome.
+            String value=options.remove("--value"),agent=options.remove("--agent");if(agent==null)agent="Agent";
+            if(target==null||value==null||!options.isEmpty())throw new IllegalArgumentException();
+            var outcome=cli.runAndWait("action/git."+target,agent,value,target.equals("fetch")||target.equals("pull")?120_000:20_000,"still in progress; check Source Control");
+            result=Map.of("schemaVersion",2,"operation",target,"finished",outcome.get("finished"),"ok",outcome.get("ok"),"result",outcome.get("result"));
         }
         else if(command.equals("ui-sequence")){
             if(target!=null)throw new IllegalArgumentException();String file=required(options,"--steps-file"),agent=options.remove("--agent");if(agent==null)agent="Agent";if(!options.isEmpty())throw new IllegalArgumentException();
@@ -50,8 +53,30 @@ final class ShedWorkbenchCli {
         }
         out.println(MiniJson.stringify(Map.of("jsonrpc","2.0","id","ctl","result",result)));return out.checkError()?74:0;
     }
-    private String settingLabel()throws IOException{
-        var observation=MiniJson.asObject(exchange("inspect",Map.of("target","action/settings.set","offset",0)).get("observation"));
+    /** Arguments for shed ctl git, checked before anything is sent; the action's value. */
+    static Map<String,Object> gitValue(String operation,List<String> args){
+        switch(operation){
+            case "stage","unstage"->{if(args.isEmpty()||args.size()>64)throw new IllegalArgumentException();return Map.of("paths",List.copyOf(args));}
+            case "commit"->{if(args.isEmpty()||args.size()>65||args.getFirst().isBlank())throw new IllegalArgumentException();return Map.of("message",args.getFirst(),"paths",List.copyOf(args.subList(1,args.size())));}
+            case "branch","switch"->{if(args.size()!=1)throw new IllegalArgumentException();return Map.of("name",args.getFirst());}
+            case "fetch","pull"->{if(!args.isEmpty())throw new IllegalArgumentException();return Map.of();}
+            default->throw new IllegalArgumentException();
+        }
+    }
+    /**
+     * Runs an action whose label ends with "#n result" once it finishes (settings.set, git.*), and waits for that
+     * label to change so the command can print the outcome.
+     */
+    private Map<String,Object> runAndWait(String target,String agent,String value,long timeoutMs,String pending)throws IOException{
+        String before=label(target);
+        perform("action",target,agent,null,Map.of("value",value));
+        String label=before;long until=System.nanoTime()+timeoutMs*1_000_000L;
+        while(label.equals(before)&&System.nanoTime()<until){try{Thread.sleep(150);}catch(InterruptedException stopped){Thread.currentThread().interrupt();break;}label=label(target);}
+        boolean finished=!label.equals(before);String outcome=finished?label.replaceFirst("^.*? #\\d+ ",""):pending;
+        return Map.of("finished",finished,"ok",finished&&!outcome.contains("Error")&&!outcome.toLowerCase(Locale.ROOT).contains("failed"),"result",outcome);
+    }
+    private String label(String id)throws IOException{
+        var observation=MiniJson.asObject(exchange("inspect",Map.of("target",id,"offset",0)).get("observation"));
         var target=observation==null?null:MiniJson.asObject(observation.get("target"));return target==null?"":String.valueOf(target.get("label"));
     }
     private Map<String,Object> perform(String kind,String target,String agent,String expected,Map<String,Object> args)throws IOException{

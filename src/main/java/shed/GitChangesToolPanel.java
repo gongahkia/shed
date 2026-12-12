@@ -638,7 +638,29 @@ final class GitChangesToolPanel implements ToolWindowHost.ToolSurface {
         message(result);
     }
 
+    // Agent actions (AgentGitActions) drive the same table, buttons and field a person uses.
+    private String lastResult = "";
+    JTable agentTable() { return changeTable; }
+    javax.swing.JTextField agentCommitField() { return commit; }
+    JButton agentStageButton() { return stageChange; }
+    JButton agentCommitButton() { return commitButton; }
+    boolean agentReady() { return snapshot != null && !statusLoading && !refreshQueued && !hunkWorking; }
+    String agentLastResult() { return lastResult; }
+    void agentShowWorkingCopy() { if (historyVisible) setHistoryVisible(false); requestRefresh(false); }
+    /** The row showing path in area ("Staged" or "Unstaged"), or -1. */
+    int agentRow(String path, String area) {
+        for (int row = 0; row < visibleChanges.size(); row++)
+            if (visibleChanges.get(row).path().equals(path) && area.equals(changes.getValueAt(row, 0))) return row;
+        return -1;
+    }
+    java.util.List<String> agentPaths(String area) {
+        var paths = new java.util.ArrayList<String>();
+        for (int row = 0; row < visibleChanges.size(); row++) if (area.equals(changes.getValueAt(row, 0))) paths.add(visibleChanges.get(row).path());
+        return paths;
+    }
+
     private void message(String result) {
+        lastResult = result == null ? "" : result;
         editor.showMessage(result);
         WorkbenchStyle.message(state, result, null);
         refresh();

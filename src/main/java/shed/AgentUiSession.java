@@ -30,6 +30,8 @@ final class AgentUiSession implements AutoCloseable {
         }
         default void completed(String operation,String target){}
         default boolean presenting(AgentUiTarget target){return false;}
+        /** True while the person answers a question of theirs that hides every target from agents. */
+        default boolean personAnswering(){return false;}
         default void activity(AgentUiTarget target,String kind,int start,int end,String agent){}
         default JRootPane root(){return null;}
         default void invoke(AgentUiTarget target,String value){if(target.action()!=null)target.action().run(value);else if(target.component() instanceof AbstractButton button)button.doClick(0);else target.component().requestFocusInWindow();}
@@ -66,7 +68,10 @@ final class AgentUiSession implements AutoCloseable {
         if(target.component() instanceof JScrollBar bar&&scroll==null)m.put("viewport",new AgentUiScroll(bar,AgentUiScroll.Unit.LINES,0).state());
         return Map.of("kind","ui-target","schemaVersion",2,"revision",revision,"target",m);
     }
-    private AgentUiTarget target(String id){return host.targets().stream().filter(t->t.id().equals(id)).findFirst().orElseThrow(()->fail(WorkspaceApiException.Code.BOUNDARY_UNAVAILABLE));}
+    private AgentUiTarget target(String id){
+        // While the person answers, report BUSY (wait and retry) rather than a target that seems to have vanished.
+        return host.targets().stream().filter(t->t.id().equals(id)).findFirst().orElseThrow(()->fail(host.personAnswering()?WorkspaceApiException.Code.BUSY:WorkspaceApiException.Code.BOUNDARY_UNAVAILABLE));
+    }
     private void check(AgentUiTarget target,String kind){
         if(closed||!host.current())throw fail(WorkspaceApiException.Code.AUTHORIZATION_REVOKED);
         if(!host.permitted(target.permission()))throw fail(WorkspaceApiException.Code.PERMISSION_DENIED);

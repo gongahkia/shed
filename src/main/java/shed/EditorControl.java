@@ -255,7 +255,7 @@ final class EditorControl implements AutoCloseable {
             var checked=new java.util.LinkedHashMap<Path,Path>();for(Path path:paths){lease.require();try{Path resolved=WorkspacePaths.resolve(root.path(),path.toString());AgentWorkbenchUi.projectPolicy().checkPath(root.path().relativize(resolved),AgentPolicy.Capability.READ);checked.put(path,resolved);}catch(WorkspaceApiException denied){ }}
             ui(lease,()->{owner().checkedWorkbenchPaths(Map.copyOf(checked));return null;});
             BooleanSupplier live=()->{try{grant.requireLive();return host.get()!=null;}catch(RuntimeException revoked){return false;}};
-            var completed=ui(lease,()->owner().workbench(method,params,live,lease::current));
+            var completed=ui(lease,()->owner().workbench(method,params,live,lease::current),EditorMetadata.WORKBENCH_EDT_WAIT_MILLIS);
             Map<String,Object> observation;
             try{observation=completed.get(4,TimeUnit.SECONDS);}
             catch(TimeoutException timeout){completed.cancel(false);throw fail(WorkspaceApiException.Code.TIMEOUT);}
@@ -397,12 +397,13 @@ final class EditorControl implements AutoCloseable {
     }
     private EditorNavigation.State state(Lease lease){return lease.opening?owner().openingState():owner().state();}
     private Host owner() { var value = host.get(); if (value == null) throw fail(WorkspaceApiException.Code.AUTHORIZATION_REVOKED); return value; }
-    private <T> T ui(Lease lease, Callable<T> action) {
+    private <T> T ui(Lease lease, Callable<T> action) { return ui(lease, action, EditorMetadata.EDT_WAIT_MILLIS); }
+    private <T> T ui(Lease lease, Callable<T> action, int waitMillis) {
         lease.require();
         if (!awaitingEdt.compareAndSet(false, true)) throw fail(WorkspaceApiException.Code.BUSY);
         FutureTask<T> task = new FutureTask<>(() -> { lease.require(); return action.call(); });
         SwingUtilities.invokeLater(() -> { awaitingEdt.set(false); task.run(); });
-        try { return task.get(EditorMetadata.EDT_WAIT_MILLIS, TimeUnit.MILLISECONDS); }
+        try { return task.get(waitMillis, TimeUnit.MILLISECONDS); }
         catch (TimeoutException timeout) { task.cancel(false); throw fail(WorkspaceApiException.Code.TIMEOUT); }
         catch (InterruptedException interrupted) { task.cancel(false); Thread.currentThread().interrupt(); throw fail(WorkspaceApiException.Code.CANCELLED); }
         catch (ExecutionException failed) {

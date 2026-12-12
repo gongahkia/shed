@@ -22,6 +22,9 @@ final class EditorMetadata implements AutoCloseable {
     static final int MAX_OPEN_DOCUMENTS = 1024;
     static final int MAX_PANES = 64;
     static final int EDT_WAIT_MILLIS = 200;
+    // Agent UI (workbench) requests open dialogs and render panels, so they may wait longer for the UI thread;
+    // they still return as soon as it answers.
+    static final int WORKBENCH_EDT_WAIT_MILLIS = 2000;
     private static final AgentPolicy PATH_POLICY = new AgentPolicy(Set.of(AgentPolicy.Capability.READ), List.of(),
         List.of("**/*.env", "**/*.env.*"), true);
     interface Host { Context capture(); }

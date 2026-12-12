@@ -130,6 +130,10 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         if(target.component() instanceof JMenu menu){if(menu.isPopupMenuVisible()){MenuSelectionManager.defaultManager().clearSelectedPath();menu.setPopupMenuVisible(false);}else menu.doClick(0);return;}
         AgentUiSession.Host.super.invoke(target,value);if(target.component() instanceof JMenuItem)MenuSelectionManager.defaultManager().clearSelectedPath();
     }
+    public boolean personAnswering(){
+        for(Window window:Window.getWindows())if(window instanceof JDialog dialog&&dialog.isShowing()&&dialog.isModal()&&owned(dialog)&&PersonConfirmation.isPersonOnly(dialog))return true;
+        return false;
+    }
     public List<AgentUiTarget> targets(){
         var targets=new ArrayList<AgentUiTarget>();
         // only windows owned by this workbench; consent and OS file choosers are never agent targets

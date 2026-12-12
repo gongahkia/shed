@@ -192,7 +192,11 @@ final class ShedWorkbenchCli {
             pause(500);
         }
         String label=before;long until=System.nanoTime()+timeoutMs*1_000_000L;
-        while(label.equals(before)&&System.nanoTime()<until){try{Thread.sleep(150);}catch(InterruptedException stopped){Thread.currentThread().interrupt();break;}label=label(target);}
+        while(label.equals(before)&&System.nanoTime()<until){
+            try{Thread.sleep(150);}catch(InterruptedException stopped){Thread.currentThread().interrupt();break;}
+            // A busy UI thread only delays the answer; keep waiting for the label within this command's own limit.
+            try{label=label(target);}catch(WorkspaceApiException busy){if(!Set.of(WorkspaceApiException.Code.TIMEOUT,WorkspaceApiException.Code.BUSY).contains(busy.code()))throw busy;}
+        }
         boolean finished=!label.equals(before);String outcome=finished?label.replaceFirst("^.*? #\\d+ ",""):pending;
         return Map.of("finished",finished,"ok",finished&&!outcome.contains("Error")&&!outcome.toLowerCase(Locale.ROOT).contains("failed"),"result",outcome);
     }

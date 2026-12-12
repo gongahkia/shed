@@ -14,7 +14,10 @@ import javax.swing.*;
  * person, because it throws work away.
  */
 final class AgentGitActions extends AgentSteps {
-    static final Set<String> OPERATIONS = Set.of("stage", "unstage", "commit", "branch", "switch", "fetch", "pull", "conflicts", "resolve", "continue");
+    static final Set<String> OPERATIONS = Set.of("stage", "unstage", "commit", "branch", "switch", "fetch", "pull", "conflicts", "resolve", "continue", "log", "diff", "show");
+    /** Most lines of a diff an agent gets back; the whole diff is shown in Compare. */
+    static final int MAX_DIFF_LINES = 500;
+    private static final java.util.regex.Pattern REVISION = java.util.regex.Pattern.compile("[A-Za-z0-9._/~^@{}:+-]{1,200}");
     static final Set<String> SIDES = Set.of("ours", "theirs", "file");
     private static final long REMOTE_TIMEOUT_NS = 120_000_000_000L;
 
@@ -41,9 +44,40 @@ final class AgentGitActions extends AgentSteps {
                 if (!value.keySet().equals(Set.of("path", "side")) || !(value.get("side") instanceof String side) || !SIDES.contains(side)) return "Give the file and --side ours, theirs or file";
                 if (!(value.get("path") instanceof String path) || paths(Map.of("paths", List.of(path))) == null) return "The file must be a project-relative path";
             }
+            case "log" -> {
+                if (!value.keySet().equals(Set.of("limit")) || !(value.get("limit") instanceof Number limit) || limit.longValue() < 1 || limit.longValue() > 200) return "Give a commit count from 1 to 200";
+            }
+            case "diff" -> {
+                if (!Set.of("from", "to", "staged", "path").containsAll(value.keySet()) || !(value.getOrDefault("staged", false) instanceof Boolean staged)) return "Unknown diff option";
+                if (value.containsKey("to") && !value.containsKey("from")) return "Give the first revision too";
+                for (String key : List.of("from", "to")) if (value.containsKey(key) && revisionProblem(value.get(key)) != null) return revisionProblem(value.get(key));
+                if (staged && value.containsKey("to")) return "Compare staged changes with one revision at most";
+                if (value.containsKey("path") && (!(value.get("path") instanceof String path) || paths(Map.of("paths", List.of(path))) == null)) return "The path must be project-relative";
+            }
+            case "show" -> {
+                if (!value.keySet().equals(Set.of("revision"))) return "Give the commit to show";
+                return revisionProblem(value.get("revision"));
+            }
             default -> { if (!value.isEmpty()) return operation + " takes no arguments"; }
         }
         return null;
+    }
+
+    /** A revision such as main, HEAD~2, origin/main or a hash; never an option. */
+    static String revisionProblem(Object value) {
+        if (!(value instanceof String revision) || !REVISION.matcher(revision).matches() || revision.startsWith("-")) return "Revisions are names such as main, HEAD~2 or a commit hash";
+        return null;
+    }
+
+    /** The git command for a diff or show, always with -- so revisions cannot be read as paths or options. */
+    static List<String> command(String operation, Map<String, Object> value) {
+        var command = new ArrayList<>(List.of("git", operation, "--no-color", "--no-ext-diff"));
+        if (operation.equals("show")) { command.addAll(List.of("--format=fuller", "--stat", "--patch", (String) value.get("revision"), "--")); return command; }
+        if (Boolean.TRUE.equals(value.get("staged"))) command.add("--cached");
+        for (String key : List.of("from", "to")) if (value.get(key) instanceof String revision) command.add(revision);
+        command.add("--");
+        if (value.get("path") instanceof String path) command.add(path.replace('\\', '/'));
+        return command;
     }
 
     private static List<String> paths(Map<String, Object> value) {
@@ -66,6 +100,8 @@ final class AgentGitActions extends AgentSteps {
                 if (actions.resolve(path, (String) value.get("side"))) { actions.workingCopy(); actions.toggle(path, true); }
             }
             case "continue" -> actions.continueOperation();
+            case "log" -> actions.log(((Number) value.get("limit")).intValue());
+            case "diff", "show" -> actions.patch(operation, value);
             default -> actions.remote(operation.equals("fetch") ? GitHistoryModel.RemoteAction.FETCH : GitHistoryModel.RemoteAction.PULL);
         }
         actions.start();
@@ -269,6 +305,67 @@ final class AgentGitActions extends AgentSteps {
             String result = panel[0].agentLastFinish();
             if (result.isBlank()) { presence.activity("running", 0.5); return false; }
             if (result.endsWith("continued.")) notes.add(result); else fail(result);
+            return true;
+        });
+    }
+
+    // History and Compare: read-only, shown as the person would see them.
+    private void log(int limit) {
+        long[] before = {0};
+        then(() -> {
+            if (!editor.configManager.getGitHistoryEnabled() || !editor.configManager.getGitPanelPresentationEnabled()) { fail("Git history is turned off (git.history.enabled)"); return true; }
+            if (editor.toolWindowHost == null) { fail("Source Control is unavailable"); return true; }
+            before[0] = changes().agentHistoryGeneration();
+            SourceControlPanel.open(editor, SourceControlPanel.Section.HISTORY, null);
+            changes().agentShowHistory(limit);
+            return true;
+        });
+        await(() -> changes().agentHistoryGeneration() > before[0] && changes().agentHistoryLoaded());
+        point(() -> changes().agentHistoryGraph(), null);
+        then(() -> {
+            var history = changes().agentHistory();
+            if (!history.available()) { fail(history.detail().isBlank() ? "History is unavailable" : history.detail()); return true; }
+            for (var row : history.rows()) {
+                var commit = row.commit();
+                found.add(commit.hash().substring(0, Math.min(12, commit.hash().length())) + " " + commit.timestamp() + " " + commit.author() + ": " + commit.subject()
+                    + (commit.decorations().isBlank() ? "" : " (" + commit.decorations() + ")"));
+            }
+            notes.add(found.size() + " commit" + (found.size() == 1 ? "" : "s") + " on all branches, newest first");
+            return true;
+        });
+    }
+
+    private void patch(String operation, Map<String, Object> value) {
+        String[] text = {null}, error = {null};
+        boolean[] ready = {false};
+        then(() -> {
+            if (!editor.configManager.getGitDiffsEnabled()) { fail("Git diffs are turned off (git.diffs.enabled)"); return true; }
+            java.io.File root = editor.resolveGitRoot();
+            if (root == null) { fail("Not inside a Git repository"); return true; }
+            var command = command(operation, value);
+            editor.asyncJobService.submit("Agent git " + operation, token -> {
+                var result = editor.treeGitController.runCommand(root, command, token);
+                if (result.exitCode != 0) throw new IllegalStateException(editor.treeGitController.gitError(result));
+                return result.stdout;
+            }, (job, output, failure) -> {
+                if (output != null) {
+                    text[0] = output;
+                    String title = operation.equals("show") ? "Commit " + value.get("revision") : "Git Diff";
+                    GitComparisonPanel.showText(editor, title, root.getAbsolutePath(), output);
+                } else error[0] = failure == null ? job.getErrorMessage() : failure.getMessage();
+                ready[0] = true;
+            });
+            return true;
+        });
+        then(() -> { if (!ready[0]) { presence.activity("reading", 0.5); return false; } if (error[0] != null) fail(error[0]); return true; });
+        point(() -> editor.toolWindowHost == null ? null : editor.toolWindowHost.sourceControlPanel().page(SourceControlPanel.Section.COMPARE), null);
+        then(() -> {
+            var lines = text[0].isEmpty() ? List.<String>of() : List.of(text[0].split("\n", -1));
+            int shown = Math.min(lines.size(), MAX_DIFF_LINES);
+            found.addAll(lines.subList(0, shown));
+            long files = lines.stream().filter(line -> line.startsWith("diff --git ")).count();
+            notes.add(lines.isEmpty() ? "No changes" : files + " file" + (files == 1 ? "" : "s") + " changed"
+                + (shown < lines.size() ? "; showing the first " + shown + " of " + lines.size() + " lines (narrow it with --path; long lines are cut at 256 characters)" : ""));
             return true;
         });
     }

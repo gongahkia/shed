@@ -273,7 +273,7 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         targets.add(new AgentUiTarget("action/files.find",filesSequence==0?"Find files":"Find files #"+filesSequence+" "+filesSummary,editor.getRootPane(),AgentUiPermission.NAVIGATE,this::findFiles,()->anchorFor("files.find"),()->filesResults));
         targets.add(new AgentUiTarget("action/symbol.definition",definitionSequence==0?"Go to definition":"Go to definition #"+definitionSequence+" "+definitionSummary,editor.getRootPane(),AgentUiPermission.NAVIGATE,v->symbol(false,v),()->anchorFor("symbol.definition"),()->definitionResults));
         targets.add(new AgentUiTarget("action/symbol.references",referencesSequence==0?"Find references":"Find references #"+referencesSequence+" "+referencesSummary,editor.getRootPane(),AgentUiPermission.NAVIGATE,v->symbol(true,v),()->anchorFor("symbol.references"),()->referencesResults));
-        for(String operation:List.of("stage","unstage","commit","branch","switch","fetch","pull","conflicts","resolve","continue"))
+        for(String operation:List.of("stage","unstage","commit","branch","switch","fetch","pull","conflicts","resolve","continue","log","diff","show"))
             targets.add(new AgentUiTarget("action/git."+operation,"Git "+operation+(gitSequence==0?"":" #"+gitSequence+" "+gitResult),editor.getRootPane(),AgentUiPermission.VCS,v->changeGit(operation,v),()->anchorFor("git."+operation),()->gitResults));
         add(targets,"settings.set",settingSequence==0?"Change a setting":"Change a setting #"+settingSequence+" "+settingResult,AgentUiPermission.APPEARANCE,this::changeSetting);
         add(targets,"settings.open","Settings",AgentUiPermission.APPEARANCE,v->editor.showMessage(editor.showSettingsInspector()));

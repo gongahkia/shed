@@ -653,6 +653,13 @@ final class GitChangesToolPanel implements ToolWindowHost.ToolSurface {
             if (visibleChanges.get(row).path().equals(path) && area.equals(changes.getValueAt(row, 0))) return row;
         return -1;
     }
+    // For AgentGitActions log: the History page's graph and the commits it loaded.
+    long agentHistoryGeneration() { return historyGeneration; }
+    boolean agentHistoryLoaded() { return historyJob < 0 && historySnapshot != null; }
+    GitGraphModel.Snapshot agentHistory() { return historySnapshot; }
+    javax.swing.JComponent agentHistoryGraph() { return historyGraph; }
+    void agentShowHistory(int count) { setHistoryLimit(count); showHistory(); }
+
     java.util.List<String> agentPaths(String area) {
         var paths = new java.util.ArrayList<String>();
         for (int row = 0; row < visibleChanges.size(); row++) if (area.equals(changes.getValueAt(row, 0))) paths.add(visibleChanges.get(row).path());

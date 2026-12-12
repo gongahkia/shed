@@ -17,12 +17,12 @@ final class ShedControlCli {
                 String arg=args[i];
                 if (arg.equals("--json")) continue;
                 if (arg.startsWith("--")) {
-                    if (!Set.of("--connect","--credential","--offset","--limit","--start","--end","--revision","--document","--text-file","--request-id","--session-id","--agent","--phase","--completed","--total","--changes-file","--commands-file","--output","--kind","--status","--ranges","--focus","--sha256","--timeout-ms","--delegation","--task-file","--ui-revision","--args-file","--steps-file","--axis","--unit","--amount","--mode","--key","--index","--value-file","--command","--tail","--include","--side","--exclude","--match-case","--line","--column").contains(arg)
+                    if (!Set.of("--connect","--credential","--offset","--limit","--start","--end","--revision","--document","--text-file","--request-id","--session-id","--agent","--phase","--completed","--total","--changes-file","--commands-file","--output","--kind","--status","--ranges","--focus","--sha256","--timeout-ms","--delegation","--task-file","--ui-revision","--args-file","--steps-file","--axis","--unit","--amount","--mode","--key","--index","--value-file","--command","--tail","--include","--side","--staged","--path","--exclude","--match-case","--line","--column").contains(arg)
                             || ++i==args.length || options.putIfAbsent(arg,args[i])!=null) throw new IllegalArgumentException();
                 } else if(command==null) command=arg;
                 else if(path==null) path=arg;
                 else if(command.equals("set")&&!options.containsKey("--value")) options.put("--value",arg); // shed ctl set <key> <value>
-                else if(command.equals("git")) gitArgs.add(arg); // shed ctl git <stage|unstage|commit|branch|switch|fetch|pull|conflicts|resolve|continue> [arguments]
+                else if(command.equals("git")) gitArgs.add(arg); // shed ctl git <stage|unstage|commit|branch|switch|fetch|pull|conflicts|resolve|continue|log|diff|show> [arguments]
                 else throw new IllegalArgumentException();
             }
             if(command==null) throw new IllegalArgumentException();
@@ -39,10 +39,15 @@ final class ShedControlCli {
             if(command.equals("search")||command.equals("files")){var copy=new LinkedHashMap<>(options);copy.keySet().removeAll(Set.of("--connect","--credential","--agent"));ShedWorkbenchCli.findValue(command,path,copy);}
             if(command.equals("git")){
                 if(path==null)throw new IllegalArgumentException();
-                String side=options.remove("--side");
-                // shed ctl git resolve <path> --side ours|theirs|file
-                var value=path.equals("resolve")?ShedWorkbenchCli.resolveValue(gitArgs,side):ShedWorkbenchCli.gitValue(path,gitArgs);
-                if(side!=null&&!path.equals("resolve"))throw new IllegalArgumentException();
+                String side=options.remove("--side"),staged=options.remove("--staged"),only=options.remove("--path");
+                // shed ctl git resolve <path> --side ours|theirs|file; git log [count]; git diff [<from> [<to>]] [--staged true] [--path <path>]; git show <revision>
+                var value=switch(path){
+                    case "resolve"->ShedWorkbenchCli.resolveValue(gitArgs,side);
+                    case "log"->ShedWorkbenchCli.logValue(gitArgs);
+                    case "diff"->ShedWorkbenchCli.diffValue(gitArgs,staged,only);
+                    default->ShedWorkbenchCli.gitValue(path,gitArgs);
+                };
+                if(side!=null&&!path.equals("resolve")||(staged!=null||only!=null)&&!path.equals("diff"))throw new IllegalArgumentException();
                 options.put("--value",MiniJson.stringify(value));
             }
             String window=System.getenv(TerminalAgentAccess.WINDOW);

@@ -183,7 +183,10 @@ final class ShedWorkbenchCli {
         while(true){
             before=label(target);String requestId;
             try{var observation=MiniJson.asObject(perform("action",target,agent,null,Map.of("value",value)).get("observation"));requestId=observation==null?null:String.valueOf(observation.get("id"));}
-            catch(WorkspaceApiException failure){if(failure.code()!=WorkspaceApiException.Code.BUSY||System.nanoTime()>busyUntil)throw failure;pause(300);continue;}
+            catch(WorkspaceApiException failure){
+                // CONTEXT_CHANGED here means the window changed between reading its revision and sending the request,
+                // so nothing ran; read the revision again and resend, as with BUSY.
+                if(!Set.of(WorkspaceApiException.Code.BUSY,WorkspaceApiException.Code.CONTEXT_CHANGED).contains(failure.code())||System.nanoTime()>busyUntil)throw failure;pause(300);continue;}
             // Shed accepts the request, then may still refuse the action itself (BUSY while another of its kind runs,
             // perhaps waiting for the person). Watch for that rather than waiting on a label that will never change.
             String refused=refusal(requestId);

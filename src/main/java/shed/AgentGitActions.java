@@ -388,11 +388,13 @@ final class AgentGitActions extends AgentSteps {
         then(() -> {
             var button = panel[0].agentButton(action);
             // Remotes can start refreshing after the panel opens; wait that out rather than report "Loading remotes…".
-            if ((!button.isShowing() || !button.isEnabled()) && (panel[0].agentBusy() || panel[0].agentState().startsWith("Loading"))) return false;
+            // A remotes refresh ignores clicks until it ends, so wait it out rather than click into it.
+            if (panel[0].agentBusy() || (!button.isShowing() || !button.isEnabled()) && panel[0].agentState().startsWith("Loading")) return false;
             if (!button.isShowing() || !button.isEnabled()) { fail(panel[0].agentState().isBlank() ? action.label() + " is unavailable" : panel[0].agentState()); return true; }
             stepTimeout = REMOTE_TIMEOUT_NS;
             // Pull and Push ask the person in a window agents cannot reach; this returns once they answer.
             String before = panel[0].agentState();
+            panel[0].agentClearRemoteResult();
             button.doClick();
             started[0] = panel[0].agentBusy();
             if (!started[0]) fail(!panel[0].agentState().equals(before) ? panel[0].agentState()
@@ -401,8 +403,10 @@ final class AgentGitActions extends AgentSteps {
         });
         then(() -> {
             stepTimeout = REMOTE_TIMEOUT_NS;
-            if (panel[0].agentBusy()) { presence.activity("running", 0.5); return false; }
-            String state = panel[0].agentState();
+            // After a success the panel refreshes its remotes, so wait for the action's own result, not the panel text.
+            String state = panel[0].agentRemoteResult();
+            if (state.isEmpty() && panel[0].agentBusy()) { presence.activity("running", 0.5); return false; }
+            if (state.isEmpty()) state = panel[0].agentState();
             if (state.endsWith("completed.")) notes.add(state);
             else fail(state.isBlank() ? action.label() + " did not run" : state);
             return true;

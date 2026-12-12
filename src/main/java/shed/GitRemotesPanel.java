@@ -123,9 +123,11 @@ final class GitRemotesPanel extends JPanel {
         repository.setToolTipText(loaded.root());
         configuredRemotes.putClientProperty("html.disable", true);
         configuredRemotes.setText(loaded.remotes().isEmpty() ? "No remotes configured" : String.join(", ", loaded.remotes()));
-        if (!outputScroll.isVisible()) state.setText(loaded.available() ? " " : loaded.detail());
+        state.setText(outputScroll.isVisible() && !remoteResult.isEmpty() ? remoteResult : loaded.available() ? " " : loaded.detail());
         updateRemoteActions();
     }
+
+    private String remoteResult = "";
 
     private void startRemote(GitHistoryModel.RemoteAction action) {
         if (activeJobId >= 0) return;
@@ -151,17 +153,20 @@ final class GitRemotesPanel extends JPanel {
             activeJobId = -1;
             setBusy(false);
             if (job.getStatus() == AsyncJobService.Status.CANCELLED) {
-                state.setText(action.label() + " cancelled.");
+                remoteResult = action.label() + " cancelled.";
+                state.setText(remoteResult);
                 return;
             }
             if (job.getStatus() != AsyncJobService.Status.SUCCEEDED || result == null) {
-                state.setText(action.label() + " failed: " + (error == null ? job.getErrorMessage() : error.getMessage()));
+                remoteResult = action.label() + " failed: " + (error == null ? job.getErrorMessage() : error.getMessage());
+                state.setText(remoteResult);
                 return;
             }
             operationOutput.setText(result.detail());
             outputScroll.setVisible(!result.detail().isBlank());
             operationOutput.setCaretPosition(0);
-            state.setText(result.succeeded() ? action.label() + " completed." : action.label() + " failed.");
+            remoteResult = result.succeeded() ? action.label() + " completed." : action.label() + " failed.";
+            state.setText(remoteResult);
             if (result.succeeded()) refresh();
         });
         activeJobId = jobId;
@@ -170,6 +175,9 @@ final class GitRemotesPanel extends JPanel {
     // Agent actions (AgentGitActions) press the same Fetch, Pull and Push buttons; Pull and Push ask the person first.
     JButton agentButton(GitHistoryModel.RemoteAction action) { return switch (action) { case FETCH -> fetch; case PULL -> pull; case PUSH -> push; }; }
     boolean agentBusy() { return activeJobId >= 0; }
+    /** The outcome of the last Fetch, Pull or Push, kept while the remotes refresh afterwards; empty until one ends. */
+    String agentRemoteResult() { return remoteResult; }
+    void agentClearRemoteResult() { remoteResult = ""; }
     boolean agentLoaded() { return snapshot != null; }
     String agentState() { return state.getText(); }
 

@@ -28,6 +28,7 @@ final class TerminalAgentAccess {
         try{
             var env=new LinkedHashMap<String,String>();env.put(WINDOW,pointer().toString());
             var bin=shim();if(bin!=null)env.put("PATH",bin+java.io.File.pathSeparator+System.getenv().getOrDefault("PATH",""));
+            if(bin!=null&&editor.configManager.getAgentTerminalShedOnly()){shedOnly(bin);env.put("SHED_ONLY","1");}else if(bin!=null)removeShedOnly(bin);
             // The listener only answers authenticated requests, and every control session still needs the human's approval.
             editor.agentDelegation().requireApproval();editor.ensureAgentControl();
             attachmentChanged(editor.visualAttachment());
@@ -74,6 +75,46 @@ final class TerminalAgentAccess {
             finally{Files.deleteIfExists(temporary);}
         }
         return bin;
+    }
+    /**
+     * Shed-only mode: claude and codex started in this terminal lose their own file and shell tools.
+     * Claude Code gets a --settings file that denies its file tools (deny rules no user or project setting can undo)
+     * and a PreToolUse hook that lets Bash run only shed ctl calls (ShedOnlyCheck). Codex starts in its read-only
+     * sandbox and asks the person before anything leaves it; that sandbox also blocks shed ctl's local connection, so
+     * Codex asks the person to let shed ctl run outside it.
+     */
+    private void shedOnly(Path bin)throws IOException{
+        var hook=bin.resolve("shed").toString();
+        var settings=Map.of(
+            "permissions",Map.of("deny",List.of("Edit","Write","MultiEdit","NotebookEdit","Read","Grep","Glob","Agent","mcp__*"),"allow",List.of("Bash(shed ctl *)")),
+            "hooks",Map.of("PreToolUse",List.of(Map.of("matcher","Bash","hooks",List.of(Map.of("type","command","command",quote(hook)+" ctl shed-only-check"))))));
+        Path file=bin.resolveSibling("claude-shed-only.json");
+        write(file,(MiniJson.stringify(settings)+"\n").getBytes(StandardCharsets.UTF_8),"rw-------");
+        write(bin.resolve("claude"),wrapper(bin,"claude","--settings "+quote(file.toString())).getBytes(StandardCharsets.UTF_8),"rwx------");
+        write(bin.resolve("codex"),wrapper(bin,"codex","--sandbox read-only --ask-for-approval on-request").getBytes(StandardCharsets.UTF_8),"rwx------");
+    }
+    private void removeShedOnly(Path bin)throws IOException{for(String name:List.of("claude","codex"))Files.deleteIfExists(bin.resolve(name));Files.deleteIfExists(bin.resolveSibling("claude-shed-only.json"));}
+    /** A launcher that runs the real program further along PATH with Shed-only options in front of the person's own. */
+    static String wrapper(Path bin,String program,String options){
+        return String.join("\n",
+            "#!/bin/sh",
+            "# Shed-only mode (agent.terminal.shed.only): start "+program+" without its own file and shell tools.",
+            "self="+quote(bin.toString()),
+            "old_ifs=$IFS; IFS=:",
+            "for dir in $PATH; do",
+            "  IFS=$old_ifs",
+            "  [ \"$dir\" = \"$self\" ] && continue",
+            "  if [ -x \"$dir/"+program+"\" ] && [ ! -d \"$dir/"+program+"\" ]; then exec \"$dir/"+program+"\" "+options+" \"$@\"; fi",
+            "done",
+            "echo \"shed: "+program+" is not installed\" >&2",
+            "exit 127",
+            "");
+    }
+    private static void write(Path file,byte[] bytes,String mode)throws IOException{
+        if(Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)&&Arrays.equals(Files.readAllBytes(file),bytes))return;
+        Path temporary=Files.createTempFile(file.getParent(),file.getFileName().toString(),".tmp");
+        try{Files.write(temporary,bytes);Files.setPosixFilePermissions(temporary,PosixFilePermissions.fromString(mode));Files.move(temporary,file,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}
+        finally{Files.deleteIfExists(temporary);}
     }
     static String quote(String value){return "'"+value.replace("'","'\\''")+"'";}
 }

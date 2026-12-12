@@ -314,6 +314,7 @@ public class ConfigManager {
         defineDefault("ui.density", "default");
         defineDefault("ui.reduce.motion", false);
         defineDefault("agent.terminal.attach", true);
+        defineDefault("agent.terminal.shed.only", false);
         defineDefault("terminal.font.family", DEFAULT_TERMINAL_FONT_FAMILY);
         defineDefault("terminal.font.size", DEFAULT_TERMINAL_FONT_SIZE);
         defineDefault("terminal.default.profile", DEFAULT_TERMINAL_DEFAULT_PROFILE);
@@ -466,6 +467,7 @@ public class ConfigManager {
             case "ui.font.size" -> "Application UI font size; zero uses the shared 13-point interface size";
             case "ui.reduce.motion" -> "Reduce optional cursor, scrolling and agent motion while keeping state feedback visible";
             case "agent.terminal.attach" -> "Let a coding CLI in Shed's terminal ask to control this window (shed ctl attach); you still approve each session. Applies to new terminals";
+            case "agent.terminal.shed.only" -> "Start claude and codex in Shed's terminals without their own file editing and shell tools, so they work through shed ctl where you can see it. Applies to new terminals";
             case "ui.zoom" -> "Application interface scale; Ctrl/Cmd + and Ctrl/Cmd - adjust it live; Ctrl/Cmd 0 resets it";
             case "ui.density" -> "Workbench spacing preset; independent of editor fonts and interface zoom";
             case "terminal.font.family" -> "Terminal font family";
@@ -1125,6 +1127,7 @@ public class ConfigManager {
 
     public boolean getUiReduceMotion() { return getBoolean("ui.reduce.motion", false); }
     public boolean getAgentTerminalAttach() { return getBoolean("agent.terminal.attach", true); }
+    public boolean getAgentTerminalShedOnly() { return getBoolean("agent.terminal.shed.only", false); }
 
     public double getUiZoom() {
         return UiZoom.clamp(getDouble("ui.zoom", DEFAULT_UI_ZOOM));

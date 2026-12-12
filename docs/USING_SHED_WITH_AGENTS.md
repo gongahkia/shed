@@ -82,6 +82,19 @@ shed ctl activity --start 100 --end 150
 
 This never types fake intermediate characters into the source or moves the human caret. Complex/large wrapped layouts retain the existing performance restrictions. Missing glyph coverage in the physical default font remains a separate limitation; use exact source replies as the text authority.
 
+## Shed-only mode
+
+By default an agent in Shed's terminal still has its own tools: Claude Code or Codex can edit files and run shell commands directly, and Shed only shows those edits after they land. To have it work only through Shed, where you can watch every step, turn on `agent.terminal.shed.only` in Settings. Agents cannot change this setting. It applies to terminals opened afterwards.
+
+In those terminals `claude` and `codex` start through small launchers placed ahead of the real programs on `PATH`, and the terminal exports `SHED_ONLY=1`:
+
+- **Claude Code** starts with `--settings`, which denies its own file tools (Edit, Write, NotebookEdit, Read, Grep, Glob), subagents and MCP tools. A Bash hook lets through only `shed ctl …` calls, optionally fed by a quoted heredoc or one `echo`/`printf` pipe; it refuses chaining, redirection and substitution. Deny rules set this way cannot be undone by your own or the project's Claude Code settings. A `disableAllHooks` in those settings may switch off the hook, but the deny rules still apply.
+- **Codex** starts with `--sandbox read-only --ask-for-approval on-request`, so its own commands cannot write files. That sandbox also blocks the local connection `shed ctl` uses (checked on this Mac with Codex 0.174), so Codex asks you before running `shed ctl` outside it. Codex can still read files with its own commands without that showing in Shed.
+
+Everything an agent needs then has a visible Shed command: `read`, `search`, `files`, `definition`, `references`, `ui-run files.change` or the Explorer menu for file changes, `git …`, `set`, and `terminal-run` for builds and tests. Approve a test command once with **Always allow this command in this project**, and it runs in view from then on without asking. Manage that list from Tool Windows › Allowed Agent Commands….
+
+Status (12 December 2026): launchers, hook and command check verified locally by unit tests; the Codex sandbox behaviour checked with `codex sandbox`. Not yet run end to end with a real Claude Code or Codex session, and not yet user-approved.
+
 ## Suggested agent instruction
 
 > Use the explicit Shed attachment selected by SHED_CONTROL. Read the intended source and retain its document ID and revision. Propose bounded changes through `shed ctl`; leave acceptance and saving to the human. If a request is stale, reread and reconsider. Never execute future/unknown endpoints, edit the backing file to bypass review, or treat screenshots as authoritative text. Leave the source and view useful for human review.

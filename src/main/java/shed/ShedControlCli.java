@@ -26,6 +26,14 @@ final class ShedControlCli {
                 else throw new IllegalArgumentException();
             }
             if(command==null) throw new IllegalArgumentException();
+            if(command.equals("shed-only-check")){
+                // Claude Code's PreToolUse hook in Shed-only mode: exit 0 lets a shed ctl call through, exit 2 refuses anything else.
+                if(path!=null||!options.isEmpty())throw new IllegalArgumentException();
+                byte[] payload=input.readNBytes(1_048_577);
+                String requested=null;try{if(payload.length<=1_048_576)requested=ShedOnlyCheck.command(new String(payload,StandardCharsets.UTF_8));}catch(RuntimeException unreadable){requested=null;}
+                if(requested!=null&&ShedOnlyCheck.allowed(requested))return 0;
+                var refusal=new PrintWriter(new OutputStreamWriter(errors,StandardCharsets.UTF_8),true);refusal.println(ShedOnlyCheck.REFUSED);return 2;
+            }
             if(command.equals("set")&&(path==null||!options.containsKey("--value"))) throw new IllegalArgumentException();
             if((command.equals("definition")||command.equals("references"))&&(path!=null||options.containsKey("--line")!=options.containsKey("--column")))throw new IllegalArgumentException();
             if(command.equals("search")||command.equals("files")){var copy=new LinkedHashMap<>(options);copy.keySet().removeAll(Set.of("--connect","--credential","--agent"));ShedWorkbenchCli.findValue(command,path,copy);}

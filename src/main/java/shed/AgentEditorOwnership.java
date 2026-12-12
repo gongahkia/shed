@@ -21,6 +21,8 @@ final class AgentEditorOwnership implements AutoCloseable {
     private final KeyEventDispatcher keys;
     private final JPanel shield=new JPanel(new BorderLayout());
     private boolean closed;
+    /** Where the person dragged the control strip, as an offset from its top-right home; kept for this run. */
+    private static Point moved;
     private final java.beans.PropertyChangeListener guardEditable=event->{
         if(!closed&&Boolean.TRUE.equals(event.getNewValue())&&event.getSource() instanceof javax.swing.text.JTextComponent area)area.setEditable(false);
     };
@@ -35,11 +37,50 @@ final class AgentEditorOwnership implements AutoCloseable {
                 var fill=UIManager.getColor("shed.raised");g.setColor(fill==null?getBackground():fill);g.fillRoundRect(0,0,getWidth()-1,getHeight()-1,arc,arc);
                 var line=UIManager.getColor("shed.border");if(line!=null){g.setColor(line);g.drawRoundRect(0,0,getWidth()-1,getHeight()-1,arc,arc);}}finally{g.dispose();}}
         };
-        strip.setOpaque(false);strip.setName("agent.controlStrip");strip.setBorder(BorderFactory.createEmptyBorder(gap/2,gap+WorkbenchStyle.px(4),gap/2,gap/2));
+        strip.setOpaque(false);strip.setName("agent.controlStrip");strip.setBorder(BorderFactory.createEmptyBorder(gap/2,gap/2,gap/2,gap/2));
+        // Six dots at the leading edge: the strip can be dragged out of the way.
+        var grip=new JComponent(){
+            @Override protected void paintComponent(Graphics graphics){var g=(Graphics2D)graphics.create();try{
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+                var muted=UIManager.getColor("shed.muted");g.setColor(muted==null?Color.GRAY:muted);
+                int dot=WorkbenchStyle.px(3),step=WorkbenchStyle.px(5),x=(getWidth()-step-dot)/2,y=(getHeight()-2*step-dot)/2;
+                for(int column=0;column<2;column++)for(int row=0;row<3;row++)g.fillOval(x+column*step,y+row*step,dot,dot);
+            }finally{g.dispose();}}
+        };
+        grip.setName("agent.controlGrip");grip.setPreferredSize(new Dimension(WorkbenchStyle.px(12),WorkbenchStyle.px(20)));
+        grip.setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));grip.setToolTipText("Drag to move");strip.add(grip);
         var label=new JLabel(agent+" has control",ProviderIcons.forValue(agent,UIManager.getColor("shed.raised")),SwingConstants.LEADING);label.putClientProperty("html.disable",true);strip.add(label);
         var hint=new JLabel("Ctrl+Shift+Esc");hint.setForeground(UIManager.getColor("shed.muted"));strip.add(hint);
         var stop=FlatWorkbenchControls.button("Take Back Control");stop.setName("agent.takeBack");stop.setToolTipText("Return control to you (Ctrl+Shift+Escape)");stop.addActionListener(e->takeBack.run());strip.add(stop);
-        var top=new JPanel(new FlowLayout(FlowLayout.TRAILING,0,0));top.setOpaque(false);top.setBorder(BorderFactory.createEmptyBorder((root.getJMenuBar()==null?0:root.getJMenuBar().getHeight())+gap,0,0,gap+WorkbenchStyle.px(4)));top.add(strip);shield.add(top,BorderLayout.NORTH);
+        // The strip starts at the top right and the person can drag it anywhere in the window by its grip; the place is kept for this run.
+        int topInset=(root.getJMenuBar()==null?0:root.getJMenuBar().getHeight())+gap,rightInset=gap+WorkbenchStyle.px(4);
+        shield.setLayout(new LayoutManager(){
+            public void addLayoutComponent(String name,Component c){}
+            public void removeLayoutComponent(Component c){}
+            public Dimension preferredLayoutSize(Container parent){return parent.getSize();}
+            public Dimension minimumLayoutSize(Container parent){return new Dimension();}
+            public void layoutContainer(Container parent){
+                var size=strip.getPreferredSize();int x=parent.getWidth()-size.width-rightInset,y=topInset;
+                if(moved!=null){x+=moved.x;y+=moved.y;}
+                x=Math.clamp(x,0,Math.max(0,parent.getWidth()-size.width));y=Math.clamp(y,0,Math.max(0,parent.getHeight()-size.height));
+                strip.setBounds(x,y,size.width,size.height);
+            }
+        });
+        shield.add(strip);
+        var drag=new MouseAdapter(){
+            Point pressed,start;
+            @Override public void mousePressed(MouseEvent e){if(!SwingUtilities.isLeftMouseButton(e))return;pressed=e.getLocationOnScreen();start=moved==null?new Point():new Point(moved);}
+            @Override public void mouseDragged(MouseEvent e){
+                if(pressed==null)return;var at=e.getLocationOnScreen();
+                // Keep the stored offset within the window so the strip can't be lost off an edge.
+                var size=strip.getPreferredSize();int baseX=shield.getWidth()-size.width-rightInset;
+                int x=Math.clamp(baseX+start.x+at.x-pressed.x,0,Math.max(0,shield.getWidth()-size.width))-baseX;
+                int y=Math.clamp(topInset+start.y+at.y-pressed.y,0,Math.max(0,shield.getHeight()-size.height))-topInset;
+                moved=new Point(x,y);shield.revalidate();shield.repaint();
+            }
+            @Override public void mouseReleased(MouseEvent e){pressed=null;}
+        };
+        for(Component handle:List.of(strip,grip,label,hint)){handle.addMouseListener(drag);handle.addMouseMotionListener(drag);}
         shield.addMouseListener(new MouseAdapter(){});shield.addMouseMotionListener(new MouseMotionAdapter(){});shield.addMouseWheelListener(e->e.consume());
         keys=e->{
             if(closed||!(e.getSource() instanceof Component c)||!SwingUtilities.isDescendingFrom(c,root))return false;

@@ -81,11 +81,12 @@ final class AgentUiSession implements AutoCloseable {
         if(!authorized.getAsBoolean())throw fail(WorkspaceApiException.Code.AUTHORIZATION_REVOKED);
         var c=target.component();if(Set.of("text","key","select","read").contains(request.kind()))c.requestFocusInWindow();var completed=new CompletableFuture<Map<String,Object>>();
         String expectedContext=host.contextKey();
-        long id=++sequence,started=System.nanoTime();int approach=host.motion()?240:0,duration=host.motion()?360:0;
+        long id=++sequence,started=System.nanoTime();int duration=host.motion()?360:0;
         int index=request.args().containsKey("index")?(int)AgentUiRequest.integer(request.args(),"index"):-1;
         Point anchor=target.point(index);if(request.kind().equals("double-click")&&c instanceof JTable table&&index>=0&&index<table.getRowCount())for(int column=0;column<table.getColumnCount();column++)if(table.isCellEditable(index,column)){var cell=table.getCellRect(index,column,true);anchor=new Point((int)cell.getCenterX(),(int)cell.getCenterY());break;}final Point interactionAnchor=anchor;Object expectedItem=item(c,index);
         if(request.kind().equals("scroll")){var pane=AgentUiScroll.pane(c);if(pane==null&&!(c instanceof JScrollBar))throw fail(WorkspaceApiException.Code.UNSUPPORTED);var viewport=pane==null?c:pane.getViewport();presence.showAt(viewport,new Point(viewport.getWidth()/2,viewport.getHeight()/2),request.agent(),host.motion());}
         else presence.showAt(c,anchor,request.agent(),host.motion());
+        int approach=host.motion()?Math.max(240,presence.approachMillis()):0;
         recordEvent(id,request,"requested",Map.of());
         AgentUiScroll scrolling=request.kind().equals("scroll")?scroll(c,request):null;
         if(c instanceof JTextComponent text)boundedText(text);
@@ -97,7 +98,7 @@ final class AgentUiSession implements AutoCloseable {
             try{
                 if(completed.isCancelled()||!authorized.getAsBoolean())throw fail(WorkspaceApiException.Code.CANCELLED);
                 check(target,request.kind());if(!applied[0]&&!expectedContext.equals(host.contextKey()))throw fail(WorkspaceApiException.Code.CONTEXT_CHANGED);if(!Objects.equals(expectedItem,item(c,index)))throw fail(WorkspaceApiException.Code.CONTEXT_CHANGED);
-                long elapsed=(System.nanoTime()-started)/1_000_000;if(elapsed>3500)throw fail(WorkspaceApiException.Code.TIMEOUT);
+                long elapsed=(System.nanoTime()-started)/1_000_000;if(elapsed>3500+approach)throw fail(WorkspaceApiException.Code.TIMEOUT);
                 if(finishAt[0]>=0){if(host.presenting(target))return;if(pulse[0]!=null)pulse[0].frame(written[0],written[0]+desired[0].length(),1,elapsed);presence.frame(1,false);if(elapsed-finishAt[0]>=(host.motion()?140:0))finish(id,request,target,Map.of(),completed,null);return;}
                 presence.frame(approach==0?1:Math.min(1f,(float)elapsed/approach),elapsed>=approach&&request.kind().equals("text")&&!Boolean.TRUE.equals(c.getClientProperty("shed.agent.source"))&&Set.of("set","insert").contains(request.args().get("mode"))&&AgentTextPulse.small((String)request.args().get("text")));
                 if(elapsed<approach)return;

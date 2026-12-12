@@ -26,6 +26,11 @@ final class AgentUiPresentation extends JComponent implements AutoCloseable {
     private double activityPhase;
     private long generation, followStarted;
     private boolean following;
+    // Travel: the pointer glides from origin to its target on its own clock, longer for longer distances, easing in and out.
+    private long travelStarted;
+    private int travelMillis;
+    // The control under the pointer gets the same enter/move/exit events a mouse would send, so hover styles show.
+    private WeakReference<Component> hovered=new WeakReference<>(null);
 
     AgentUiPresentation() { setOpaque(false); setFocusable(false); }
     void attach(JRootPane root) { requireEdt(); root.putClientProperty(KEY,this);home=new WeakReference<>(root); }
@@ -70,11 +75,28 @@ final class AgentUiPresentation extends JComponent implements AutoCloseable {
         explicitPoint = null; activity = ""; badgeOnly=false;
         color=AgentTextPulse.color(control,"success");logo = ProviderIcons.forValue(agent, color);
         origin = new Point2D.Double(point.x, point.y); progress = 0; typing = false; settled = false;
+        startTravel();
         frame(0, false);
     }
 
+    private void startTravel(){
+        travelStarted=System.nanoTime();var control=target.get();
+        double distance=control==null||layer==null?0:origin.distance(anchor(control));
+        travelMillis=motion&&distance>2?(int)Math.clamp(180+distance*.55,260,720):0;
+    }
+    /** How far along the current glide is, eased in and out: 0 at the start, 1 on arrival. */
+    private double travelBlend(){
+        if(travelMillis<=0)return 1;
+        double t=Math.min(1,(System.nanoTime()-travelStarted)/1e6/travelMillis);
+        return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+    }
+    /** Milliseconds a caller should give the approach before acting (the glide is the first 55% of its progress). */
+    int approachMillis(){return motion?(int)Math.ceil(travelMillis/.55):0;}
+    /** True once the pointer has arrived and rested there for at least the given time. */
+    boolean arrived(int restMillis){return (System.nanoTime()-travelStarted)/1_000_000>=travelMillis+restMillis;}
+
     void showAt(Component control, Point point, String agent, boolean motion) {
-        show(control,agent,motion); explicitPoint = new Point(point); frame(0,false);
+        show(control,agent,motion); explicitPoint = new Point(point); startTravel(); frame(0,false);
     }
 
     void anchor(Point point) {requireEdt();explicitPoint=new Point(point);}
@@ -86,8 +108,9 @@ final class AgentUiPresentation extends JComponent implements AutoCloseable {
         timer.addActionListener(e->{
             float elapsed=(System.nanoTime()-started)/1_000_000f;
             if(target.get()!=control){timer.stop();return;}
-            frame(motion?Math.min(1f,elapsed/360f):1f,false);this.activity(activity,Math.min(1,elapsed/900f));
-            if(elapsed>=(motion?1100:300)){timer.stop();settle();}
+            int approach=Math.max(360,approachMillis());
+            frame(motion?Math.min(1f,elapsed/approach):1f,false);this.activity(activity,Math.min(1,elapsed/(approach+540f)));
+            if(elapsed>=(motion?approach+740:300)){timer.stop();settle();}
         });
         timer.start();
     }
@@ -109,15 +132,16 @@ final class AgentUiPresentation extends JComponent implements AutoCloseable {
         if (layer != null && control != null) {
             setSize(layer.getSize());
             Point anchor = anchor(control);
-            double blend = motion ? 1 - Math.pow(1 - Math.min(1, this.progress / .55), 3) : 1;
+            double blend = !motion ? 1 : this.progress <= 0 ? 0 : travelBlend();
             if (typing) {
-                if(following&&this.progress<1){point.x=origin.x+(anchor.x-origin.x)*blend;point.y=origin.y+(anchor.y-origin.y)*blend;}
+                if(following&&blend<1){point.x=origin.x+(anchor.x-origin.x)*blend;point.y=origin.y+(anchor.y-origin.y)*blend;}
                 else {point.x += (anchor.x - point.x) * (motion?.65:1);point.y += (anchor.y - point.y) * (motion?.65:1);}
             } else if (morph == 0 && !settled) {
                 point.x = origin.x + (anchor.x - origin.x) * blend;
                 point.y = origin.y + (anchor.y - origin.y) * blend;
             }
             if(isShowing()){lastScreen=new Point((int)point.x,(int)point.y);SwingUtilities.convertPointToScreen(lastScreen,this);}
+            if(!typing)hoverAt();
             repaint(old.union(drawingBounds()));
         }
     }
@@ -148,7 +172,7 @@ final class AgentUiPresentation extends JComponent implements AutoCloseable {
                 var cursor=(Graphics2D)g.create();
                 try{
                     cursor.setComposite(AlphaComposite.SrcOver.derive(cursorAlpha*(settled?.35f:1)));
-                    if (!settled && progress >= .55f && !typing && !badgeOnly) {
+                    if (!settled && progress >= .55f && travelBlend() >= 1 && !typing && !badgeOnly) {
                         float phase = (progress - .55f) / .45f;
                         int radius = motion ? 5 + (int)(18 * phase) : 10;
                         cursor.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), (int)(130 * (1 - phase))));
@@ -190,15 +214,36 @@ final class AgentUiPresentation extends JComponent implements AutoCloseable {
     }
 
     /** Keep the last location between requests without retaining a control or running a timer. */
-    void settle() { requireEdt();var destination=home.get();if(layer!=null&&!layer.isShowing()&&destination!=null&&destination.isShowing()&&layer!=destination.getLayeredPane())show(destination,agent,motion);Rectangle old=drawingBounds(); settled = true; following=false; typing = false; activity=""; target.clear(); repaint(old.union(drawingBounds())); }
+    void settle() { requireEdt();hover(null);var destination=home.get();if(layer!=null&&!layer.isShowing()&&destination!=null&&destination.isShowing()&&layer!=destination.getLayeredPane())show(destination,agent,motion);Rectangle old=drawingBounds(); settled = true; following=false; typing = false; activity=""; target.clear(); repaint(old.union(drawingBounds())); }
     boolean installed() { return layer != null; }
     Point2D pointerPosition() { return new Point2D.Double(point.x,point.y); }
     float morph() { return morph; }
     float cursorAlpha(){return cursorAlpha;}
     boolean badgeOnly(){return badgeOnly;}
     Color activityColor(){return color;}
+    private void hoverAt(){
+        Component under=null;
+        if(layer!=null&&layer.isShowing()&&!settled&&!badgeOnly&&cursorAlpha>0){
+            under=SwingUtilities.getDeepestComponentAt(layer,(int)point.x,(int)point.y);
+            if(under==this||under==layer)under=null;
+        }
+        hover(under);
+    }
+    private void hover(Component next){
+        var previous=hovered.get();
+        if(previous!=next){
+            if(previous!=null&&previous.isShowing())mouse(previous,java.awt.event.MouseEvent.MOUSE_EXITED);
+            hovered=new WeakReference<>(next);
+            if(next!=null)mouse(next,java.awt.event.MouseEvent.MOUSE_ENTERED);
+        }
+        if(next!=null)mouse(next,java.awt.event.MouseEvent.MOUSE_MOVED);
+    }
+    private void mouse(Component component,int id){
+        Point at=SwingUtilities.convertPoint(this,(int)point.x,(int)point.y,component);
+        component.dispatchEvent(new java.awt.event.MouseEvent(component,id,System.currentTimeMillis(),0,at.x,at.y,0,false));
+    }
     @Override public void close() {
-        requireEdt();
+        requireEdt();hover(null);
         if (layer != null) { JLayeredPane old = layer; Rectangle bounds = drawingBounds(); old.remove(this); old.repaint(bounds); }
         generation++;following=false;lastScreen=null;layer = null; target.clear(); logo = null; typing = false; progress = 0; morph = 0;badgeOnly=false;cursorAlpha=1;
     }

@@ -88,7 +88,7 @@ abstract class AgentSteps {
             presence.glideTo(target, new Point((int) bounds.getCenterX(), (int) bounds.getCenterY()), agent, motion, "writing");
             return true;
         });
-        pause(420);
+        await(() -> presence.arrived(motion ? 160 : 60));
     }
     /** Types text into field a few characters at a time, replacing what was there. */
     void type(java.util.function.Supplier<? extends javax.swing.text.JTextComponent> field, String text) { type(field, () -> text); }

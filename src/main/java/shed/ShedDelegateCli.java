@@ -38,7 +38,7 @@ final class ShedDelegateCli {
         }
         String state=String.valueOf(status.get("state"));
         if(!"active".equals(state))throw new WorkspaceApiException(WorkspaceApiException.Code.AUTHORIZATION_REVOKED,switch(state){
-            case "awaiting-approval"->"Nobody answered the approval in Shed within 110 seconds; run shed delegate again and choose Allow in the Shed window";
+            case "awaiting-approval","expired"->"Nobody answered the approval in Shed within 110 seconds; run shed delegate again and choose Allow in the Shed window";
             case "preparing"->"Approved, but Shed did not become ready within 110 seconds; try again";
             default->"The person declined, or the request ended in Shed (state: "+state+")";
         });

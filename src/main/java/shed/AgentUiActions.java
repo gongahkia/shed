@@ -70,6 +70,7 @@ final class AgentUiActions implements AutoCloseable {
         if (target == null || !target.isShowing()) throw failure(WorkspaceApiException.Code.BOUNDARY_UNAVAILABLE);
         var completed = new CompletableFuture<Map<String,Object>>(); pending = completed;
         presentation.show(target, command.agent(), surface.motion());
+        int approach = surface.motion() ? Math.max(300, presentation.approachMillis()) : 32;
         long started = System.nanoTime();
         long[] revision = { ((Number)surface.state().get("revision")).longValue() };
         int[] written = {-1}; boolean[] applied = {false};
@@ -90,13 +91,13 @@ final class AgentUiActions implements AutoCloseable {
                 if (!surface.current() || !target.isShowing() || !target.isEnabled()
                     || !Objects.equals(surface.state().get("revision"), revision[0])) throw failure(WorkspaceApiException.Code.CONTEXT_CHANGED);
                 long elapsed = (System.nanoTime() - started) / 1_000_000;
-                if (elapsed > 3000) throw failure(WorkspaceApiException.Code.TIMEOUT);
+                if (elapsed > 3000 + approach) throw failure(WorkspaceApiException.Code.TIMEOUT);
                 if (finishing[0] >= 0) {
                     presentation.frame(1f,false);
                     if (elapsed - finishing[0] >= 140) finish(surface.state(),null);
                     return;
                 }
-                int clickMillis = surface.motion() ? 300 : 32;
+                int clickMillis = approach;
                 if (elapsed < clickMillis) { presentation.frame((float)elapsed / clickMillis,false); return; }
                 if (command.action().equals("find.query")) {
                     JTextComponent field = (JTextComponent)target;

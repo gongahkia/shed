@@ -293,7 +293,16 @@ public class Texteditor extends JFrame implements KeyListener {
 
     AgentDelegationController agentDelegation(){return agentDelegationController;}
     final TerminalAgentAccess terminalAgentAccess=new TerminalAgentAccess(this);
-    boolean canDelegateWindow(){return !closingDown&&!stagedStartupPending&&!reloadPromptActive&&!formatOnSaveController.busy()&&buffers.stream().noneMatch(FileBuffer::isModified);}
+    boolean canDelegateWindow(){return delegationBlocker()==null;}
+    /** Why this window cannot be handed to an agent right now, or null when it can. */
+    String delegationBlocker(){
+        if(closingDown)return "Shed is closing";
+        if(stagedStartupPending)return "Shed is still starting up";
+        if(reloadPromptActive)return "a reload prompt is open";
+        if(formatOnSaveController.busy())return "a save is still formatting";
+        var modified=buffers.stream().filter(FileBuffer::isModified).map(FileBuffer::getDisplayName).toList();
+        return modified.isEmpty()?null:"unsaved changes in "+String.join(", ",modified);
+    }
     void takeBackAgentControl(){if(agentDelegationController!=null)agentDelegationController.takeBack();}
     boolean agentApprovalRequired(){return agentDelegationController!=null&&agentDelegationController.lease.approvalRequired();}
     boolean agentDelegationAllowed(String id){return agentDelegationController!=null&&agentDelegationController.allowsBridge(id);}

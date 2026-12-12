@@ -84,8 +84,7 @@ final class AgentDelegationController implements AutoCloseable {
             // Allow can no longer hand over if the project changed or an edit is pending; say why rather than end silently.
             if(!validProject()||!editor.canDelegateWindow()){
                 lease.revoke("rejected");handBack();
-                editor.showMessage(!validProject()?"The project changed while the request waited, so control was not handed over; ask the agent to try again."
-                    :"Finish pending saves and resolve unsaved buffers or reload prompts, then ask the agent to try again.");
+                editor.showMessage("Control was not handed over: "+(!validProject()?"the project changed while the request waited":editor.delegationBlocker())+". Ask the agent to try again.");
                 return null;}
             editor.stopAiCompletionRequests();
             var selected=EnumSet.noneOf(AgentUiPermission.class);permissions.forEach((permission,option)->{if(option.isSelected())selected.add(permission);});uiPermissions=Set.copyOf(selected);

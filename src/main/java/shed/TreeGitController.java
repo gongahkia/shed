@@ -964,11 +964,22 @@ final class TreeGitController {
         if (buffer != null && buffer.isModified()) return "Conflict source has unsaved editor changes; save or discard them before applying a resolution.";
         try {
             AtomicFileWriter.write(target, resolution.getBytes(StandardCharsets.UTF_8));
-            if (buffer != null) {
-                buffer.load(editor.configManager);
-                if (buffer == editor.getCurrentBuffer()) editor.loadBufferIntoEditor(buffer);
+            // This runs in a background job; open editors are only touched on the event thread.
+            Runnable reload = () -> {
+                if (buffer != null) {
+                    try { buffer.load(editor.configManager); } catch (IOException reloadFailed) { throw new java.io.UncheckedIOException(reloadFailed); }
+                    if (buffer == editor.getCurrentBuffer()) editor.loadBufferIntoEditor(buffer);
+                }
+                editor.refreshGitGutter();
+            };
+            if (javax.swing.SwingUtilities.isEventDispatchThread()) reload.run();
+            else {
+                try { javax.swing.SwingUtilities.invokeAndWait(reload); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+                catch (java.lang.reflect.InvocationTargetException failed) {
+                    return "Resolution written to working tree, but reopening it failed: " + failed.getCause().getMessage();
+                }
             }
-            editor.refreshGitGutter();
             return editor.configManager.getGitStagingEnabled()
                 ? "Resolution written to working tree; explicitly stage it with :git add " + conflict.path()
                 : "Resolution written to working tree; staging is disabled by git.staging.enabled=false";

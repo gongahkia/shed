@@ -25,9 +25,12 @@ final class AgentWindowTidy {
 
     /** After the pause, closes dialogs owned by Shed's window that the action opened and are still showing. */
     void tidy() {
+        // Only windows open now, when the action finishes: anything opened during the pause belongs to the next action.
+        Set<Window> opened = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Window window : Window.getWindows()) if (window.isShowing() && !before.contains(window)) opened.add(window);
         var timer = new Timer(LINGER_MILLIS, event -> {
-            for (Window window : Window.getWindows()) {
-                if (!(window instanceof JDialog dialog) || !dialog.isShowing() || before.contains(dialog)) continue;
+            for (Window window : opened) {
+                if (!(window instanceof JDialog dialog) || !dialog.isShowing()) continue;
                 // The allowed-commands list is the person's to edit but only shows what the agent just changed, so it closes too.
                 boolean viewer = "agent.commands".equals(dialog.getName());
                 if (!ownedBy(dialog) || PersonConfirmation.isPersonOnly(dialog) && !viewer || String.valueOf(dialog.getName()).startsWith("agent.approval")) continue;

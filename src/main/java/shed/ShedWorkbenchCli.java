@@ -50,9 +50,21 @@ final class ShedWorkbenchCli {
             if(value==null||!options.isEmpty())throw new IllegalArgumentException();
             String id="action/admin."+(command.equals("allowed")?"commands":command);
             long wait=command.equals("language")?45L*60_000:11L*60_000;
-            var outcome=cli.runAndWait(id,agent,value,wait,"still waiting; check Shed");
+            // Changing workspace folders and quitting end the agent's session once the person allows them, so the
+            // session ending (or, for quit, the connection closing) is the success answer, not an unknown outcome.
+            boolean endsSession=command.equals("quit")||command.equals("workspace")&&!value.contains("\"list\"");
+            Map<String,Object> outcome;
+            try{outcome=cli.runAndWait(id,agent,value,wait,"still waiting; check Shed");}
+            catch(WorkspaceApiException ended){
+                if(!endsSession||!Set.of(WorkspaceApiException.Code.AUTHORIZATION_REVOKED,WorkspaceApiException.Code.SESSION_INVALID,WorkspaceApiException.Code.SESSION_EXPIRED).contains(ended.code()))throw ended;
+                outcome=Map.of("finished",true,"ok",true,"result",command.equals("quit")?"Shed is quitting; this session has ended":"The person allowed it; Shed changed its workspace and this session has ended");
+            }
+            catch(IOException closed){
+                if(!command.equals("quit"))throw closed;
+                outcome=Map.of("finished",true,"ok",true,"result","Shed is quitting; this session has ended");
+            }
             boolean finished=Boolean.TRUE.equals(outcome.get("finished"));
-            var found=finished&&value.contains("\"list\"")?cli.items(id):List.<String>of();
+            var found=finished&&value.contains("\"list\"")&&!endsSession?cli.items(id):List.<String>of();
             result=Map.of("schemaVersion",2,"finished",finished,"ok",outcome.get("ok"),"result",outcome.get("result"),"items",found);
         }
         else if(command.equals("tests")){

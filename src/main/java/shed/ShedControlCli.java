@@ -22,7 +22,7 @@ final class ShedControlCli {
                 } else if(command==null) command=arg;
                 else if(path==null) path=arg;
                 else if(command.equals("set")&&!options.containsKey("--value")) options.put("--value",arg); // shed ctl set <key> <value>
-                else if(command.equals("git")) gitArgs.add(arg); // shed ctl git <stage|unstage|commit|branch|switch|fetch|pull|conflicts|resolve|continue|log|diff|show> [arguments]
+                else if(command.equals("git")||command.equals("tests")) gitArgs.add(arg); // shed ctl git <stage|unstage|commit|branch|switch|fetch|pull|conflicts|resolve|continue|log|diff|show> [arguments]
                 else throw new IllegalArgumentException();
             }
             if(command==null) throw new IllegalArgumentException();
@@ -37,6 +37,7 @@ final class ShedControlCli {
             if(command.equals("set")&&(path==null||!options.containsKey("--value"))) throw new IllegalArgumentException();
             if((command.equals("definition")||command.equals("references"))&&(path!=null||options.containsKey("--line")!=options.containsKey("--column")))throw new IllegalArgumentException();
             if(command.equals("search")||command.equals("files")){var copy=new LinkedHashMap<>(options);copy.keySet().removeAll(Set.of("--connect","--credential","--agent"));ShedWorkbenchCli.findValue(command,path,copy);}
+            if(command.equals("tests"))options.put("--value",MiniJson.stringify(ShedWorkbenchCli.testsValue(path,gitArgs)));
             if(command.equals("git")){
                 if(path==null)throw new IllegalArgumentException();
                 String side=options.remove("--side"),staged=options.remove("--staged"),only=options.remove("--path");

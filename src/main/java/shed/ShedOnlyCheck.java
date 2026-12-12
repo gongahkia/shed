@@ -40,5 +40,5 @@ final class ShedOnlyCheck {
     }
 
     static final String REFUSED = "Shed-only mode: this terminal's agent may run only `shed ctl` commands. "
-        + "Use shed ctl for everything: read <path>, search <text>, files <glob>, ui-run files.change, git ..., terminal-run. Run `shed ctl help` for the list.";
+        + "Use shed ctl for everything: read <path>, search <text>, files <glob>, ui-run files.change, git ..., tests run, terminal-run. Run `shed ctl help` for the list.";
 }

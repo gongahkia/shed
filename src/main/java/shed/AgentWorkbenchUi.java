@@ -202,6 +202,7 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         if(id.equals("preview.open")){Point p=centre(button("Markdown Preview"));return p!=null?p:caret(area);}
         if(id.equals("pane.close")||id.equals("terminal.close"))return pane==null?null:centre((JComponent)pane.getComponent());
         if(id.equals("search.text")){var surface=editor.toolWindowHost.agentSurfaces().get(ToolWindowHost.Tab.SEARCH);return surface!=null&&surface.isShowing()?centre(surface):null;}
+        if(id.equals("tests.run")){var surface=editor.toolWindowHost.agentSurfaces().get(ToolWindowHost.Tab.TESTS);return surface!=null&&surface.isShowing()?centre(surface):null;}
         if(id.startsWith("git.")){var surface=editor.toolWindowHost.agentSurfaces().get(ToolWindowHost.Tab.GIT);return surface!=null&&surface.isShowing()?centre(surface):null;}
         if(id.startsWith("files."))return editor.fileExplorer!=null&&editor.fileExplorer.isShowing()?centre(editor.fileExplorer):null;
         if(id.startsWith("panel.")){
@@ -273,6 +274,7 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         targets.add(new AgentUiTarget("action/files.find",filesSequence==0?"Find files":"Find files #"+filesSequence+" "+filesSummary,editor.getRootPane(),AgentUiPermission.NAVIGATE,this::findFiles,()->anchorFor("files.find"),()->filesResults));
         targets.add(new AgentUiTarget("action/symbol.definition",definitionSequence==0?"Go to definition":"Go to definition #"+definitionSequence+" "+definitionSummary,editor.getRootPane(),AgentUiPermission.NAVIGATE,v->symbol(false,v),()->anchorFor("symbol.definition"),()->definitionResults));
         targets.add(new AgentUiTarget("action/symbol.references",referencesSequence==0?"Find references":"Find references #"+referencesSequence+" "+referencesSummary,editor.getRootPane(),AgentUiPermission.NAVIGATE,v->symbol(true,v),()->anchorFor("symbol.references"),()->referencesResults));
+        targets.add(new AgentUiTarget("action/tests.run",testsSequence==0?"Run tests":"Run tests #"+testsSequence+" "+testsSummary,editor.getRootPane(),AgentUiPermission.TOOLS,this::runTests,()->anchorFor("tests.run"),()->testsResults));
         for(String operation:List.of("stage","unstage","commit","branch","switch","fetch","pull","conflicts","resolve","continue","log","diff","show"))
             targets.add(new AgentUiTarget("action/git."+operation,"Git "+operation+(gitSequence==0?"":" #"+gitSequence+" "+gitResult),editor.getRootPane(),AgentUiPermission.VCS,v->changeGit(operation,v),()->anchorFor("git."+operation),()->gitResults));
         add(targets,"settings.set",settingSequence==0?"Change a setting":"Change a setting #"+settingSequence+" "+settingResult,AgentUiPermission.APPEARANCE,this::changeSetting);
@@ -420,6 +422,15 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         lookingUp=true;var found=new ArrayList<String>();
         AgentSymbolActions.run(editor,references,request,activeAgent,motion(),found,result->{lookingUp=false;if(closed)return;
             if(references){referencesResults=List.copyOf(found);referencesSequence++;referencesSummary=result;}else{definitionResults=List.copyOf(found);definitionSequence++;definitionSummary=result;}});
+    }
+    private int testsSequence;private String testsSummary="";private boolean testing;private List<String> testsResults=List.of();
+    /** Value per AgentTestActions.problem, e.g. {"mode":"run","ids":["shed.FooTest"]}; done in the Tests panel. */
+    private void runTests(String value){
+        var request=MiniJson.asObject(MiniJson.parseStrict(value.isBlank()?"{}":value));
+        if(request==null||AgentTestActions.problem(request)!=null)throw fail(WorkspaceApiException.Code.INVALID_REQUEST);
+        if(testing)throw fail(WorkspaceApiException.Code.BUSY);
+        testing=true;var found=new ArrayList<String>();
+        AgentTestActions.run(editor,request,activeAgent,motion(),found,result->{testing=false;if(closed)return;testsResults=List.copyOf(found);testsSequence++;testsSummary=result;editor.showMessage(result);});
     }
     private int gitSequence;private String gitResult="";private boolean gitRunning;private List<String> gitResults=List.of();
     /** Value per AgentGitActions.problem, e.g. {"message":"Fix typo","paths":["README.md"]}; done visibly in Source Control. */

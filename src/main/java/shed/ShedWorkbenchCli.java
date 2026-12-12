@@ -6,7 +6,7 @@ import java.util.*;
 
 /** Harness-neutral frontend for semantic controls; neither a shell driver nor a desktop robot. */
 final class ShedWorkbenchCli {
-    static final Set<String> COMMANDS=Set.of("set","git","search","files","definition","references","ui-targets","ui-inspect","ui-do","ui-scroll","ui-click","ui-double-click","ui-context","ui-hover","ui-type","ui-key","ui-select","ui-drag","ui-copy","ui-paste","ui-read","ui-run","ui-wait","ui-sequence");
+    static final Set<String> COMMANDS=Set.of("set","git","tests","search","files","definition","references","ui-targets","ui-inspect","ui-do","ui-scroll","ui-click","ui-double-click","ui-context","ui-hover","ui-type","ui-key","ui-select","ui-drag","ui-copy","ui-paste","ui-read","ui-run","ui-wait","ui-sequence");
     static boolean readonly(String command){return Set.of("ui-targets","ui-inspect","ui-wait").contains(command);}
     private final WorkspaceBridgeClient client;
     private final WorkspaceStatusAttachment.Descriptor identity;
@@ -43,6 +43,18 @@ final class ShedWorkbenchCli {
             var outcome=cli.runAndWait(id,agent,MiniJson.stringify(value),20_000,"still waiting for the language server");
             var found=Boolean.TRUE.equals(outcome.get("finished"))?cli.items(id):List.<String>of();
             result=Map.of("schemaVersion",2,"finished",outcome.get("finished"),"ok",outcome.get("ok"),"result",outcome.get("result"),"items",found);
+        }
+        else if(command.equals("tests")){
+            // shed ctl tests [list] | run [ids...] | failed: done in the Tests panel; prints each test's outcome.
+            String value=options.remove("--value"),agent=options.remove("--agent");if(agent==null)agent="Agent";
+            if(value==null||!options.isEmpty())throw new IllegalArgumentException();
+            String id="action/tests.run";
+            var outcome=cli.runAndWait(id,agent,value,AgentTestActions.RUN_TIMEOUT_NS/1_000_000L+5_000,"still running; check the Tests panel");
+            boolean finished=Boolean.TRUE.equals(outcome.get("finished"));String summary=String.valueOf(outcome.get("result"));
+            var found=finished?cli.items(id):List.<String>of();
+            // ok means the run finished and nothing failed ("0 failed" is fine).
+            boolean ok=finished&&!summary.startsWith("Error")&&!summary.matches("(?s).*\\b[1-9][0-9]* failed.*");
+            result=Map.of("schemaVersion",2,"finished",finished,"ok",ok,"result",summary,"items",found);
         }
         else if(command.equals("git")){
             // shed ctl git <stage|unstage|commit|branch|switch|fetch|pull|conflicts|resolve|continue|log|diff|show> ...: done visibly in Source Control, then the outcome.
@@ -93,6 +105,13 @@ final class ShedWorkbenchCli {
         if("true".equals(staged))value.put("staged",true);
         if(path!=null)value.put("path",path);
         if(AgentGitActions.problem("diff",value)!=null)throw new IllegalArgumentException();
+        return value;
+    }
+    /** shed ctl tests [list] | tests run [test ids...] | tests failed. */
+    static Map<String,Object> testsValue(String mode,List<String> ids){
+        var value=new LinkedHashMap<String,Object>();value.put("mode",mode==null?"list":mode);
+        if(!ids.isEmpty())value.put("ids",List.copyOf(ids));
+        if(AgentTestActions.problem(value)!=null)throw new IllegalArgumentException();
         return value;
     }
     static Map<String,Object> resolveValue(List<String> args,String side){

@@ -17,7 +17,7 @@ final class ShedControlCli {
                 String arg=args[i];
                 if (arg.equals("--json")) continue;
                 if (arg.startsWith("--")) {
-                    if (!Set.of("--connect","--credential","--offset","--limit","--start","--end","--revision","--document","--text-file","--request-id","--session-id","--agent","--phase","--completed","--total","--changes-file","--commands-file","--output","--kind","--status","--ranges","--focus","--sha256","--timeout-ms","--delegation","--task-file","--ui-revision","--args-file","--steps-file","--axis","--unit","--amount","--mode","--key","--index","--value-file","--command","--tail","--include","--exclude","--match-case").contains(arg)
+                    if (!Set.of("--connect","--credential","--offset","--limit","--start","--end","--revision","--document","--text-file","--request-id","--session-id","--agent","--phase","--completed","--total","--changes-file","--commands-file","--output","--kind","--status","--ranges","--focus","--sha256","--timeout-ms","--delegation","--task-file","--ui-revision","--args-file","--steps-file","--axis","--unit","--amount","--mode","--key","--index","--value-file","--command","--tail","--include","--exclude","--match-case","--line","--column").contains(arg)
                             || ++i==args.length || options.putIfAbsent(arg,args[i])!=null) throw new IllegalArgumentException();
                 } else if(command==null) command=arg;
                 else if(path==null) path=arg;
@@ -27,6 +27,7 @@ final class ShedControlCli {
             }
             if(command==null) throw new IllegalArgumentException();
             if(command.equals("set")&&(path==null||!options.containsKey("--value"))) throw new IllegalArgumentException();
+            if((command.equals("definition")||command.equals("references"))&&(path!=null||options.containsKey("--line")!=options.containsKey("--column")))throw new IllegalArgumentException();
             if(command.equals("search")||command.equals("files")){var copy=new LinkedHashMap<>(options);copy.keySet().removeAll(Set.of("--connect","--credential","--agent"));ShedWorkbenchCli.findValue(command,path,copy);}
             if(command.equals("git")){if(path==null)throw new IllegalArgumentException();options.put("--value",MiniJson.stringify(ShedWorkbenchCli.gitValue(path,gitArgs)));}
             String window=System.getenv(TerminalAgentAccess.WINDOW);

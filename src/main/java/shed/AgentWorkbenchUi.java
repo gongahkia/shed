@@ -208,7 +208,7 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
             for(var tab:ToolWindowHost.Tab.values())if(id.equals("panel."+tab.name().toLowerCase(Locale.ROOT))){var surface=editor.toolWindowHost.agentSurfaces().get(tab);if(surface!=null&&surface.isShowing())return centre(surface);}
             return null;
         }
-        if(Set.of("line.open","symbols.open","navigation.back","navigation.forward","source.undo","source.redo","source.save","source.new","source.format","symbol.rename","code.actions","outline.toggle").contains(id)||id.startsWith("completion."))return caret(area);
+        if(Set.of("line.open","symbols.open","navigation.back","navigation.forward","source.undo","source.redo","source.save","source.new","source.format","symbol.rename","code.actions","outline.toggle","symbol.definition","symbol.references").contains(id)||id.startsWith("completion."))return caret(area);
         // Palettes and pickers (files, buffers, commands, settings, themes) open near the top of the window.
         var root=editor.getRootPane();return root.isShowing()?new Point(root.getWidth()/2,Math.min(root.getHeight()/2,WorkbenchStyle.px(72))):null;
     }
@@ -271,6 +271,8 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         add(targets,"code.actions","Code actions at the caret",AgentUiPermission.EDIT,v->{checkActiveSource(true);editor.showMessage(editor.lspCodeActions(v));});
         targets.add(new AgentUiTarget("action/search.text",searchSequence==0?"Find in files":"Find in files #"+searchSequence+" "+searchSummary,editor.getRootPane(),AgentUiPermission.NAVIGATE,this::searchText,()->anchorFor("search.text"),()->searchResults));
         targets.add(new AgentUiTarget("action/files.find",filesSequence==0?"Find files":"Find files #"+filesSequence+" "+filesSummary,editor.getRootPane(),AgentUiPermission.NAVIGATE,this::findFiles,()->anchorFor("files.find"),()->filesResults));
+        targets.add(new AgentUiTarget("action/symbol.definition",definitionSequence==0?"Go to definition":"Go to definition #"+definitionSequence+" "+definitionSummary,editor.getRootPane(),AgentUiPermission.NAVIGATE,v->symbol(false,v),()->anchorFor("symbol.definition"),()->definitionResults));
+        targets.add(new AgentUiTarget("action/symbol.references",referencesSequence==0?"Find references":"Find references #"+referencesSequence+" "+referencesSummary,editor.getRootPane(),AgentUiPermission.NAVIGATE,v->symbol(true,v),()->anchorFor("symbol.references"),()->referencesResults));
         for(String operation:List.of("stage","unstage","commit","branch","switch","fetch","pull"))
             add(targets,"git."+operation,"Git "+operation+(gitSequence==0?"":" #"+gitSequence+" "+gitResult),AgentUiPermission.VCS,v->changeGit(operation,v));
         add(targets,"settings.set",settingSequence==0?"Change a setting":"Change a setting #"+settingSequence+" "+settingResult,AgentUiPermission.APPEARANCE,this::changeSetting);
@@ -406,6 +408,18 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         if(finding)throw fail(WorkspaceApiException.Code.BUSY);
         finding=true;var found=new ArrayList<String>();
         AgentFindActions.files(editor,request,activeAgent,motion(),found,result->{finding=false;if(closed)return;filesResults=List.copyOf(found);filesSequence++;filesSummary=result;});
+    }
+    private int definitionSequence,referencesSequence;private String definitionSummary="",referencesSummary="";private boolean lookingUp;
+    private List<String> definitionResults=List.of(),referencesResults=List.of();
+    /** Value {} for the symbol at the caret, or {"line":n,"column":n} (1-based) in the active file. */
+    private void symbol(boolean references,String value){
+        var request=MiniJson.asObject(MiniJson.parseStrict(value.isBlank()?"{}":value));
+        if(AgentSymbolActions.problem(request)!=null)throw fail(WorkspaceApiException.Code.INVALID_REQUEST);
+        checkActiveSource(false);
+        if(lookingUp)throw fail(WorkspaceApiException.Code.BUSY);
+        lookingUp=true;var found=new ArrayList<String>();
+        AgentSymbolActions.run(editor,references,request,activeAgent,motion(),found,result->{lookingUp=false;if(closed)return;
+            if(references){referencesResults=List.copyOf(found);referencesSequence++;referencesSummary=result;}else{definitionResults=List.copyOf(found);definitionSequence++;definitionSummary=result;}});
     }
     private int gitSequence;private String gitResult="";private boolean gitRunning;
     /** Value per AgentGitActions.problem, e.g. {"message":"Fix typo","paths":["README.md"]}; done visibly in Source Control. */

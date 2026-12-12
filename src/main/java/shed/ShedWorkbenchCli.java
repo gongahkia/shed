@@ -6,7 +6,7 @@ import java.util.*;
 
 /** Harness-neutral frontend for semantic controls; neither a shell driver nor a desktop robot. */
 final class ShedWorkbenchCli {
-    static final Set<String> COMMANDS=Set.of("set","git","search","files","ui-targets","ui-inspect","ui-do","ui-scroll","ui-click","ui-double-click","ui-context","ui-hover","ui-type","ui-key","ui-select","ui-drag","ui-copy","ui-paste","ui-read","ui-run","ui-wait","ui-sequence");
+    static final Set<String> COMMANDS=Set.of("set","git","search","files","definition","references","ui-targets","ui-inspect","ui-do","ui-scroll","ui-click","ui-double-click","ui-context","ui-hover","ui-type","ui-key","ui-select","ui-drag","ui-copy","ui-paste","ui-read","ui-run","ui-wait","ui-sequence");
     static boolean readonly(String command){return Set.of("ui-targets","ui-inspect","ui-wait").contains(command);}
     private final WorkspaceBridgeClient client;
     private final WorkspaceStatusAttachment.Descriptor identity;
@@ -31,6 +31,16 @@ final class ShedWorkbenchCli {
             var value=findValue(command,target,options);
             String id=command.equals("search")?"action/search.text":"action/files.find";
             var outcome=cli.runAndWait(id,agent,MiniJson.stringify(value),60_000,"still in progress; check Shed");
+            var found=Boolean.TRUE.equals(outcome.get("finished"))?cli.items(id):List.<String>of();
+            result=Map.of("schemaVersion",2,"finished",outcome.get("finished"),"ok",outcome.get("ok"),"result",outcome.get("result"),"items",found);
+        }
+        else if(command.equals("definition")||command.equals("references")){
+            // shed ctl definition|references [--line N --column N]: the symbol at the caret, or at that 1-based position in the active file.
+            String agent=options.remove("--agent");if(agent==null)agent="Agent";String line=options.remove("--line"),column=options.remove("--column");
+            if(target!=null||(line==null)!=(column==null)||!options.isEmpty())throw new IllegalArgumentException();
+            var value=line==null?Map.<String,Object>of():Map.<String,Object>of("line",Long.parseLong(line),"column",Long.parseLong(column));
+            String id="action/symbol."+command;
+            var outcome=cli.runAndWait(id,agent,MiniJson.stringify(value),20_000,"still waiting for the language server");
             var found=Boolean.TRUE.equals(outcome.get("finished"))?cli.items(id):List.<String>of();
             result=Map.of("schemaVersion",2,"finished",outcome.get("finished"),"ok",outcome.get("ok"),"result",outcome.get("result"),"items",found);
         }

@@ -148,7 +148,9 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
                 AgentUiTargets.collect(dialog.getRootPane(),"dialog."+AgentUiTargets.slug(dialog.getName()==null?dialog.getTitle():dialog.getName()),permission,targets);
             }
             targets.add(new AgentUiTarget("dialog.dismiss","Dismiss dialog",dialog.getRootPane(),AgentUiPermission.NAVIGATE,value->dialog.dispatchEvent(new WindowEvent(dialog,WindowEvent.WINDOW_CLOSING))));
-            if(dialog.isModal())return unique(targets);
+            // A modal window that is not the person's (a file finder, Language Services) keeps the agent's own actions
+            // listed, so a running action can still be read back and the next one started.
+            if(dialog.isModal()){actions(targets);return unique(targets);}
         }
         for (MenuElement element : MenuSelectionManager.defaultManager().getSelectedPath()) {
             if (!(element instanceof JPopupMenu popup) || !popup.isShowing() || popup.getInvoker() == null) continue;

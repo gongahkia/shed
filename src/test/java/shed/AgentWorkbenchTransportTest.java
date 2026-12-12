@@ -75,6 +75,22 @@ class AgentWorkbenchTransportTest {
             out.reset();assertNotEquals(0,cli(f,out,"","ui-scroll","editor","--amount","10001"));
         }
     }
+    @Test void longWaitsReconnectBeforeTheConnectionRequestLimit()throws Exception{
+        try(var f=new Fixture(temporary)){
+            var descriptor=f.server.descriptor();var identity=WorkspaceStatusAttachment.Descriptor.read(descriptor);
+            var opened=new java.util.concurrent.atomic.AtomicInteger();
+            ShedWorkbenchCli.Reconnect reopen=()->{opened.incrementAndGet();return WorkspaceBridgeClient.control(descriptor,f.server.credential());};
+            try(var first=WorkspaceBridgeClient.control(descriptor,f.server.credential())){
+                var constructor=ShedWorkbenchCli.class.getDeclaredConstructor(WorkspaceBridgeClient.class,ShedWorkbenchCli.Reconnect.class,WorkspaceStatusAttachment.Descriptor.class,java.io.InputStream.class);
+                constructor.setAccessible(true);var cli=constructor.newInstance(first,reopen,identity,InputStream.nullInputStream());
+                var exchange=ShedWorkbenchCli.class.getDeclaredMethod("exchange",String.class,Map.class);exchange.setAccessible(true);
+                // More requests than one connection allows, as a command waiting a long time for the person sends.
+                for(int i=0;i<3*WorkspaceStatusProtocol.MAX_QUERIES;i++)assertNotNull(exchange.invoke(cli,"state",Map.of("offset",0)));
+                assertTrue(opened.get()>=2,"reconnected "+opened.get()+" times");
+                var reopened=ShedWorkbenchCli.class.getDeclaredField("reopened");reopened.setAccessible(true);((WorkspaceBridgeClient)reopened.get(cli)).close();
+            }
+        }
+    }
     static int cli(Fixture f,ByteArrayOutputStream out,String input,String...args){var argv=new ArrayList<>(List.of("ctl","--connect",f.server.descriptor().toString()));argv.addAll(List.of(args));return ShedControlCli.run(argv.toArray(String[]::new),new ByteArrayInputStream(input.getBytes(java.nio.charset.StandardCharsets.UTF_8)),out,OutputStream.nullOutputStream());}
     @Test void strictResponseSchemaRejectsInjectedFieldsAndImpossiblePaging()throws Exception{
         try(var f=new Fixture(temporary)){

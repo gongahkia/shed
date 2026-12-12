@@ -43,6 +43,20 @@ record AgentCommandPlan(String reason, List<Command> commands) {
         }
         return new AgentCommandPlan(reason, List.copyOf(commands));
     }
+    /**
+     * Shortens output for agent feedback, keeping the first quarter and the end, where test and build summaries are.
+     * The full output stays available through shed ctl terminal-output.
+     */
+    static String shorten(String text, int maximum) {
+        if (text == null) return "";
+        if (text.length() <= maximum) return text;
+        String marker = "\n[shed: " + (text.length() - maximum) + " characters not shown; read them with shed ctl terminal-output]\n";
+        int head = GraphemeBoundary.floor(text, maximum / 4);
+        int tailStart = Math.max(head, text.length() - (maximum - head));
+        if (tailStart < text.length() && Character.isLowSurrogate(text.charAt(tailStart))) tailStart++;
+        return text.substring(0, head) + marker + text.substring(tailStart);
+    }
+
     String describe() {
         StringBuilder text = new StringBuilder(reason).append("\n\nThese commands run with your account's filesystem and network access. They are not sandboxed and can change files. Approve only checks you trust.\nIn the editor, approval visibly types these arguments into the normal terminal. Its output and shell-reported exit status are returned to the agent. Human keyboard input takes control.\n");
         for (var command : commands) text.append("\nArguments: ").append(MiniJson.stringify(command.argv()))
@@ -67,14 +81,8 @@ record AgentCommandPlan(String reason, List<Command> commands) {
             if (!cwd.equals(command.directory()) || !Files.isDirectory(cwd)) throw new IllegalArgumentException("Approved command directory changed");
             CommandResult result=runner.run(agent,command,token);
             if (token.isCancelled()) throw new java.util.concurrent.CancellationException();
-            String output = result.stdout;
-            Map<String, Object> entry;
-            while (true) {
-                entry = Map.of("command", results.size() + 1, "exitCode", result.exitCode, "output", output, "error", result.stderr);
-                if (MiniJson.stringify(entry).length() <= 10000) break;
-                output = output.substring(0, GraphemeBoundary.floor(output, output.length() / 2)) + "\n[Output shortened for agent feedback]";
-            }
-            results.add(entry);
+            String stderr = result.stderr.length() > 2000 ? shorten(result.stderr, 2000) : result.stderr;
+            results.add(Map.of("command", results.size() + 1, "exitCode", result.exitCode, "output", shorten(result.stdout, 7000), "error", stderr));
         }
         return MiniJson.stringify(Map.of("approved", true, "results", results));
     }

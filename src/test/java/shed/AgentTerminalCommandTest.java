@@ -48,8 +48,9 @@ class AgentTerminalCommandTest {
         SwingUtilities.invokeAndWait(()->{
             var terminal=new Terminal();var command=new AgentTerminalCommand(terminal,"'tool'",1);command.start();
             long now=System.nanoTime();for(int i=1;i<=7;i++)command.advance(now+i*50_000_000L);
-            command.output("x".repeat(20000));command.advance(now+3_000_000_000L);
-            var result=command.result().join();assertEquals(-1,result.exitCode);assertTrue(result.stderr.contains("timed out"));assertTrue(result.stdout.length()<8300);assertTrue(result.stdout.contains("truncated"));assertEquals(1,terminal.releases);
+            command.output("START");command.output("x".repeat(AgentTerminalCommand.HEAD+AgentTerminalCommand.TAIL));command.output("SUMMARY");command.advance(now+3_000_000_000L);
+            var result=command.result().join();assertEquals(-1,result.exitCode);assertTrue(result.stderr.contains("timed out"));
+            assertTrue(result.stdout.length()<AgentTerminalCommand.HEAD+AgentTerminalCommand.TAIL+100);assertTrue(result.stdout.startsWith("START"));assertTrue(result.stdout.endsWith("SUMMARY"));assertTrue(result.stdout.contains("characters omitted"));assertEquals(1,terminal.releases);
         });
     }
     private static boolean ticking(AgentTerminalCommand command)throws Exception{var field=AgentTerminalCommand.class.getDeclaredField("timer");field.setAccessible(true);return ((javax.swing.Timer)field.get(command)).isRunning();}

@@ -26,7 +26,11 @@ final class AgentTerminalCommand implements AutoCloseable {
     private long entered,lastTyped;
     private int offset;
     private volatile boolean executing,finished;
-    private boolean commandSeen,truncated;
+    private boolean commandSeen;
+    /** Kept output: the start, then a rolling end, so a long test run keeps both its first lines and its summary. */
+    static final int HEAD=65_536,TAIL=458_752;
+    private final StringBuilder tail=new StringBuilder();
+    private long omitted;
 
     static String activityLabel(String agent,String phase){
         return switch(phase){
@@ -66,8 +70,11 @@ final class AgentTerminalCommand implements AutoCloseable {
     }
     synchronized void output(String text){
         if(!executing||finished)return;
-        int remaining=8192-output.length();if(remaining<=0){truncated=true;return;}
-        int end=GraphemeBoundary.floor(text,Math.min(text.length(),remaining));output.append(text,0,end);if(end<text.length())truncated=true;
+        int room=HEAD-output.length();
+        if(room>0){int end=GraphemeBoundary.floor(text,Math.min(text.length(),room));output.append(text,0,end);text=text.substring(end);}
+        if(text.isEmpty())return;
+        tail.append(text);
+        if(tail.length()>TAIL){int cut=tail.length()-TAIL;if(Character.isLowSurrogate(tail.charAt(cut)))cut++;omitted+=cut;tail.delete(0,cut);}
     }
     void event(TerminalShellIntegrationTracker.Event event){
         if(!executing||finished)return;
@@ -84,7 +91,7 @@ final class AgentTerminalCommand implements AutoCloseable {
     }
     private void finish(int code,String error){
         if(finished)return;finished=true;timer.stop();terminal.activity(error.isEmpty()?"exit "+code:error);terminal.release();
-        String text;synchronized(this){text=output.toString();if(truncated)text+="\n[shed: output truncated]";}
+        String text;synchronized(this){text=output+(omitted>0?"\n[shed: "+omitted+" characters omitted]\n":"")+tail;}
         text=text.replaceAll("\\x1b\\]1341;shed;[^\\x07]*\\x07","");
         result.complete(new CommandResult(code,text,error));
     }

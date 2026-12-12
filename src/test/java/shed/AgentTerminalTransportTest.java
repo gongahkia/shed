@@ -48,6 +48,6 @@ class AgentTerminalTransportTest {
         var entries=new ArrayList<Map<String,Object>>();for(int i=0;i<4;i++)entries.add(Map.of("command",i+1,"exitCode",7,"output","😀".repeat(10000),"error",""));
         var result=AgentTerminalRequests.boundedResult(MiniJson.stringify(Map.of("approved",true,"results",entries)));
         assertTrue(MiniJson.stringify(result).getBytes(java.nio.charset.StandardCharsets.UTF_8).length<20000);
-        var bounded=MiniJson.asArray(MiniJson.asObject(result).get("results"));assertEquals(4,bounded.size());assertEquals(7L,MiniJson.asObject(bounded.getFirst()).get("exitCode"));assertTrue(MiniJson.asObject(bounded.getFirst()).get("output").toString().contains("truncated"));
+        var bounded=MiniJson.asArray(MiniJson.asObject(result).get("results"));assertEquals(4,bounded.size());assertEquals(7L,MiniJson.asObject(bounded.getFirst()).get("exitCode"));assertTrue(MiniJson.asObject(bounded.getFirst()).get("output").toString().contains("not shown"));
     }
 }

@@ -36,7 +36,7 @@ class AgentCommandPlanTest {
         var queries = workspace(); String failed = execute(AgentCommandPlan.requested(request("fail", 10), queries), queries);
         assertTrue(failed.contains("\"exitCode\":7")); assertTrue(failed.contains("Synthetic check failed"));
         String noisy = execute(AgentCommandPlan.requested(request("large", 10), queries), queries);
-        assertTrue(noisy.length() < 12000); assertTrue(noisy.contains("truncated"));
+        assertTrue(noisy.length() < 12000); assertTrue(noisy.contains("not shown"));
     }
     @Test void deadlineStopsAStalledCommandAndReturnsFailure() throws Exception {
         var queries = workspace(); long start = System.nanoTime();

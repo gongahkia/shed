@@ -347,6 +347,7 @@ final class TerminalController {
 
 
     Map<String,Object> agentRequest(String owner,String action,String id,String agent,String body,java.util.function.BooleanSupplier authorized){return agentRequests.action(owner,action,id,agent,body,authorized);}
+    AgentCommandAllowList agentCommandAllowList(){return agentRequests.allowList();}
     void revokeDelegatedRequests(String session){agentRequests.revokeDelegated(session);}
     void revokeAgentRequests(String owner){agentRequests.revoke(owner);}
 

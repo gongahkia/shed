@@ -69,16 +69,22 @@ final class ShedControlCli {
                     if(path!=null || !options.isEmpty()) throw new IllegalArgumentException();
                     return emit(client.exchange(client.navigationContextRequest()),out);
                 }
-                if(Set.of("terminal-run","terminal-status","terminal-cancel").contains(command)){
+                if(Set.of("terminal-run","terminal-status","terminal-cancel","terminal-output").contains(command)){
                     if(path!=null)throw new IllegalArgumentException();
                     String id=options.remove("--request-id"),agent="",body="";
-                    String action=command.equals("terminal-run")?"request":command.equals("terminal-status")?"status":"cancel";
+                    String action=switch(command){case "terminal-run"->"request";case "terminal-status"->"status";case "terminal-output"->"output";default->"cancel";};
+                    if(action.equals("output")){
+                        // shed ctl terminal-output --request-id ID [--command N] [--offset N --limit N | --tail N]: the whole output of a finished command, a page at a time.
+                        var page=new LinkedHashMap<String,Object>();
+                        for(String flag:List.of("--command","--offset","--limit","--tail")){String value=options.remove(flag);if(value!=null)page.put(flag.substring(2),Long.parseLong(value));}
+                        body=MiniJson.stringify(page);
+                    }
                     if(action.equals("request")){
                         String file=required(options,"--commands-file");byte[] bytes=file.equals("-")?input.readNBytes(24001):boundedFile(Path.of(file),24000);if(bytes.length>24000)throw new IllegalArgumentException();
                         body=WorkspaceFrames.decode(bytes);MiniJson.parseStrict(body);agent=options.remove("--agent");if(agent==null)agent="Agent";if(id==null)id=UUID.randomUUID().toString();
                     }
                     if(id==null||!id.matches("[A-Za-z0-9_-]{1,64}")||!options.isEmpty())throw new IllegalArgumentException();
-                    mutationSent=!action.equals("status");
+                    mutationSent=!action.equals("status")&&!action.equals("output");
                     return emit(client.exchange(request("editor/terminal",Map.of("schemaVersion",1,"instanceId",identity.instanceId(),"windowId",identity.windowId(),"projectId",identity.projectId(),"action",action,"requestId",id,"agent",agent,"commands",body))),out);
                 }
                 if(Set.of("watch","watch-state","watch-stop","follow","pause").contains(command)){
@@ -207,7 +213,7 @@ final class ShedControlCli {
             boolean unknown=mutationSent && Set.of(WorkspaceApiException.Code.TIMEOUT,WorkspaceApiException.Code.SESSION_INVALID,WorkspaceApiException.Code.SESSION_EXPIRED,WorkspaceApiException.Code.OUTCOME_UNKNOWN).contains(failure.code());
             out.println(WorkspaceRpc.error("ctl",-32000,"Control request failed",Map.of("code",unknown?"OUTCOME_UNKNOWN":failure.code().name(),"outcome",unknown?"unknown":"rejected")));return unknown?79:65;
         } catch(IllegalArgumentException invalid) {
-            out.println(WorkspaceRpc.error("ctl",-32602,"Usage: shed ctl help (start here) | shed ctl --connect <descriptor> attach|set <key> <value>|state|sync|open <path>|read|read-file|intent|activity|activity-state|progress|cancel|propose|propose-files|replace|diagnostics|feedback|preview|preview-state|preview-capture|watch|watch-state|watch-stop|follow|pause|session-request|session-status|session-finish|terminal-run|terminal-status|terminal-cancel|ui-actions|ui-state|ui-action|ui-text|ui-targets|ui-inspect|ui-do|ui-run|ui-click|ui-double-click|ui-context|ui-hover|ui-type|ui-key|ui-scroll|ui-select|ui-drag|ui-read|ui-copy|ui-paste|ui-wait|ui-sequence [options]",Map.of("code","INVALID_REQUEST")));return 64;
+            out.println(WorkspaceRpc.error("ctl",-32602,"Usage: shed ctl help (start here) | shed ctl --connect <descriptor> attach|set <key> <value>|state|sync|open <path>|read|read-file|intent|activity|activity-state|progress|cancel|propose|propose-files|replace|diagnostics|feedback|preview|preview-state|preview-capture|watch|watch-state|watch-stop|follow|pause|session-request|session-status|session-finish|terminal-run|terminal-status|terminal-output|terminal-cancel|ui-actions|ui-state|ui-action|ui-text|ui-targets|ui-inspect|ui-do|ui-run|ui-click|ui-double-click|ui-context|ui-hover|ui-type|ui-key|ui-scroll|ui-select|ui-drag|ui-read|ui-copy|ui-paste|ui-wait|ui-sequence [options]",Map.of("code","INVALID_REQUEST")));return 64;
         } catch(IOException failure) {
             out.println(WorkspaceRpc.error("ctl",-32000,"Control connection or input unavailable",Map.of("code",mutationSent?"OUTCOME_UNKNOWN":"TRANSPORT_ERROR","outcome",mutationSent?"unknown":"rejected")));return mutationSent?79:74;
         }

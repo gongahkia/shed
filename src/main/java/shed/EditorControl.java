@@ -271,7 +271,7 @@ final class EditorControl implements AutoCloseable {
         grant.requireIdentity(text(params,"instanceId",64),text(params,"windowId",64));
         if(!grant.projectId.equals(text(params,"projectId",64)))throw fail(WorkspaceApiException.Code.PROJECT_UNAUTHORIZED);
         String action=text(params,"action",16),id=text(params,"requestId",64),agent=text(params,"agent",40),commands=text(params,"commands",24000);
-        if(!Set.of("request","status","cancel").contains(action)||!action.equals("request")&&(!agent.isEmpty()||!commands.isEmpty()))throw fail(WorkspaceApiException.Code.INVALID_REQUEST);
+        if(!Set.of("request","status","cancel","output").contains(action)||!action.equals("request")&&(!agent.isEmpty()||!action.equals("output")&&!commands.isEmpty()))throw fail(WorkspaceApiException.Code.INVALID_REQUEST);
         var lease=new Lease(connection);if(!active.compareAndSet(null,lease))throw fail(WorkspaceApiException.Code.BUSY);
         try(lease){
             var before=ui(lease,()->owner().watchRoot());grant.authorizeProject(before.root(),before.generation());

@@ -118,6 +118,7 @@ final class ShedMenuBar {
         item(tools, "Terminal", -1, 0, () -> show(editor.terminalController.openWorkbenchTerminal(false)));
         item(tools, "Terminal Pop-out", -1, 0, () -> show(editor.terminalController.openWorkbenchTerminal(true)));
         item(tools, "New Terminal", -1, 0, () -> show(editor.terminalController.newWorkbenchTerminal()));
+        item(tools, "Allowed Agent Commands…", -1, 0, () -> show(AllowedAgentCommandsDialog.show(editor)));
         view.add(tools);
         view.addSeparator();
         item(view, "Problems", -1, 0, () -> editor.showToolWindow(ToolWindowHost.Tab.PROBLEMS));
@@ -182,7 +183,7 @@ final class ShedMenuBar {
         item.setName("menu."+AgentUiTargets.slug(menu.getText())+"."+AgentUiTargets.slug(label));
         Runnable agentAction=run;
         if(label.equals("Open File…"))agentAction=()->show(editor.treeGitController.showAgentFileFinder(editor.workspaceController.activeRoot(),editor::agentOwnsEditor));
-        if(label.equals("Recent Files…")||label.equals("Open Folder…")||label.equals("Quit Shed")||label.equals("Cut")||label.equals("Paste")||label.equals("Copy"))item.putClientProperty("shed.agent.disabled",true);
+        if(label.equals("Recent Files…")||label.equals("Open Folder…")||label.equals("Quit Shed")||label.equals("Allowed Agent Commands…")||label.equals("Cut")||label.equals("Paste")||label.equals("Copy"))item.putClientProperty("shed.agent.disabled",true);
         AgentUiTargets.action(item,permission,agentAction);
         if (key >= 0 && (nativeMac || editor.configManager.getKeymapProfile() == KeymapProfile.PLAIN || key == KeyEvent.VK_F1)) {
             String custom = editor.configManager.actionKeybinding(editor.modeKey(editor.editorState.mode),

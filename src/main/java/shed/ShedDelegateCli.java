@@ -36,7 +36,12 @@ final class ShedDelegateCli {
         while(Set.of("awaiting-approval","preparing").contains(status.get("state"))&&System.nanoTime()<until) {
             Thread.sleep(300);try(var c=WorkspaceBridgeClient.control(descriptor,key)){status=call(c,identity,"status",id,"","");}
         }
-        if(!"active".equals(status.get("state")))throw new WorkspaceApiException(WorkspaceApiException.Code.AUTHORIZATION_REVOKED,"Delegation was not approved or could not become ready");
+        String state=String.valueOf(status.get("state"));
+        if(!"active".equals(state))throw new WorkspaceApiException(WorkspaceApiException.Code.AUTHORIZATION_REVOKED,switch(state){
+            case "awaiting-approval"->"Nobody answered the approval in Shed within 110 seconds; run shed delegate again and choose Allow in the Shed window";
+            case "preparing"->"Approved, but Shed did not become ready within 110 seconds; try again";
+            default->"The person declined, or the request ended in Shed (state: "+state+")";
+        });
         return id;
     }
     private static Map<String,Object> call(WorkspaceBridgeClient c,WorkspaceStatusAttachment.Descriptor d,String action,String id,String agent,String task)throws IOException {

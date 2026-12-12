@@ -305,6 +305,8 @@ final class SettingsEditorDialog extends JDialog {
 
     private String applyAgentValue(JComponent control, String key, String value) {
         if (!isDisplayable()) return key + ": Error: Settings closed";
+        // Clear the status line first: changing the same setting twice in a row leaves the same text, which read as no change.
+        feedback.setText(" ");
         String before = feedback.getText();
         if (control instanceof JCheckBox box) {
             if (!value.equalsIgnoreCase("true") && !value.equalsIgnoreCase("false")) return key + ": Error: use true or false";
@@ -321,7 +323,15 @@ final class SettingsEditorDialog extends JDialog {
             field.requestFocusInWindow(); field.setText(value); field.postActionEvent();
         } else return key + ": Error: this setting cannot be changed here";
         String after = feedback.getText();
-        return after.equals(before) ? key + ": no change" : after;
+        if (!after.equals(before)) return after;
+        // No status message: report from the control itself whether it now holds the value.
+        return shows(control, value) ? key + ": set to " + value : key + ": no change";
+    }
+
+    private static boolean shows(JComponent control, String value) {
+        if (control instanceof JCheckBox box) return box.isSelected() == Boolean.parseBoolean(value);
+        if (control instanceof JComboBox<?> combo) return value.equals(String.valueOf(combo.getSelectedItem()));
+        return control instanceof JTextField field && value.equals(field.getText());
     }
 
     private void resetScroll() {

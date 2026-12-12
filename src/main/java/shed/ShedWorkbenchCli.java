@@ -6,7 +6,7 @@ import java.util.*;
 
 /** Harness-neutral frontend for semantic controls; neither a shell driver nor a desktop robot. */
 final class ShedWorkbenchCli {
-    static final Set<String> COMMANDS=Set.of("set","git","tests","search","files","definition","references","ui-targets","ui-inspect","ui-do","ui-scroll","ui-click","ui-double-click","ui-context","ui-hover","ui-type","ui-key","ui-select","ui-drag","ui-copy","ui-paste","ui-read","ui-run","ui-wait","ui-sequence");
+    static final Set<String> COMMANDS=Set.of("set","git","tests","allowed","workspace","quit","language","search","files","definition","references","ui-targets","ui-inspect","ui-do","ui-scroll","ui-click","ui-double-click","ui-context","ui-hover","ui-type","ui-key","ui-select","ui-drag","ui-copy","ui-paste","ui-read","ui-run","ui-wait","ui-sequence");
     static boolean readonly(String command){return Set.of("ui-targets","ui-inspect","ui-wait").contains(command);}
     private final WorkspaceBridgeClient client;
     private final WorkspaceStatusAttachment.Descriptor identity;
@@ -21,7 +21,7 @@ final class ShedWorkbenchCli {
             // shed ctl set <key> <value>: one setting, changed visibly in the Settings window, then the outcome.
             String value=options.remove("--value"),agent=options.remove("--agent");if(agent==null)agent="Agent";
             if(target==null||value==null||!options.isEmpty())throw new IllegalArgumentException();
-            var outcome=cli.runAndWait("action/settings.set",agent,MiniJson.stringify(Map.of("key",target,"value",value)),8_000,"still in progress; check Settings");
+            var outcome=cli.runAndWait("action/settings.set",agent,MiniJson.stringify(Map.of("key",target,"value",value)),180_000,"still waiting; check Settings or a question in Shed");
             result=Map.of("schemaVersion",2,"key",target,"value",value,"finished",outcome.get("finished"),"ok",outcome.get("ok"),"result",outcome.get("result"));
         }
         else if(command.equals("search")||command.equals("files")){
@@ -44,6 +44,17 @@ final class ShedWorkbenchCli {
             var found=Boolean.TRUE.equals(outcome.get("finished"))?cli.items(id):List.<String>of();
             result=Map.of("schemaVersion",2,"finished",outcome.get("finished"),"ok",outcome.get("ok"),"result",outcome.get("result"),"items",found);
         }
+        else if(Set.of("allowed","workspace","quit","language").contains(command)){
+            // Steps that widen what agents may do wait for the person's answer in Shed.
+            String value=options.remove("--value"),agent=options.remove("--agent");if(agent==null)agent="Agent";
+            if(value==null||!options.isEmpty())throw new IllegalArgumentException();
+            String id="action/admin."+(command.equals("allowed")?"commands":command);
+            long wait=command.equals("language")?45L*60_000:11L*60_000;
+            var outcome=cli.runAndWait(id,agent,value,wait,"still waiting; check Shed");
+            boolean finished=Boolean.TRUE.equals(outcome.get("finished"));
+            var found=finished&&value.contains("\"list\"")?cli.items(id):List.<String>of();
+            result=Map.of("schemaVersion",2,"finished",finished,"ok",outcome.get("ok"),"result",outcome.get("result"),"items",found);
+        }
         else if(command.equals("tests")){
             // shed ctl tests [list] | run [ids...] | failed: done in the Tests panel; prints each test's outcome.
             String value=options.remove("--value"),agent=options.remove("--agent");if(agent==null)agent="Agent";
@@ -57,11 +68,11 @@ final class ShedWorkbenchCli {
             result=Map.of("schemaVersion",2,"finished",finished,"ok",ok,"result",summary,"items",found);
         }
         else if(command.equals("git")){
-            // shed ctl git <stage|unstage|commit|branch|switch|fetch|pull|conflicts|resolve|continue|log|diff|show> ...: done visibly in Source Control, then the outcome.
+            // shed ctl git <stage|unstage|commit|branch|switch|fetch|pull|push|conflicts|resolve|continue|log|diff|show> ...: done visibly in Source Control, then the outcome.
             String value=options.remove("--value"),agent=options.remove("--agent");if(agent==null)agent="Agent";
             if(target==null||value==null||!options.isEmpty())throw new IllegalArgumentException();
             String id="action/git."+target;
-            var outcome=cli.runAndWait(id,agent,value,Set.of("fetch","pull","continue").contains(target)?120_000:30_000,"still in progress; check Source Control");
+            var outcome=cli.runAndWait(id,agent,value,Set.of("fetch","pull","push","continue").contains(target)?300_000:30_000,"still in progress; check Source Control");
             var found=Set.of("conflicts","log","diff","show").contains(target)&&Boolean.TRUE.equals(outcome.get("finished"))?cli.items(id):List.<String>of();
             result=Map.of("schemaVersion",2,"operation",target,"finished",outcome.get("finished"),"ok",outcome.get("ok"),"result",outcome.get("result"),"items",found);
         }
@@ -107,6 +118,25 @@ final class ShedWorkbenchCli {
         if(AgentGitActions.problem("diff",value)!=null)throw new IllegalArgumentException();
         return value;
     }
+    /**
+     * shed ctl allowed [list] | allowed add|remove [--directory D] [--] <words...>; workspace [list] | switch|open|add|remove <folder>;
+     * quit; language [list] | detect|install|remove <language> | configure <language> --server <executable> [--server-args <text>].
+     */
+    static Map<String,Object> adminValue(String command,String op,List<String> words,String directory,String server,String serverArgs){
+        var value=new LinkedHashMap<String,Object>();
+        String action=command.equals("allowed")?"commands":command;
+        if(!command.equals("quit"))value.put("op",op==null?"list":op);
+        else if(op!=null||!words.isEmpty())throw new IllegalArgumentException();
+        if(directory!=null&&!command.equals("allowed")||(server!=null||serverArgs!=null)&&!"configure".equals(op))throw new IllegalArgumentException();
+        switch(command){
+            case "allowed"->{if(!words.isEmpty())value.put("argv",List.copyOf(words));if(directory!=null)value.put("directory",directory);}
+            case "workspace"->{if(words.size()>1)throw new IllegalArgumentException();if(words.size()==1)value.put("folder",words.getFirst());}
+            case "language"->{if(words.size()>1)throw new IllegalArgumentException();if(words.size()==1)value.put("language",words.getFirst());if(server!=null)value.put("command",server);if(serverArgs!=null)value.put("args",serverArgs);}
+            default->{}
+        }
+        if(AgentAdminActions.problem(action,value)!=null)throw new IllegalArgumentException();
+        return value;
+    }
     /** shed ctl tests [list] | tests run [test ids...] | tests failed. */
     static Map<String,Object> testsValue(String mode,List<String> ids){
         var value=new LinkedHashMap<String,Object>();value.put("mode",mode==null?"list":mode);
@@ -125,7 +155,7 @@ final class ShedWorkbenchCli {
             case "stage","unstage"->{if(args.isEmpty()||args.size()>64)throw new IllegalArgumentException();return Map.of("paths",List.copyOf(args));}
             case "commit"->{if(args.isEmpty()||args.size()>65||args.getFirst().isBlank())throw new IllegalArgumentException();return Map.of("message",args.getFirst(),"paths",List.copyOf(args.subList(1,args.size())));}
             case "branch","switch"->{if(args.size()!=1)throw new IllegalArgumentException();return Map.of("name",args.getFirst());}
-            case "fetch","pull","conflicts","continue"->{if(!args.isEmpty())throw new IllegalArgumentException();return Map.of();}
+            case "fetch","pull","push","conflicts","continue"->{if(!args.isEmpty())throw new IllegalArgumentException();return Map.of();}
             case "show"->{if(args.size()!=1)throw new IllegalArgumentException();return Map.of("revision",args.getFirst());}
             default->throw new IllegalArgumentException();
         }

@@ -332,7 +332,7 @@ final class LspController {
             }
             public boolean confirm(java.awt.Component parent, String title, String subject, String message, String action) {
                 var window = javax.swing.SwingUtilities.getWindowAncestor(parent);
-                return FileConfirmationDialog.confirm(window == null ? editor : window, editor, title, subject, message, action);
+                return FileConfirmationDialog.confirmByPerson(window == null ? editor : window, editor, title, subject, message, action);
             }
             public void configure(ManagedLanguageCatalog.Entry entry, String command, String arguments) throws Exception {
                 if (!arguments.isBlank()) ShellCommand.directCommand(arguments);

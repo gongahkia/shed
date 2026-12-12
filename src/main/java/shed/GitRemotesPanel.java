@@ -167,8 +167,8 @@ final class GitRemotesPanel extends JPanel {
         activeJobId = jobId;
     }
 
-    // Agent actions (AgentGitActions) press the same Fetch and Pull buttons; Push stays with the person.
-    JButton agentButton(GitHistoryModel.RemoteAction action) { return action == GitHistoryModel.RemoteAction.FETCH ? fetch : action == GitHistoryModel.RemoteAction.PULL ? pull : null; }
+    // Agent actions (AgentGitActions) press the same Fetch, Pull and Push buttons; Pull and Push ask the person first.
+    JButton agentButton(GitHistoryModel.RemoteAction action) { return switch (action) { case FETCH -> fetch; case PULL -> pull; case PUSH -> push; }; }
     boolean agentBusy() { return activeJobId >= 0; }
     boolean agentLoaded() { return snapshot != null; }
     String agentState() { return state.getText(); }
@@ -179,8 +179,7 @@ final class GitRemotesPanel extends JPanel {
             case PUSH -> "Run git push to the configured remote? This publishes local commits.";
             default -> "Run " + action.label() + "?";
         };
-        return JOptionPane.showConfirmDialog(this, message, "Confirm " + action.label(), JOptionPane.YES_NO_OPTION,
-            JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION;
+        return PersonConfirmation.confirm(this, message, "Confirm " + action.label());
     }
 
     private void cancelActiveJob() {

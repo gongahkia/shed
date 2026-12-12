@@ -133,8 +133,10 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
     public List<AgentUiTarget> targets(){
         var targets=new ArrayList<AgentUiTarget>();
         // only windows owned by this workbench; consent and OS file choosers are never agent targets
+        // While the person answers a modal confirmation of theirs, agents get nothing to act on.
+        for(Window window:Window.getWindows())if(window instanceof JDialog dialog&&dialog.isShowing()&&dialog.isModal()&&owned(dialog)&&PersonConfirmation.isPersonOnly(dialog))return List.of();
         JDialog activeModal=null;for(Window window:Window.getWindows())if(window instanceof JDialog dialog&&dialog.isShowing()&&dialog.isModal()&&owned(dialog)&&!Objects.toString(dialog.getName(),"").startsWith("agent.approval"))activeModal=dialog;
-        for(Window window:Window.getWindows())if(window instanceof JDialog dialog&&dialog.isShowing()&&owned(dialog)&&(activeModal==null||dialog==activeModal)&&!Objects.toString(dialog.getName(),"").startsWith("agent.approval")){
+        for(Window window:Window.getWindows())if(window instanceof JDialog dialog&&dialog.isShowing()&&owned(dialog)&&(activeModal==null||dialog==activeModal)&&!Objects.toString(dialog.getName(),"").startsWith("agent.approval")&&!PersonConfirmation.isPersonOnly(dialog)){
             if(editor.inlineFindBar.ownsFindWindow(dialog)||containsFileChooser(dialog))continue;
             if(dialog instanceof OutlineDialog outline){
                 AgentUiTargets.collect(outline.getRootPane(),"outline",AgentUiPermission.NAVIGATE,targets);
@@ -274,8 +276,13 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         targets.add(new AgentUiTarget("action/files.find",filesSequence==0?"Find files":"Find files #"+filesSequence+" "+filesSummary,editor.getRootPane(),AgentUiPermission.NAVIGATE,this::findFiles,()->anchorFor("files.find"),()->filesResults));
         targets.add(new AgentUiTarget("action/symbol.definition",definitionSequence==0?"Go to definition":"Go to definition #"+definitionSequence+" "+definitionSummary,editor.getRootPane(),AgentUiPermission.NAVIGATE,v->symbol(false,v),()->anchorFor("symbol.definition"),()->definitionResults));
         targets.add(new AgentUiTarget("action/symbol.references",referencesSequence==0?"Find references":"Find references #"+referencesSequence+" "+referencesSummary,editor.getRootPane(),AgentUiPermission.NAVIGATE,v->symbol(true,v),()->anchorFor("symbol.references"),()->referencesResults));
+        for(var admin:List.of(List.of("commands","Allowed agent commands",AgentUiPermission.TOOLS),List.of("workspace","Workspace folders",AgentUiPermission.NAVIGATE),
+                List.of("quit","Quit Shed",AgentUiPermission.NAVIGATE),List.of("language","Language services",AgentUiPermission.TOOLS))){
+            String name=(String)admin.get(0),label=(String)admin.get(1);
+            targets.add(new AgentUiTarget("action/admin."+name,label+(adminSequence.getOrDefault(name,0)==0?"":" #"+adminSequence.get(name)+" "+adminSummary.getOrDefault(name,"")),editor.getRootPane(),(AgentUiPermission)admin.get(2),v->runAdmin(name,v),()->anchorFor("admin."+name),()->adminResults.getOrDefault(name,List.of())));
+        }
         targets.add(new AgentUiTarget("action/tests.run",testsSequence==0?"Run tests":"Run tests #"+testsSequence+" "+testsSummary,editor.getRootPane(),AgentUiPermission.TOOLS,this::runTests,()->anchorFor("tests.run"),()->testsResults));
-        for(String operation:List.of("stage","unstage","commit","branch","switch","fetch","pull","conflicts","resolve","continue","log","diff","show"))
+        for(String operation:List.of("stage","unstage","commit","branch","switch","fetch","pull","push","conflicts","resolve","continue","log","diff","show"))
             targets.add(new AgentUiTarget("action/git."+operation,"Git "+operation+(gitSequence==0?"":" #"+gitSequence+" "+gitResult),editor.getRootPane(),AgentUiPermission.VCS,v->changeGit(operation,v),()->anchorFor("git."+operation),()->gitResults));
         add(targets,"settings.set",settingSequence==0?"Change a setting":"Change a setting #"+settingSequence+" "+settingResult,AgentUiPermission.APPEARANCE,this::changeSetting);
         add(targets,"settings.open","Settings",AgentUiPermission.APPEARANCE,v->editor.showMessage(editor.showSettingsInspector()));
@@ -422,6 +429,15 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         lookingUp=true;var found=new ArrayList<String>();
         AgentSymbolActions.run(editor,references,request,activeAgent,motion(),found,result->{lookingUp=false;if(closed)return;
             if(references){referencesResults=List.copyOf(found);referencesSequence++;referencesSummary=result;}else{definitionResults=List.copyOf(found);definitionSequence++;definitionSummary=result;}});
+    }
+    private final Map<String,Integer> adminSequence=new HashMap<>();private final Map<String,String> adminSummary=new HashMap<>();private final Map<String,List<String>> adminResults=new HashMap<>();private boolean adminRunning;
+    /** Value per AgentAdminActions.problem; steps that widen what agents may do are confirmed by the person. */
+    private void runAdmin(String name,String value){
+        var request=MiniJson.asObject(MiniJson.parseStrict(value.isBlank()?"{}":value));
+        if(request==null||AgentAdminActions.problem(name,request)!=null)throw fail(WorkspaceApiException.Code.INVALID_REQUEST);
+        if(adminRunning)throw fail(WorkspaceApiException.Code.BUSY);
+        adminRunning=true;var found=new ArrayList<String>();
+        AgentAdminActions.run(editor,name,request,activeAgent,motion(),found,result->{adminRunning=false;if(closed)return;adminResults.put(name,List.copyOf(found));adminSequence.merge(name,1,Integer::sum);adminSummary.put(name,result);editor.showMessage(result);});
     }
     private int testsSequence;private String testsSummary="";private boolean testing;private List<String> testsResults=List.of();
     /** Value per AgentTestActions.problem, e.g. {"mode":"run","ids":["shed.FooTest"]}; done in the Tests panel. */

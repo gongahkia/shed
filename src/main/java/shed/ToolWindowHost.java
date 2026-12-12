@@ -355,6 +355,16 @@ final class ToolWindowHost extends JPanel implements AutoCloseable {
         showLanguagePopup();
     }
 
+    /** Opens Language Services on its catalog page and returns that page, for agent actions. */
+    ManagedLanguageServicesPanel agentLanguageCatalog() {
+        if (closed) return null;
+        var language = (LanguageServicesPanel) surface(Tab.LANGUAGE);
+        reports.get(Tab.LANGUAGE).primary();
+        var catalog = language.agentCatalog();
+        showLanguagePopup();
+        return catalog;
+    }
+
     void showLanguageService(ManagedLanguageCatalog.Entry entry) {
         if (closed) return;
         var language = (LanguageServicesPanel) surface(Tab.LANGUAGE);

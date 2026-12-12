@@ -8,13 +8,12 @@ import javax.swing.*;
 /**
  * One-step git operations for agents (stage, unstage, commit, branch, switch, fetch, pull), carried out the way a
  * person would in Source Control: the panel opens, the pointer moves to the row, field or button, text is typed and
- * the same buttons are pressed. Push is not offered; publishing commits stays with the person. Pull keeps its
- * confirmation, which the person answers. Merge and rebase conflicts are resolved on the Conflicts page: list them,
+ * the same buttons are pressed. Pull and Push ask the person first, in a window agents cannot see or press. Merge and rebase conflicts are resolved on the Conflicts page: list them,
  * resolve a file by taking ours, theirs, or the file as the agent edited it, then continue. Aborting stays with the
  * person, because it throws work away.
  */
 final class AgentGitActions extends AgentSteps {
-    static final Set<String> OPERATIONS = Set.of("stage", "unstage", "commit", "branch", "switch", "fetch", "pull", "conflicts", "resolve", "continue", "log", "diff", "show");
+    static final Set<String> OPERATIONS = Set.of("stage", "unstage", "commit", "branch", "switch", "fetch", "pull", "push", "conflicts", "resolve", "continue", "log", "diff", "show");
     /** Most lines of a diff an agent gets back; the whole diff is shown in Compare. */
     static final int MAX_DIFF_LINES = 500;
     private static final java.util.regex.Pattern REVISION = java.util.regex.Pattern.compile("[A-Za-z0-9._/~^@{}:+-]{1,200}");
@@ -102,7 +101,7 @@ final class AgentGitActions extends AgentSteps {
             case "continue" -> actions.continueOperation();
             case "log" -> actions.log(((Number) value.get("limit")).intValue());
             case "diff", "show" -> actions.patch(operation, value);
-            default -> actions.remote(operation.equals("fetch") ? GitHistoryModel.RemoteAction.FETCH : GitHistoryModel.RemoteAction.PULL);
+            default -> actions.remote(operation.equals("fetch") ? GitHistoryModel.RemoteAction.FETCH : operation.equals("pull") ? GitHistoryModel.RemoteAction.PULL : GitHistoryModel.RemoteAction.PUSH);
         }
         actions.start();
     }
@@ -385,11 +384,17 @@ final class AgentGitActions extends AgentSteps {
         });
         await(() -> (panel[0] = remotes()) != null && panel[0].isShowing() && panel[0].agentLoaded() && !panel[0].agentBusy());
         point(() -> panel[0].agentButton(action), null);
+        boolean[] started = {false};
         then(() -> {
             var button = panel[0].agentButton(action);
             if (!button.isShowing() || !button.isEnabled()) { fail(panel[0].agentState().isBlank() ? action.label() + " is unavailable" : panel[0].agentState()); return true; }
             stepTimeout = REMOTE_TIMEOUT_NS;
+            // Pull and Push ask the person in a window agents cannot reach; this returns once they answer.
+            String before = panel[0].agentState();
             button.doClick();
+            started[0] = panel[0].agentBusy();
+            if (!started[0]) fail(!panel[0].agentState().equals(before) ? panel[0].agentState()
+                : action.requiresConfirmation() ? "The person did not allow " + action.label().toLowerCase(Locale.ROOT) : action.label() + " did not start");
             return true;
         });
         then(() -> {

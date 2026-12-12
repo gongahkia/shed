@@ -51,7 +51,7 @@ final class ShedMenuBar {
             public void menuDeselected(javax.swing.event.MenuEvent event) { }
             public void menuCanceled(javax.swing.event.MenuEvent event) { }
         });
-        // Switching the project ends an agent session; agents never drive it.
+        // Switching the project ends an agent session; agents use shed ctl workspace, which asks the person first.
         workspace.putClientProperty("shed.agent.disabled", true);
         file.add(workspace);
         item(file, "Local History…", -1, 0, () -> LocalHistoryDialog.showFor(editor));

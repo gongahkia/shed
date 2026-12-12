@@ -29,6 +29,13 @@ final class FileConfirmationDialog extends JDialog {
         return dialog.confirmed;
     }
 
+    /** As confirm, in a window agents can neither see nor operate (PersonConfirmation). */
+    static boolean confirmByPerson(java.awt.Window parent, Texteditor editor, String title, String filename, String message, String action) {
+        var dialog = PersonConfirmation.personOnly(new FileConfirmationDialog(parent, editor, title, filename, message, action));
+        dialog.setVisible(true);
+        return dialog.confirmed;
+    }
+
     private FileConfirmationDialog(java.awt.Window parent, Texteditor editor, String title, String filename, String message, String action) {
         super(parent, title, java.awt.Dialog.ModalityType.APPLICATION_MODAL);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);

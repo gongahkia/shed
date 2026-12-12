@@ -5,12 +5,22 @@ import java.io.IOException;
 import java.nio.file.Path;
 import javax.swing.*;
 
-/** The person's list of commands agents may run in this project without asking; only the person can change it. */
+/**
+ * The person's list of commands agents may run in this project without asking. Agents never operate this window
+ * (it is person-only); they can ask to add a command, which the person confirms, or remove one (AgentAdminActions).
+ */
 final class AllowedAgentCommandsDialog {
     private AllowedAgentCommandsDialog() { }
+    /** The open window, if any, so changes made for an agent show up in it. */
+    private static java.lang.ref.WeakReference<AgentPrompt> open = new java.lang.ref.WeakReference<>(null);
+    private static Runnable reload = () -> { };
+
+    static AgentPrompt current() { var prompt = open.get(); return prompt != null && prompt.isShowing() ? prompt : null; }
+    static void reloadOpen() { if (current() != null) reload.run(); }
 
     static String show(Texteditor editor) {
-        if (editor.agentOwnsEditor()) return "Only you can change which commands agents may run";
+        var showing = current();
+        if (showing != null) { showing.toFront(); return "Allowed agent commands opened"; }
         Path root = editor.workspaceController.activeRoot();
         if (root == null) return "Select a workspace folder first";
         var list = editor.terminalController.agentCommandAllowList();
@@ -48,9 +58,18 @@ final class AllowedAgentCommandsDialog {
             .body(body)
             .note(model.isEmpty() ? "None yet. When an agent asks to run a command, tick \"Always allow\" to add it here." : "Each runs only with exactly these arguments in that folder, typed visibly into a Shed terminal.");
         prompt.getRootPane().putClientProperty("shed.agent.disabled", true);
+        PersonConfirmation.personOnly(prompt);
+        open = new java.lang.ref.WeakReference<>(prompt);
+        reload = () -> {
+            var selected = view.getSelectedValue();
+            model.clear();
+            list.entries(root).forEach(model::addElement);
+            if (selected != null) view.setSelectedValue(selected, true);
+            prompt.detail((root.getFileName() == null ? root.toString() : root.getFileName().toString()) + " · " + model.size() + (model.size() == 1 ? " command" : " commands"));
+        };
         remove.addActionListener(event -> {
             var entry = view.getSelectedValue();
-            if (entry == null || editor.agentOwnsEditor()) return;
+            if (entry == null) return;
             try { list.remove(root, entry); model.removeElement(entry); }
             catch (IOException failure) { prompt.problem(failure.getMessage() == null ? "Could not save the list" : failure.getMessage()); }
         });

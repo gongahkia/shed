@@ -84,7 +84,7 @@ This never types fake intermediate characters into the source or moves the human
 
 ## Shed-only mode
 
-By default an agent in Shed's terminal still has its own tools: Claude Code or Codex can edit files and run shell commands directly, and Shed only shows those edits after they land. To have it work only through Shed, where you can watch every step, turn on `agent.terminal.shed.only` in Settings. Agents cannot change this setting. It applies to terminals opened afterwards.
+By default an agent in Shed's terminal still has its own tools: Claude Code or Codex can edit files and run shell commands directly, and Shed only shows those edits after they land. To have it work only through Shed, where you can watch every step, turn on `agent.terminal.shed.only` in Settings. An agent can ask to change it with `shed ctl set`, but you have to allow the change in Shed. It applies to terminals opened afterwards.
 
 In those terminals `claude` and `codex` start through small launchers placed ahead of the real programs on `PATH`, and the terminal exports `SHED_ONLY=1`:
 

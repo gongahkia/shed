@@ -209,9 +209,7 @@ final class GitConflictsPanel extends JPanel {
     private void finish(boolean abort, boolean byAgent) {
         Operation current = operation;
         if (current == null || applying) return;
-        if (abort && javax.swing.JOptionPane.showConfirmDialog(this, "Abort the active " + current.label.toLowerCase(java.util.Locale.ROOT) + "?",
-                "Confirm Abort", javax.swing.JOptionPane.YES_NO_OPTION, javax.swing.JOptionPane.WARNING_MESSAGE)
-                != javax.swing.JOptionPane.YES_OPTION) return;
+        if (abort && !PersonConfirmation.confirm(this, "Abort the active " + current.label.toLowerCase(java.util.Locale.ROOT) + "?", "Confirm Abort")) return;
         applying = true;
         refresh.setEnabled(false);
         updateSelectionActions();

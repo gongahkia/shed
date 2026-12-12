@@ -248,13 +248,15 @@ final class SettingsEditorDialog extends JDialog {
     static void agentSet(Texteditor editor, String key, String value, String agent, boolean motion, java.util.function.Consumer<String> done) {
         var known = editor.settingsApplication.search(key).stream().filter(s -> s.key().equals(key)).findFirst().orElse(null);
         if (known == null) { done.accept(key + ": Error: unknown setting"); return; }
-        if (!ConfigSettingsApplication.agentMayChange(key)) { done.accept(key + ": Error: only you can change this setting; agents cannot"); return; }
         SettingsEditorDialog dialog = null;
         for (var window : editor.getOwnedWindows()) if (window instanceof SettingsEditorDialog open && open.isShowing()) dialog = open;
         if (dialog == null) { dialog = new SettingsEditorDialog(editor, ""); dialog.setVisible(true); }
         dialog.toFront();
         dialog.runAgentSet(known, value, agent, motion, done);
     }
+
+    /** The protected setting the person just allowed an agent to change, while that change is applied. */
+    private String confirmedKey;
 
     private void runAgentSet(SettingsApplication.Setting setting, String value, String agent, boolean motion, java.util.function.Consumer<String> done) {
         var presence = editor.agentPresence();
@@ -282,7 +284,20 @@ final class SettingsEditorDialog extends JDialog {
             step[0].stop();
             control.scrollRectToVisible(new java.awt.Rectangle(0, 0, control.getWidth(), control.getHeight()));
             presence.glideTo(control, new java.awt.Point(control.getWidth() / 2, control.getHeight() / 2), agent, motion, "writing");
-            Timer apply = new Timer(motion ? 450 : 1, e -> done.accept(applyAgentValue(control, key, value)));
+            Timer apply = new Timer(motion ? 450 : 1, e -> {
+                if (ConfigSettingsApplication.agentMayChange(key)) { done.accept(applyAgentValue(control, key, value)); return; }
+                // Settings that run programs or loosen protections (agent.*, commands, paths, trust…) are the person's call.
+                String current = setting.currentValue() == null ? "" : String.valueOf(setting.currentValue());
+                if (current.equals(value)) { done.accept(key + ": already " + value); return; }
+                presence.activity("waiting", 1);
+                PersonConfirmation.ask(editor, agent, "Change " + key + "?", (current.isEmpty() ? "(empty)" : current) + "  →  " + (value.isEmpty() ? "(empty)" : value),
+                    (setting.description() == null ? "" : setting.description() + "\n\n") + "This setting runs programs or changes what agents may do, so " + agent + " needs your permission.",
+                    "Allow Change", true, allowed -> {
+                        if (!allowed) { done.accept(key + ": Error: the person did not allow this change"); return; }
+                        confirmedKey = key;
+                        try { done.accept(applyAgentValue(control, key, value)); } finally { confirmedKey = null; }
+                    });
+            });
             apply.setRepeats(false); apply.start();
         });
         step[0].start();
@@ -496,7 +511,7 @@ final class SettingsEditorDialog extends JDialog {
 
     private boolean persist(String key, String value) {
         if (refreshing) return false;
-        String result = editor.agentOwnsEditor() && !ConfigSettingsApplication.agentMayChange(key)
+        String result = editor.agentOwnsEditor() && !ConfigSettingsApplication.agentMayChange(key) && !key.equals(confirmedKey)
             ? "Error: only you can change this setting; agents cannot" : application.update(key, value);
         feedback.setText(key + ": " + result);
         feedback.getAccessibleContext().setAccessibleDescription(feedback.getText());

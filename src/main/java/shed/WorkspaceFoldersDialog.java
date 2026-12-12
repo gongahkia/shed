@@ -103,8 +103,7 @@ final class WorkspaceFoldersDialog extends JDialog {
     private void remove() {
         int index = list.getSelectedIndex();
         if (index < 0) { message("Select a workspace folder."); return; }
-        if (JOptionPane.showConfirmDialog(this, "Remove this folder from the workspace? Files are not deleted.", "Remove Workspace Folder",
-            JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) return;
+        if (!PersonConfirmation.confirm(this, "Remove this folder from the workspace? Files are not deleted.", "Remove Workspace Folder")) return;
         message(controller.removeFolder(visibleRoots.get(index)));
         refresh();
     }

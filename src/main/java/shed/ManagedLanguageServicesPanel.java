@@ -58,6 +58,7 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
     private MasonLanguageBrowser browser;
     private JPanel configuration;
     private int activeJobId = -1;
+    private JButton saveButton;
 
     ManagedLanguageServicesPanel(Host host, ManagedLanguageSupportService service, ManagedLanguageCatalog.Entry selected) {
         super(new BorderLayout(8, 8));
@@ -191,7 +192,7 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
         var argumentsLabel = new JLabel("Arguments");
         argumentsLabel.setLabelFor(arguments);
         fields.add(argumentsLabel);fields.add(arguments);
-        var save = FlatWorkbenchControls.button("Save and Start");save.setName("language.configure");
+        var save = FlatWorkbenchControls.button("Save and Start");save.setName("language.configure");saveButton = save;
         save.putClientProperty("shed.agent.disabled",true);
         save.addActionListener(event -> {
             if(selected()==null||activeJobId>=0)return;
@@ -359,6 +360,35 @@ final class ManagedLanguageServicesPanel extends JPanel implements ToolWindowHos
     }
 
     private ManagedLanguageCatalog.Entry selected() { return services.getSelectedValue(); }
+
+    // For AgentAdminActions: the same list, buttons and fields a person uses. Install and Remove ask the person in a
+    // window agents cannot reach; a new executable is confirmed by the person before Save and Start is pressed.
+    JList<ManagedLanguageCatalog.Entry> agentList() { return services; }
+    ManagedLanguageCatalog.Entry agentSelect(String language) {
+        String wanted = language.toLowerCase(java.util.Locale.ROOT).replaceFirst("^\\.", "");
+        for (int i = 0; i < services.getModel().getSize(); i++) {
+            var entry = services.getModel().getElementAt(i);
+            if (entry.languageId().equalsIgnoreCase(wanted) || entry.extensions().contains(wanted) || languageName(entry).equalsIgnoreCase(language)) { showCatalog(); services.setSelectedIndex(i); services.ensureIndexIsVisible(i); return entry; }
+        }
+        return null;
+    }
+    java.util.List<String> agentEntries() {
+        var rows = new java.util.ArrayList<String>();
+        for (int i = 0; i < services.getModel().getSize(); i++) {
+            var entry = services.getModel().getElementAt(i);
+            rows.add(entry.languageId() + " (" + languageName(entry) + "; " + extensionList(entry) + ")" + (service.distributionFor(entry) == null ? "" : " · installable") + (host.command(entry).isBlank() ? "" : " · runs " + host.command(entry)));
+        }
+        return rows;
+    }
+    boolean agentInstallable(ManagedLanguageCatalog.Entry entry) { return service.distributionFor(entry) != null; }
+    JButton agentButton(String name) {
+        return switch (name) { case "detect" -> detect; case "install" -> install; case "remove" -> remove; case "configure" -> configure; default -> saveButton; };
+    }
+    JTextField agentCommand() { return command; }
+    JTextField agentArguments() { return arguments; }
+    boolean agentConfigurationShown() { return configuration.isVisible(); }
+    boolean agentBusy() { return activeJobId >= 0; }
+    String agentStatus() { return status.getText(); }
 
     private static String primaryExtension(ManagedLanguageCatalog.Entry entry) {
         return entry.extensions().stream().sorted().findFirst().orElse(entry.languageId());

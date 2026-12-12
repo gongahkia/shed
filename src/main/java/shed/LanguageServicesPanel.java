@@ -63,6 +63,8 @@ final class LanguageServicesPanel extends JPanel implements ToolWindowHost.ToolS
         else tabs.setSelectedComponent(pages.get(section));
     }
 
+    ManagedLanguageServicesPanel agentCatalog() { select(Section.CATALOG); return catalog; }
+
     void selectService(ManagedLanguageCatalog.Entry entry) {
         select(Section.CATALOG);
         catalog.selectService(entry);

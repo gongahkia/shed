@@ -16,13 +16,15 @@ final class ShedControlCli {
             for (int i=1;i<args.length;i++) {
                 String arg=args[i];
                 if (arg.equals("--json")) continue;
+                // shed ctl allowed add|remove [--directory D] -- <words>: everything after -- is the command's own words.
+                if (arg.equals("--") && command != null && command.equals("allowed") && path != null) { for (int j=i+1;j<args.length;j++) gitArgs.add(args[j]); break; }
                 if (arg.startsWith("--")) {
-                    if (!Set.of("--connect","--credential","--offset","--limit","--start","--end","--revision","--document","--text-file","--request-id","--session-id","--agent","--phase","--completed","--total","--changes-file","--commands-file","--output","--kind","--status","--ranges","--focus","--sha256","--timeout-ms","--delegation","--task-file","--ui-revision","--args-file","--steps-file","--axis","--unit","--amount","--mode","--key","--index","--value-file","--command","--tail","--include","--side","--staged","--path","--exclude","--match-case","--line","--column").contains(arg)
+                    if (!Set.of("--connect","--credential","--offset","--limit","--start","--end","--revision","--document","--text-file","--request-id","--session-id","--agent","--phase","--completed","--total","--changes-file","--commands-file","--output","--kind","--status","--ranges","--focus","--sha256","--timeout-ms","--delegation","--task-file","--ui-revision","--args-file","--steps-file","--axis","--unit","--amount","--mode","--key","--index","--value-file","--command","--tail","--include","--side","--staged","--path","--directory","--server","--server-args","--exclude","--match-case","--line","--column").contains(arg)
                             || ++i==args.length || options.putIfAbsent(arg,args[i])!=null) throw new IllegalArgumentException();
                 } else if(command==null) command=arg;
                 else if(path==null) path=arg;
                 else if(command.equals("set")&&!options.containsKey("--value")) options.put("--value",arg); // shed ctl set <key> <value>
-                else if(command.equals("git")||command.equals("tests")) gitArgs.add(arg); // shed ctl git <stage|unstage|commit|branch|switch|fetch|pull|conflicts|resolve|continue|log|diff|show> [arguments]
+                else if(Set.of("git","tests","allowed","workspace","language").contains(command)) gitArgs.add(arg); // shed ctl git <stage|unstage|commit|branch|switch|fetch|pull|push|conflicts|resolve|continue|log|diff|show> [arguments]
                 else throw new IllegalArgumentException();
             }
             if(command==null) throw new IllegalArgumentException();
@@ -38,6 +40,10 @@ final class ShedControlCli {
             if((command.equals("definition")||command.equals("references"))&&(path!=null||options.containsKey("--line")!=options.containsKey("--column")))throw new IllegalArgumentException();
             if(command.equals("search")||command.equals("files")){var copy=new LinkedHashMap<>(options);copy.keySet().removeAll(Set.of("--connect","--credential","--agent"));ShedWorkbenchCli.findValue(command,path,copy);}
             if(command.equals("tests"))options.put("--value",MiniJson.stringify(ShedWorkbenchCli.testsValue(path,gitArgs)));
+            if(Set.of("allowed","workspace","quit","language").contains(command)){
+                String directory=options.remove("--directory"),server=options.remove("--server"),serverArgs=options.remove("--server-args");
+                options.put("--value",MiniJson.stringify(ShedWorkbenchCli.adminValue(command,path,gitArgs,directory,server,serverArgs)));
+            }
             if(command.equals("git")){
                 if(path==null)throw new IllegalArgumentException();
                 String side=options.remove("--side"),staged=options.remove("--staged"),only=options.remove("--path");

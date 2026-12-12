@@ -76,7 +76,10 @@ final class ShedControlCli {
                 String delegation=options.remove("--delegation");if(delegation==null)delegation=System.getenv("SHED_DELEGATION");
                 String windowSession=windowPointer==null?null:windowSession(windowPointer);if(delegation==null)delegation=windowSession;client.delegation(delegation);
                 if(windowSession!=null&&Set.of("session-status","session-finish").contains(command))options.putIfAbsent("--request-id",windowSession);
-                if(ShedWorkbenchCli.COMMANDS.contains(command)){mutationSent=!ShedWorkbenchCli.readonly(command);return ShedWorkbenchCli.run(client,identity,command,path,options,input,out);}
+                if(ShedWorkbenchCli.COMMANDS.contains(command)){mutationSent=!ShedWorkbenchCli.readonly(command);String session=delegation;
+                    // A connection takes a bounded number of requests; long waits reconnect with the same session.
+                    ShedWorkbenchCli.Reconnect reopen=()->{var fresh=WorkspaceBridgeClient.control(descriptor,credential);fresh.delegation(session);return fresh;};
+                    return ShedWorkbenchCli.run(client,reopen,identity,command,path,options,input,out);}
                 if(Set.of("session-request","session-status","session-finish").contains(command)) {
                     if(path!=null)throw new IllegalArgumentException();String id=required(options,"--request-id"),agent="",task="";
                     if(command.equals("session-request")) { agent=required(options,"--agent");String file=required(options,"--task-file");task=WorkspaceFrames.decode(file.equals("-")?input.readNBytes(4097):boundedFile(Path.of(file),4096)); }
@@ -250,6 +253,8 @@ final class ShedControlCli {
             var data=new LinkedHashMap<String,Object>(Map.of("code",unknown?"OUTCOME_UNKNOWN":failure.code().name(),"outcome",unknown?"unknown":"rejected"));
             if(failure.code()==WorkspaceApiException.Code.BUSY)data.put("hint","Another Shed action is still running, perhaps waiting for the person to answer in Shed; try again once it finishes");
             if(unknown)data.put("hint","Shed did not confirm the outcome; check the Shed window or read the state again before repeating the command");
+            // Keep what Shed actually answered, so an unknown outcome can be traced.
+            if(unknown&&failure.code()!=WorkspaceApiException.Code.OUTCOME_UNKNOWN)data.put("cause",failure.code().name()+(failure.getMessage()==null?"":": "+failure.getMessage()));
             out.println(WorkspaceRpc.error("ctl",-32000,"Control request failed",data));return unknown?79:65;
         } catch(IllegalArgumentException invalid) {
             out.println(WorkspaceRpc.error("ctl",-32602,"Usage: shed ctl help (start here) | shed ctl --connect <descriptor> attach|set <key> <value>|state|sync|open <path>|read|read-file|intent|activity|activity-state|progress|cancel|propose|propose-files|replace|diagnostics|feedback|preview|preview-state|preview-capture|watch|watch-state|watch-stop|follow|pause|session-request|session-status|session-finish|terminal-run|terminal-status|terminal-output|terminal-cancel|ui-actions|ui-state|ui-action|ui-text|ui-targets|ui-inspect|ui-do|ui-run|ui-click|ui-double-click|ui-context|ui-hover|ui-type|ui-key|ui-scroll|ui-select|ui-drag|ui-read|ui-copy|ui-paste|ui-wait|ui-sequence [options]",Map.of("code","INVALID_REQUEST")));return 64;

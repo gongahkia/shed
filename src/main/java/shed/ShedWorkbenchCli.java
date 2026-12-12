@@ -8,12 +8,27 @@ import java.util.*;
 final class ShedWorkbenchCli {
     static final Set<String> COMMANDS=Set.of("set","git","tests","allowed","workspace","quit","language","search","files","definition","references","ui-targets","ui-inspect","ui-do","ui-scroll","ui-click","ui-double-click","ui-context","ui-hover","ui-type","ui-key","ui-select","ui-drag","ui-copy","ui-paste","ui-read","ui-run","ui-wait","ui-sequence");
     static boolean readonly(String command){return Set.of("ui-targets","ui-inspect","ui-wait").contains(command);}
-    private final WorkspaceBridgeClient client;
+    /** Opens a fresh control connection for the same session. */
+    interface Reconnect{WorkspaceBridgeClient open()throws IOException;}
+    /** Requests sent on one connection before reconnecting, below the client's per-connection limit. */
+    static final int REQUESTS_PER_CONNECTION=WorkspaceStatusProtocol.MAX_QUERIES-8;
+    private WorkspaceBridgeClient client;
+    private final Reconnect reconnect;
+    private WorkspaceBridgeClient reopened;
+    private int sent;
     private final WorkspaceStatusAttachment.Descriptor identity;
     private final InputStream input;
-    private ShedWorkbenchCli(WorkspaceBridgeClient client,WorkspaceStatusAttachment.Descriptor identity,InputStream input){this.client=client;this.identity=identity;this.input=input;}
+    private ShedWorkbenchCli(WorkspaceBridgeClient client,Reconnect reconnect,WorkspaceStatusAttachment.Descriptor identity,InputStream input){this.client=client;this.reconnect=reconnect;this.identity=identity;this.input=input;}
     static int run(WorkspaceBridgeClient client,WorkspaceStatusAttachment.Descriptor identity,String command,String target,Map<String,String> options,InputStream input,PrintWriter out)throws IOException{
-        var cli=new ShedWorkbenchCli(client,identity,input);Map<String,Object> result;
+        return run(client,null,identity,command,target,options,input,out);
+    }
+    static int run(WorkspaceBridgeClient client,Reconnect reconnect,WorkspaceStatusAttachment.Descriptor identity,String command,String target,Map<String,String> options,InputStream input,PrintWriter out)throws IOException{
+        var cli=new ShedWorkbenchCli(client,reconnect,identity,input);
+        try{return cli.run(command,target,options,out);}
+        finally{if(cli.reopened!=null)cli.reopened.close();}
+    }
+    private int run(String command,String target,Map<String,String> options,PrintWriter out)throws IOException{
+        var cli=this;Map<String,Object> result;
         if(command.equals("ui-targets")){if(target!=null)throw new IllegalArgumentException();int offset=number(options,"--offset",0);if(!options.isEmpty())throw new IllegalArgumentException();result=cli.exchange("state",Map.of("offset",offset));}
         else if(command.equals("ui-inspect")){if(target==null)throw new IllegalArgumentException();int offset=number(options,"--offset",0);if(!options.isEmpty())throw new IllegalArgumentException();result=cli.exchange("inspect",Map.of("target",target,"offset",offset));}
         else if(command.equals("ui-wait")){if(target!=null)throw new IllegalArgumentException();int timeout=number(options,"--timeout-ms",2500);String id=options.remove("--request-id");if(timeout<50||timeout>3000||!options.isEmpty())throw new IllegalArgumentException();long until=System.nanoTime()+timeout*1_000_000L;int polls=0;do{result=cli.exchange("state",Map.of("offset",0));var state=MiniJson.asObject(result.get("observation"));var last=MiniJson.asObject(state.get("last"));if((id==null||id.equals(String.valueOf(last.get("id"))))&&Set.of("painted","ui-updated","failed","idle").contains(last.get("stage"))&&!Boolean.TRUE.equals(state.get("busy"))){if("failed".equals(last.get("stage")))throw new WorkspaceApiException(WorkspaceApiException.Code.valueOf((String)last.get("code")),"UI action failed");break;}if(System.nanoTime()>until||++polls>60)throw new WorkspaceApiException(WorkspaceApiException.Code.TIMEOUT,"UI is still pending; inspect the active dialog or tool");try{Thread.sleep(50);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new WorkspaceApiException(WorkspaceApiException.Code.CANCELLED,"UI wait cancelled");}}while(true);}
@@ -196,7 +211,7 @@ final class ShedWorkbenchCli {
         }
         String label=before;long until=System.nanoTime()+timeoutMs*1_000_000L;
         while(label.equals(before)&&System.nanoTime()<until){
-            try{Thread.sleep(150);}catch(InterruptedException stopped){Thread.currentThread().interrupt();break;}
+            try{Thread.sleep(400);}catch(InterruptedException stopped){Thread.currentThread().interrupt();break;}
             // A busy UI thread only delays the answer; keep waiting for the label within this command's own limit.
             try{label=label(target);}catch(WorkspaceApiException busy){if(!Set.of(WorkspaceApiException.Code.TIMEOUT,WorkspaceApiException.Code.BUSY).contains(busy.code()))throw busy;}
         }
@@ -273,7 +288,20 @@ final class ShedWorkbenchCli {
     private static void pause(long millis){try{Thread.sleep(millis);}catch(InterruptedException stopped){Thread.currentThread().interrupt();}}
     private Map<String,Object> exchangeOnce(String operation,Map<String,Object> extras)throws IOException{
         var params=new LinkedHashMap<String,Object>();params.put("schemaVersion",1);params.put("instanceId",identity.instanceId());params.put("windowId",identity.windowId());params.put("projectId",identity.projectId());params.putAll(extras);
-        return ShedControlCli.result(client.exchange(ShedControlCli.request("editor/ui/workbench-"+operation,params)));
+        // SHED_CTL_TRACE=1 logs each request and Shed's answer to standard error, to trace a failing command.
+        if(reconnect!=null&&sent>=REQUESTS_PER_CONNECTION){
+            var fresh=reconnect.open();if(reopened!=null)reopened.close();reopened=fresh;client=fresh;sent=0;
+        }
+        sent++;
+        boolean trace="1".equals(System.getenv("SHED_CTL_TRACE"));long started=System.nanoTime();
+        try{
+            var result=ShedControlCli.result(client.exchange(ShedControlCli.request("editor/ui/workbench-"+operation,params)));
+            if(trace){var o=MiniJson.asObject(result.get("observation"));System.err.println("trace "+operation+" ok "+(System.nanoTime()-started)/1_000_000+"ms"+(o==null?"":" last="+o.get("last")+" busy="+o.get("busy")));}
+            return result;
+        }catch(WorkspaceApiException|IOException failure){
+            if(trace)System.err.println("trace "+operation+" failed "+(System.nanoTime()-started)/1_000_000+"ms "+failure);
+            throw failure;
+        }
     }
     private String file(String value,int maximum)throws IOException{byte[] bytes=value.equals("-")?input.readNBytes(maximum+1):ShedControlCli.boundedFile(Path.of(value),maximum);if(bytes.length>maximum)throw new IllegalArgumentException();return WorkspaceFrames.decode(bytes);}
     private static String required(Map<String,String> options,String key){String value=options.remove(key);if(value==null)throw new IllegalArgumentException();return value;}

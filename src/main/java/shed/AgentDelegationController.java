@@ -92,13 +92,8 @@ final class AgentDelegationController implements AutoCloseable {
             return null;
         });
         prompt.open(null,500,440);
-        // shed delegate opens this window from a terminal, often on another desktop: bring Shed forward (macOS switches
-        // to its desktop) and ask for attention, so the person sees the request before it expires.
-        if(!java.awt.GraphicsEnvironment.isHeadless()){
-            try{if(java.awt.Desktop.isDesktopSupported()&&java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.APP_REQUEST_FOREGROUND))java.awt.Desktop.getDesktop().requestForeground(true);}catch(RuntimeException unsupported){}
-            try{if(java.awt.Taskbar.isTaskbarSupported()&&java.awt.Taskbar.getTaskbar().isSupported(java.awt.Taskbar.Feature.USER_ATTENTION))java.awt.Taskbar.getTaskbar().requestUserAttention(true,false);}catch(RuntimeException unsupported){}
-            editor.toFront();
-        }
+        // shed delegate opens this window from a terminal, often on another desktop: bring Shed forward so the person sees the request.
+        ShedAttention.bringForward(prompt,true);
     }
     private boolean validProject(){return Objects.equals(root,editor.workspaceController.activeRoot())&&generation==editor.workspaceRoots.generation();}
     private void tick() {

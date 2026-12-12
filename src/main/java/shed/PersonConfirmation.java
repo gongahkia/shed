@@ -44,7 +44,7 @@ final class PersonConfirmation {
         personOnly(prompt);
         prompt.setAlwaysOnTop(false);
         prompt.open(editor, 480, 220);
-        prompt.toFront();
+        ShedAttention.bringForward(prompt, true);
         return prompt;
     }
 
@@ -52,6 +52,7 @@ final class PersonConfirmation {
     static boolean confirm(java.awt.Component parent, String message, String title) {
         var pane = new javax.swing.JOptionPane(message, javax.swing.JOptionPane.WARNING_MESSAGE, javax.swing.JOptionPane.YES_NO_OPTION);
         var dialog = personOnly(pane.createDialog(parent, title));
+        ShedAttention.bringForward(javax.swing.SwingUtilities.getWindowAncestor(parent), true);
         dialog.setVisible(true);
         dialog.dispose();
         return Integer.valueOf(javax.swing.JOptionPane.YES_OPTION).equals(pane.getValue());

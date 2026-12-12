@@ -78,6 +78,8 @@ final class AgentUiSession implements AutoCloseable {
         if(pending!=null)throw fail(WorkspaceApiException.Code.BUSY);
         if(request.revision()!=revision)throw fail(WorkspaceApiException.Code.CONTEXT_CHANGED);
         var target=target(request.target());check(target,request.kind());host.validate(target,request);agent=request.agent();
+        // The window the agent is working in comes to the front, so the person sees what it does.
+        ShedAttention.bringForward(SwingUtilities.getWindowAncestor(target.component()),false);
         if(!authorized.getAsBoolean())throw fail(WorkspaceApiException.Code.AUTHORIZATION_REVOKED);
         var c=target.component();if(Set.of("text","key","select","read").contains(request.kind()))c.requestFocusInWindow();var completed=new CompletableFuture<Map<String,Object>>();
         String expectedContext=host.contextKey();

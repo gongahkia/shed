@@ -38,7 +38,10 @@ abstract class AgentSteps {
     /** What the run timed out waiting for, for its error message. */
     abstract String surface();
 
+    private AgentWindowTidy tidy;
+
     void start() {
+        tidy = new AgentWindowTidy(editor);
         timer = new Timer(motion ? 40 : 1, event -> tick());
         stepStarted = System.nanoTime();
         timer.start();
@@ -64,6 +67,7 @@ abstract class AgentSteps {
         presence.settle();
         finished(error);
         done.accept(error != null ? error : notes.isEmpty() ? "Done" : String.join("; ", notes));
+        if (tidy != null) tidy.tidy();
     }
 
     /** Called once before the outcome is reported; error is null on success. */

@@ -464,7 +464,8 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
     private void changeSetting(String value){
         var request=MiniJson.asObject(MiniJson.parseStrict(value));
         if(request==null||!request.keySet().equals(Set.of("key","value"))||!(request.get("key") instanceof String key)||!(request.get("value") instanceof String setting)||key.length()>128||setting.length()>4096)throw fail(WorkspaceApiException.Code.INVALID_REQUEST);
-        SettingsEditorDialog.agentSet(editor,key,setting,activeAgent,motion(),result->{if(closed)return;settingSequence++;settingResult=result;editor.showMessage(result);});
+        var tidy=new AgentWindowTidy(editor);
+        SettingsEditorDialog.agentSet(editor,key,setting,activeAgent,motion(),result->{tidy.tidy();if(closed)return;settingSequence++;settingResult=result;editor.showMessage(result);});
     }
     private static String parentOf(String relative){Path parent=Path.of(relative).getParent();return parent==null?"":parent.toString();}
     /** Shows a file change the agent made: the Explorer reveals the path and the agent pointer rests on it. */

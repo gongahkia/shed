@@ -387,6 +387,8 @@ final class AgentGitActions extends AgentSteps {
         boolean[] started = {false};
         then(() -> {
             var button = panel[0].agentButton(action);
+            // Remotes can start refreshing after the panel opens; wait that out rather than report "Loading remotes…".
+            if ((!button.isShowing() || !button.isEnabled()) && (panel[0].agentBusy() || panel[0].agentState().startsWith("Loading"))) return false;
             if (!button.isShowing() || !button.isEnabled()) { fail(panel[0].agentState().isBlank() ? action.label() + " is unavailable" : panel[0].agentState()); return true; }
             stepTimeout = REMOTE_TIMEOUT_NS;
             // Pull and Push ask the person in a window agents cannot reach; this returns once they answer.

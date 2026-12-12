@@ -165,8 +165,14 @@ final class ShedWorkbenchCli {
      * label to change so the command can print the outcome.
      */
     private Map<String,Object> runAndWait(String target,String agent,String value,long timeoutMs,String pending)throws IOException{
-        String before=label(target);
-        perform("action",target,agent,null,Map.of("value",value));
+        // An earlier run of the same action may still be finishing (BUSY): wait for it, then read the label again,
+        // so its late result is never reported as this command's.
+        String before;long busyUntil=System.nanoTime()+Math.min(timeoutMs,120_000L)*1_000_000L;
+        while(true){
+            before=label(target);
+            try{perform("action",target,agent,null,Map.of("value",value));break;}
+            catch(WorkspaceApiException failure){if(failure.code()!=WorkspaceApiException.Code.BUSY||System.nanoTime()>busyUntil)throw failure;pause(300);}
+        }
         String label=before;long until=System.nanoTime()+timeoutMs*1_000_000L;
         while(label.equals(before)&&System.nanoTime()<until){try{Thread.sleep(150);}catch(InterruptedException stopped){Thread.currentThread().interrupt();break;}label=label(target);}
         boolean finished=!label.equals(before);String outcome=finished?label.replaceFirst("^.*? #\\d+ ",""):pending;
@@ -207,7 +213,24 @@ final class ShedWorkbenchCli {
         var request=new AgentUiRequest(kind,target,agent,revision,args);
         return exchange("perform",Map.of("request",Map.of("schemaVersion",2,"kind",request.kind(),"target",request.target(),"agent",request.agent(),"expectedUiRevision",request.revision(),"args",request.args())));
     }
+    /**
+     * Shed answers a request on its UI thread and gives up after a short wait (TIMEOUT), or refuses while an earlier
+     * request is still queued (BUSY). Reading state is safe to repeat, so those answers are retried for a while
+     * instead of failing a command whose action may still be running.
+     */
     private Map<String,Object> exchange(String operation,Map<String,Object> extras)throws IOException{
+        if(!Set.of("state","inspect").contains(operation))return exchangeOnce(operation,extras);
+        long until=System.nanoTime()+15_000_000_000L;
+        while(true){
+            try{return exchangeOnce(operation,extras);}
+            catch(WorkspaceApiException failure){
+                if(!Set.of(WorkspaceApiException.Code.TIMEOUT,WorkspaceApiException.Code.BUSY).contains(failure.code())||System.nanoTime()>until)throw failure;
+                pause(150);
+            }
+        }
+    }
+    private static void pause(long millis){try{Thread.sleep(millis);}catch(InterruptedException stopped){Thread.currentThread().interrupt();}}
+    private Map<String,Object> exchangeOnce(String operation,Map<String,Object> extras)throws IOException{
         var params=new LinkedHashMap<String,Object>();params.put("schemaVersion",1);params.put("instanceId",identity.instanceId());params.put("windowId",identity.windowId());params.put("projectId",identity.projectId());params.putAll(extras);
         return ShedControlCli.result(client.exchange(ShedControlCli.request("editor/ui/workbench-"+operation,params)));
     }

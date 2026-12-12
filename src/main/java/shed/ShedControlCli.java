@@ -116,7 +116,12 @@ final class ShedControlCli {
                     }
                     if(id==null||!id.matches("[A-Za-z0-9_-]{1,64}")||!options.isEmpty())throw new IllegalArgumentException();
                     mutationSent=!action.equals("status")&&!action.equals("output");
-                    return emit(client.exchange(request("editor/terminal",Map.of("schemaVersion",1,"instanceId",identity.instanceId(),"windowId",identity.windowId(),"projectId",identity.projectId(),"action",action,"requestId",id,"agent",agent,"commands",body))),out);
+                    var terminalRequest=request("editor/terminal",Map.of("schemaVersion",1,"instanceId",identity.instanceId(),"windowId",identity.windowId(),"projectId",identity.projectId(),"action",action,"requestId",id,"agent",agent,"commands",body));
+                    String response=client.exchange(terminalRequest);
+                    // Status and output only read, so a busy UI thread (TIMEOUT, BUSY) is waited out rather than reported.
+                    for(long until=System.nanoTime()+15_000_000_000L;!mutationSent&&transientFailure(response)&&System.nanoTime()<until;response=client.exchange(terminalRequest))
+                        try{Thread.sleep(150);}catch(InterruptedException stopped){Thread.currentThread().interrupt();break;}
+                    return emit(response,out);
                 }
                 if(Set.of("watch","watch-state","watch-stop","follow","pause").contains(command)){
                     if(path!=null)throw new IllegalArgumentException();String name=options.remove("--agent");if(!options.isEmpty())throw new IllegalArgumentException();
@@ -307,5 +312,9 @@ final class ShedControlCli {
     }
     private static String required(Map<String,String> options,String key){String value=options.remove(key);if(value==null)throw new IllegalArgumentException();return value;}
     private static long number(Map<String,String> options,String key,long fallback){String raw=options.remove(key);long n=raw==null?fallback:Long.parseLong(raw);if(n<0)throw new IllegalArgumentException();return n;}
+    private static boolean transientFailure(String response){
+        try{var error=MiniJson.asObject(MiniJson.asObject(MiniJson.parseStrict(response)).get("error"));var data=error==null?null:MiniJson.asObject(error.get("data"));
+            return data!=null&&Set.of("TIMEOUT","BUSY").contains(String.valueOf(data.get("code")));}catch(RuntimeException unreadable){return false;}
+    }
     private static int emit(String response,PrintWriter output){output.println(response);return output.checkError()?74:MiniJson.asObject(MiniJson.parseStrict(response)).containsKey("error")?65:0;}
 }

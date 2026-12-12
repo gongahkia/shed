@@ -6,7 +6,7 @@ import java.util.*;
 
 /** Harness-neutral frontend for semantic controls; neither a shell driver nor a desktop robot. */
 final class ShedWorkbenchCli {
-    static final Set<String> COMMANDS=Set.of("set","git","ui-targets","ui-inspect","ui-do","ui-scroll","ui-click","ui-double-click","ui-context","ui-hover","ui-type","ui-key","ui-select","ui-drag","ui-copy","ui-paste","ui-read","ui-run","ui-wait","ui-sequence");
+    static final Set<String> COMMANDS=Set.of("set","git","search","files","ui-targets","ui-inspect","ui-do","ui-scroll","ui-click","ui-double-click","ui-context","ui-hover","ui-type","ui-key","ui-select","ui-drag","ui-copy","ui-paste","ui-read","ui-run","ui-wait","ui-sequence");
     static boolean readonly(String command){return Set.of("ui-targets","ui-inspect","ui-wait").contains(command);}
     private final WorkspaceBridgeClient client;
     private final WorkspaceStatusAttachment.Descriptor identity;
@@ -23,6 +23,16 @@ final class ShedWorkbenchCli {
             if(target==null||value==null||!options.isEmpty())throw new IllegalArgumentException();
             var outcome=cli.runAndWait("action/settings.set",agent,MiniJson.stringify(Map.of("key",target,"value",value)),8_000,"still in progress; check Settings");
             result=Map.of("schemaVersion",2,"key",target,"value",value,"finished",outcome.get("finished"),"ok",outcome.get("ok"),"result",outcome.get("result"));
+        }
+        else if(command.equals("search")||command.equals("files")){
+            // shed ctl search <text> [--mode literal|regex|word] [--match-case true|false] [--include glob] [--exclude glob]
+            // shed ctl files <name or glob>: done visibly in the Search panel or file finder; prints what was found.
+            String agent=options.remove("--agent");if(agent==null)agent="Agent";
+            var value=findValue(command,target,options);
+            String id=command.equals("search")?"action/search.text":"action/files.find";
+            var outcome=cli.runAndWait(id,agent,MiniJson.stringify(value),60_000,"still in progress; check Shed");
+            var found=Boolean.TRUE.equals(outcome.get("finished"))?cli.items(id):List.<String>of();
+            result=Map.of("schemaVersion",2,"finished",outcome.get("finished"),"ok",outcome.get("ok"),"result",outcome.get("result"),"items",found);
         }
         else if(command.equals("git")){
             // shed ctl git <stage|unstage|commit|branch|switch|fetch|pull> ...: done visibly in Source Control, then the outcome.
@@ -74,6 +84,32 @@ final class ShedWorkbenchCli {
         while(label.equals(before)&&System.nanoTime()<until){try{Thread.sleep(150);}catch(InterruptedException stopped){Thread.currentThread().interrupt();break;}label=label(target);}
         boolean finished=!label.equals(before);String outcome=finished?label.replaceFirst("^.*? #\\d+ ",""):pending;
         return Map.of("finished",finished,"ok",finished&&!outcome.contains("Error")&&!outcome.toLowerCase(Locale.ROOT).contains("failed"),"result",outcome);
+    }
+    /** The search.text or files.find value for shed ctl search/files, taking its options; throws when malformed. */
+    static Map<String,Object> findValue(String command,String target,Map<String,String> options){
+        if(target==null)throw new IllegalArgumentException();
+        var value=new LinkedHashMap<String,Object>();
+        if(command.equals("search")){
+            value.put("query",target);String mode=options.remove("--mode"),caseOption=options.remove("--match-case"),include=options.remove("--include"),exclude=options.remove("--exclude");
+            if(mode!=null)value.put("mode",mode);if(include!=null)value.put("include",include);if(exclude!=null)value.put("exclude",exclude);
+            if(caseOption!=null){if(!Set.of("true","false").contains(caseOption))throw new IllegalArgumentException();value.put("matchCase",Boolean.parseBoolean(caseOption));}
+            if(AgentFindActions.searchProblem(value)!=null)throw new IllegalArgumentException();
+        }else{value.put("pattern",target);if(AgentFindActions.filesProblem(value)!=null)throw new IllegalArgumentException();}
+        if(!options.isEmpty())throw new IllegalArgumentException();
+        return value;
+    }
+    /** Everything an action found, read 24 at a time. */
+    private List<String> items(String id)throws IOException{
+        var found=new ArrayList<String>();
+        for(int offset=0;offset<AgentFindActions.MAX_RESULTS;offset+=24){
+            var observation=MiniJson.asObject(exchange("inspect",Map.of("target",id,"offset",offset)).get("observation"));
+            var target=observation==null?null:MiniJson.asObject(observation.get("target"));
+            var rows=target==null?null:MiniJson.asArray(target.get("items"));
+            if(rows==null||rows.isEmpty())break;
+            for(var row:rows)found.add(String.valueOf(MiniJson.asObject(row).get("label")));
+            if(rows.size()<24)break;
+        }
+        return found;
     }
     private String label(String id)throws IOException{
         var observation=MiniJson.asObject(exchange("inspect",Map.of("target",id,"offset",0)).get("observation"));

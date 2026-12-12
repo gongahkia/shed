@@ -201,6 +201,7 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         if(id.startsWith("pane.split."))return centre(button("Split and focus"));
         if(id.equals("preview.open")){Point p=centre(button("Markdown Preview"));return p!=null?p:caret(area);}
         if(id.equals("pane.close")||id.equals("terminal.close"))return pane==null?null:centre((JComponent)pane.getComponent());
+        if(id.equals("search.text")){var surface=editor.toolWindowHost.agentSurfaces().get(ToolWindowHost.Tab.SEARCH);return surface!=null&&surface.isShowing()?centre(surface):null;}
         if(id.startsWith("git.")){var surface=editor.toolWindowHost.agentSurfaces().get(ToolWindowHost.Tab.GIT);return surface!=null&&surface.isShowing()?centre(surface):null;}
         if(id.startsWith("files."))return editor.fileExplorer!=null&&editor.fileExplorer.isShowing()?centre(editor.fileExplorer):null;
         if(id.startsWith("panel.")){
@@ -268,6 +269,8 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         add(targets,"symbol.rename","Rename symbol at the caret",AgentUiPermission.EDIT,v->{checkActiveSource(true);editor.showMessage(editor.lspRename(v));});
         add(targets,"source.format","Format document",AgentUiPermission.EDIT,v->{checkActiveSource(true);formatVisibly();});
         add(targets,"code.actions","Code actions at the caret",AgentUiPermission.EDIT,v->{checkActiveSource(true);editor.showMessage(editor.lspCodeActions(v));});
+        targets.add(new AgentUiTarget("action/search.text",searchSequence==0?"Find in files":"Find in files #"+searchSequence+" "+searchSummary,editor.getRootPane(),AgentUiPermission.NAVIGATE,this::searchText,()->anchorFor("search.text"),()->searchResults));
+        targets.add(new AgentUiTarget("action/files.find",filesSequence==0?"Find files":"Find files #"+filesSequence+" "+filesSummary,editor.getRootPane(),AgentUiPermission.NAVIGATE,this::findFiles,()->anchorFor("files.find"),()->filesResults));
         for(String operation:List.of("stage","unstage","commit","branch","switch","fetch","pull"))
             add(targets,"git."+operation,"Git "+operation+(gitSequence==0?"":" #"+gitSequence+" "+gitResult),AgentUiPermission.VCS,v->changeGit(operation,v));
         add(targets,"settings.set",settingSequence==0?"Change a setting":"Change a setting #"+settingSequence+" "+settingResult,AgentUiPermission.APPEARANCE,this::changeSetting);
@@ -386,6 +389,24 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
             var first=inputs.getFirst();revealChange(first.kind()==WorkspaceProposalService.Kind.DELETE?parentOf(first.document()):first.destination()!=null?first.destination():first.document());});
     }
     private int settingSequence;private String settingResult="";
+    private int searchSequence,filesSequence;private String searchSummary="",filesSummary="";private boolean finding;
+    private List<String> searchResults=List.of(),filesResults=List.of();
+    /** Value {"query":..., "mode":"literal|regex|word", "matchCase":bool, "include":glob, "exclude":glob}; typed into the Search panel. */
+    private void searchText(String value){
+        var request=MiniJson.asObject(MiniJson.parseStrict(value));
+        if(AgentFindActions.searchProblem(request)!=null)throw fail(WorkspaceApiException.Code.INVALID_REQUEST);
+        if(finding)throw fail(WorkspaceApiException.Code.BUSY);
+        finding=true;var found=new ArrayList<String>();
+        AgentFindActions.search(editor,request,activeAgent,motion(),found,result->{finding=false;if(closed)return;searchResults=List.copyOf(found);searchSequence++;searchSummary=result;});
+    }
+    /** Value {"pattern":...}: a glob such as src/**&#47;*.java, or a file name typed into the file finder. */
+    private void findFiles(String value){
+        var request=MiniJson.asObject(MiniJson.parseStrict(value));
+        if(AgentFindActions.filesProblem(request)!=null)throw fail(WorkspaceApiException.Code.INVALID_REQUEST);
+        if(finding)throw fail(WorkspaceApiException.Code.BUSY);
+        finding=true;var found=new ArrayList<String>();
+        AgentFindActions.files(editor,request,activeAgent,motion(),found,result->{finding=false;if(closed)return;filesResults=List.copyOf(found);filesSequence++;filesSummary=result;});
+    }
     private int gitSequence;private String gitResult="";private boolean gitRunning;
     /** Value per AgentGitActions.problem, e.g. {"message":"Fix typo","paths":["README.md"]}; done visibly in Source Control. */
     private void changeGit(String operation,String value){

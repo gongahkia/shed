@@ -154,6 +154,18 @@ final class WorkspaceSearchPanel implements ToolWindowHost.ToolSurface {
     private static JPanel field(String name, JTextField field) { JPanel row = new JPanel(new BorderLayout(5, 0)); row.add(label(name, field), BorderLayout.WEST); row.add(field); return row; }
     private static JButton button(String title, Runnable action) { JButton button = FlatWorkbenchControls.button(title); button.addActionListener(event -> action.run()); return button; }
     private WorkspaceSearchCoordinator coordinator() { return editor.paletteController.workspaceSearch(); }
+    // Agent search (AgentFindActions) types into the same fields and sets the same options a person does.
+    JTextField agentQuery() { return query; }
+    JTextField agentInclude() { return include; }
+    JTextField agentExclude() { return exclude; }
+    JList<WorkspaceTextSearchService.Match> agentResults() { return results; }
+    void agentOptions(boolean caseSensitive, boolean regularExpression, boolean word) {
+        changing = true;
+        matchCase.setSelected(caseSensitive); regex.setSelected(regularExpression); wholeWord.setSelected(word);
+        changing = false;
+    }
+    void agentShowFilters() { if (!filters.isVisible()) toggleFilters(); }
+    void agentSearch() { if (replaceMode) toggleReplace(); search(); }
     WorkspaceSearchQuery request() { return new WorkspaceSearchQuery(pattern(), include.getText(), exclude.getText()); }
     boolean hasQuery() { return !query.getText().isEmpty(); }
     private SearchPattern pattern() { return new SearchPattern(query.getText(), matchCase.isSelected(), regex.isSelected(), wholeWord.isSelected()); }

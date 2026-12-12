@@ -76,6 +76,13 @@ final class TreeGitController {
         return "Scanning project files…";
     }
 
+    /** Project-relative files an agent may read, as the agent file finder lists them; at most limit. */
+    List<String> agentProjectFiles(Path root,int limit,ProjectFileScanner.Cancellation cancelled){
+        var result=new ArrayList<String>();var scan=projectFileScanner.scan(root,root,Math.max(limit,1),cancelled);
+        for(String name:scan.files()){if(cancelled.isCancelled()||result.size()>=limit)break;try{Path path=WorkspacePaths.resolve(root,name);AgentWorkbenchUi.projectPolicy().checkPath(root.relativize(path),AgentPolicy.Capability.READ);result.add(name.replace('\\','/'));}catch(RuntimeException hidden){}}
+        return result;
+    }
+
     String showAgentFileFinder(Path root,java.util.function.BooleanSupplier current) {
         long request=++finderRequest;
         if(finderJobId>=0)editor.asyncJobService.cancel(finderJobId);

@@ -1,12 +1,9 @@
 package shed;
 
-import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.*;
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import javax.swing.*;
-import javax.swing.Timer;
 
 /**
  * One-step git operations for agents (stage, unstage, commit, branch, switch, fetch, pull), carried out the way a
@@ -14,27 +11,13 @@ import javax.swing.Timer;
  * the same buttons are pressed. Push is not offered; publishing commits stays with the person. Pull keeps its
  * confirmation, which the person answers.
  */
-final class AgentGitActions {
+final class AgentGitActions extends AgentSteps {
     static final Set<String> OPERATIONS = Set.of("stage", "unstage", "commit", "branch", "switch", "fetch", "pull");
-    private static final long STEP_TIMEOUT_NS = 15_000_000_000L, REMOTE_TIMEOUT_NS = 120_000_000_000L;
-    /** One step; called repeatedly until it returns true. */
-    private interface Step { boolean run(); }
+    private static final long REMOTE_TIMEOUT_NS = 120_000_000_000L;
 
-    private final Texteditor editor;
-    private final AgentUiPresentation presence;
-    private final String agent;
-    private final boolean motion;
-    private final Consumer<String> done;
-    private final ArrayDeque<Step> steps = new ArrayDeque<>();
-    private final List<String> notes = new ArrayList<>();
-    private Timer timer;
-    private long stepStarted, stepTimeout = STEP_TIMEOUT_NS;
-    private boolean inStep, finished;
-    private String failure;
+    private AgentGitActions(Texteditor editor, String agent, boolean motion, Consumer<String> done) { super(editor, agent, motion, done); }
 
-    private AgentGitActions(Texteditor editor, String agent, boolean motion, Consumer<String> done) {
-        this.editor = editor; this.presence = editor.agentPresence(); this.agent = agent; this.motion = motion; this.done = done;
-    }
+    @Override String surface() { return "Source Control"; }
 
     /** Checks value for operation; returns the problem, or null. */
     static String problem(String operation, Map<String, Object> value) {
@@ -72,68 +55,6 @@ final class AgentGitActions {
             default -> actions.remote(operation.equals("fetch") ? GitHistoryModel.RemoteAction.FETCH : GitHistoryModel.RemoteAction.PULL);
         }
         actions.start();
-    }
-
-    private void start() {
-        timer = new Timer(motion ? 40 : 1, event -> tick());
-        stepStarted = System.nanoTime();
-        timer.start();
-    }
-
-    private void tick() {
-        if (finished || inStep) return; // a modal confirmation can run nested events; never re-enter a step
-        if (steps.isEmpty()) { finish(null); return; }
-        if (System.nanoTime() - stepStarted > stepTimeout) { finish("Error: Source Control did not respond in time"); return; }
-        boolean complete;
-        inStep = true;
-        try { complete = steps.peek().run(); }
-        catch (RuntimeException error) { failure = "Error: " + (error.getMessage() == null ? "git operation failed" : error.getMessage()); complete = true; }
-        finally { inStep = false; }
-        if (failure != null) { finish(failure); return; }
-        if (complete) { steps.poll(); stepStarted = System.nanoTime(); stepTimeout = STEP_TIMEOUT_NS; }
-    }
-
-    private void finish(String error) {
-        if (finished) return;
-        finished = true;
-        if (timer != null) timer.stop();
-        presence.settle();
-        done.accept(error != null ? error : notes.isEmpty() ? "Done" : String.join("; ", notes));
-    }
-
-    private void fail(String text) { failure = "Error: " + text; }
-    private void then(Step step) { steps.add(step); }
-    /** Waits for condition, then moves on. */
-    private void await(BooleanSupplier condition) { then(condition::getAsBoolean); }
-    private void pause(long millis) {
-        long[] until = {-1};
-        then(() -> { if (!motion) return true; if (until[0] < 0) until[0] = System.nanoTime() + millis * 1_000_000L; return System.nanoTime() >= until[0]; });
-    }
-    private void point(java.util.function.Supplier<JComponent> component, java.util.function.Function<JComponent, Rectangle> area) {
-        then(() -> {
-            var target = component.get();
-            if (target == null || !target.isShowing()) return true;
-            var bounds = area == null ? new Rectangle(0, 0, target.getWidth(), target.getHeight()) : area.apply(target);
-            target.scrollRectToVisible(bounds);
-            presence.glideTo(target, new Point((int) bounds.getCenterX(), (int) bounds.getCenterY()), agent, motion, "writing");
-            return true;
-        });
-        pause(420);
-    }
-    private void type(java.util.function.Supplier<JTextField> field, String text) {
-        int[] typed = {-1};
-        then(() -> {
-            var target = field.get();
-            if (target == null) { fail("The field is unavailable"); return true; }
-            if (typed[0] < 0) { target.requestFocusInWindow(); target.setText(""); typed[0] = 0; }
-            int next = motion ? Math.min(text.length(), typed[0] + Math.max(1, text.length() / 60)) : text.length();
-            if (next < text.length() && Character.isLowSurrogate(text.charAt(next))) next++;
-            typed[0] = next;
-            target.setText(text.substring(0, next));
-            presence.frame(1, true);
-            presence.activity("writing", text.isEmpty() ? 1 : next / (double) text.length());
-            return next >= text.length();
-        });
     }
 
     // Working Copy: the changes table, Stage/Unstage, the commit field and Commit.

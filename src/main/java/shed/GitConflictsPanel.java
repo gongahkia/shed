@@ -36,7 +36,8 @@ final class GitConflictsPanel extends JPanel {
     interface Loader {
         Load load();
         String apply(GitConflictResolutionModel.Conflict conflict, String result);
-        String finish(Operation operation, boolean abort, AsyncJobService.JobToken token);
+        /** byAgent: an agent pressed Continue through shed ctl git continue (aborting stays with the person). */
+        String finish(Operation operation, boolean abort, boolean byAgent, AsyncJobService.JobToken token);
     }
 
     private final Texteditor editor;
@@ -56,6 +57,8 @@ final class GitConflictsPanel extends JPanel {
     private Operation operation;
     private int loadRequestId;
     private boolean applying;
+    private boolean hasLoaded;
+    private String lastFinish = "";
 
     static void showFor(Texteditor editor, Loader loader) {
         GitConflictsPanel dialog = new GitConflictsPanel(editor, loader);
@@ -112,8 +115,8 @@ final class GitConflictsPanel extends JPanel {
     private JPanel actions() {
         refresh.addActionListener(event -> refresh());
         apply.addActionListener(event -> apply());
-        continueOperation.addActionListener(event -> finish(false));
-        abortOperation.addActionListener(event -> finish(true));
+        continueOperation.addActionListener(event -> finish(false, false));
+        abortOperation.addActionListener(event -> finish(true, false));
         JPanel panel = new JPanel(new WrappingFlowLayout(new FlowLayout(FlowLayout.TRAILING, 6, 4)));
         panel.add(refresh);
         panel.add(apply);
@@ -132,6 +135,7 @@ final class GitConflictsPanel extends JPanel {
         editor.asyncJobService.submit("Git conflict refresh", token -> loader.load(), (job, loaded, error) -> {
             if (!isDisplayable() || expected != loadRequestId) return;
             refresh.setEnabled(true);
+            hasLoaded = true;
             operation = null;
             conflicts.clear();
             clearSides();
@@ -202,7 +206,7 @@ final class GitConflictsPanel extends JPanel {
         continueOperation.setEnabled(operation != null && refresh.isEnabled() && conflicts.isEmpty());
     }
 
-    private void finish(boolean abort) {
+    private void finish(boolean abort, boolean byAgent) {
         Operation current = operation;
         if (current == null || applying) return;
         if (abort && javax.swing.JOptionPane.showConfirmDialog(this, "Abort the active " + current.label.toLowerCase(java.util.Locale.ROOT) + "?",
@@ -211,13 +215,35 @@ final class GitConflictsPanel extends JPanel {
         applying = true;
         refresh.setEnabled(false);
         updateSelectionActions();
-        editor.asyncJobService.submit(current.label, token -> loader.finish(current, abort, token), (job, message, error) -> {
+        editor.asyncJobService.submit(current.label, token -> loader.finish(current, abort, byAgent, token), (job, message, error) -> {
             applying = false;
+            lastFinish = message == null ? job.getErrorMessage() : message;
             if (!isDisplayable()) return;
             editor.showMessage(message == null ? job.getErrorMessage() : message);
             refresh();
         });
     }
+
+    // For AgentGitActions: the list, the resolution field and the buttons a person would use.
+    JList<GitConflictResolutionModel.Conflict> agentList() { return conflictList; }
+    JTextArea agentResult() { return result; }
+    JButton agentApplyButton() { return apply; }
+    JButton agentContinueButton() { return continueOperation; }
+    boolean agentReady() { return hasLoaded && refresh.isEnabled() && !applying; }
+    String agentState() { return state.getText(); }
+    String agentLastFinish() { return lastFinish; }
+    Operation agentOperation() { return operation; }
+    java.util.List<String> agentPaths() {
+        var paths = new java.util.ArrayList<String>();
+        for (int i = 0; i < conflicts.size(); i++) paths.add(conflicts.get(i).path());
+        return paths;
+    }
+    GitConflictResolutionModel.Conflict agentSelect(String path) {
+        for (int i = 0; i < conflicts.size(); i++) if (conflicts.get(i).path().equals(path)) { conflictList.setSelectedIndex(i); return conflicts.get(i); }
+        return null;
+    }
+    void agentApply() { apply(); }
+    void agentContinue() { lastFinish = ""; finish(false, true); }
 
     private void clearSides() {
         base.setText("");

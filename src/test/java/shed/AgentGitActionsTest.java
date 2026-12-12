@@ -25,6 +25,27 @@ class AgentGitActionsTest {
         assertNotNull(AgentGitActions.problem("push",Map.of()),"Pushing stays with the person");
     }
 
+    @Test void conflictOperationsCheckTheirArguments() {
+        assertNull(AgentGitActions.problem("conflicts",Map.of()));
+        assertNull(AgentGitActions.problem("continue",Map.of()));
+        assertNotNull(AgentGitActions.problem("abort",Map.of()),"Aborting stays with the person");
+        for(String side:List.of("ours","theirs","file")) assertNull(AgentGitActions.problem("resolve",Map.of("path","src/A.java","side",side)),side);
+        assertNotNull(AgentGitActions.problem("resolve",Map.of("path","src/A.java","side","both")));
+        assertNotNull(AgentGitActions.problem("resolve",Map.of("path","../A.java","side","ours")));
+        assertNotNull(AgentGitActions.problem("resolve",Map.of("path","src/A.java")));
+        assertNotNull(AgentGitActions.problem("continue",Map.of("path","x")));
+        assertEquals(Map.of("path","a.txt","side","theirs"),ShedWorkbenchCli.resolveValue(List.of("a.txt"),"theirs"));
+        assertThrows(IllegalArgumentException.class,()->ShedWorkbenchCli.resolveValue(List.of("a.txt"),null));
+        assertThrows(IllegalArgumentException.class,()->ShedWorkbenchCli.resolveValue(List.of("a.txt","b.txt"),"ours"));
+        String missing=temporary.resolve("missing.json").toString();
+        assertEquals(64,ctl("--connect",missing,"git","resolve","a.txt"));
+        assertEquals(64,ctl("--connect",missing,"git","resolve","a.txt","--side","mine"));
+        assertEquals(64,ctl("--connect",missing,"git","fetch","--side","ours"));
+        assertEquals(64,ctl("--connect",missing,"git","abort"));
+        assertNotEquals(64,ctl("--connect",missing,"git","resolve","a.txt","--side","file"));
+        assertNotEquals(64,ctl("--connect",missing,"git","conflicts"));
+    }
+
     @Test void branchNamesAreSafeGitArguments() {
         for(String good:List.of("main","feature/login","fix-123","release_2.0")) assertNull(TreeGitController.branchNameProblem(good),good);
         for(String bad:List.of("","-c","--force","a..b","a b","feature/","/x","x.lock","HEAD",".hidden","a//b","a;rm","x\n")) assertNotNull(TreeGitController.branchNameProblem(bad),bad);

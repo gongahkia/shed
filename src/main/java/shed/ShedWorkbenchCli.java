@@ -45,11 +45,13 @@ final class ShedWorkbenchCli {
             result=Map.of("schemaVersion",2,"finished",outcome.get("finished"),"ok",outcome.get("ok"),"result",outcome.get("result"),"items",found);
         }
         else if(command.equals("git")){
-            // shed ctl git <stage|unstage|commit|branch|switch|fetch|pull> ...: done visibly in Source Control, then the outcome.
+            // shed ctl git <stage|unstage|commit|branch|switch|fetch|pull|conflicts|resolve|continue> ...: done visibly in Source Control, then the outcome.
             String value=options.remove("--value"),agent=options.remove("--agent");if(agent==null)agent="Agent";
             if(target==null||value==null||!options.isEmpty())throw new IllegalArgumentException();
-            var outcome=cli.runAndWait("action/git."+target,agent,value,target.equals("fetch")||target.equals("pull")?120_000:20_000,"still in progress; check Source Control");
-            result=Map.of("schemaVersion",2,"operation",target,"finished",outcome.get("finished"),"ok",outcome.get("ok"),"result",outcome.get("result"));
+            String id="action/git."+target;
+            var outcome=cli.runAndWait(id,agent,value,Set.of("fetch","pull","continue").contains(target)?120_000:30_000,"still in progress; check Source Control");
+            var found=target.equals("conflicts")&&Boolean.TRUE.equals(outcome.get("finished"))?cli.items(id):List.<String>of();
+            result=Map.of("schemaVersion",2,"operation",target,"finished",outcome.get("finished"),"ok",outcome.get("ok"),"result",outcome.get("result"),"items",found);
         }
         else if(command.equals("ui-sequence")){
             if(target!=null)throw new IllegalArgumentException();String file=required(options,"--steps-file"),agent=options.remove("--agent");if(agent==null)agent="Agent";if(!options.isEmpty())throw new IllegalArgumentException();
@@ -74,12 +76,18 @@ final class ShedWorkbenchCli {
         out.println(MiniJson.stringify(Map.of("jsonrpc","2.0","id","ctl","result",result)));return out.checkError()?74:0;
     }
     /** Arguments for shed ctl git, checked before anything is sent; the action's value. */
+    static Map<String,Object> resolveValue(List<String> args,String side){
+        if(args.size()!=1||side==null)throw new IllegalArgumentException();
+        var value=Map.<String,Object>of("path",args.getFirst(),"side",side);
+        if(AgentGitActions.problem("resolve",value)!=null)throw new IllegalArgumentException();
+        return value;
+    }
     static Map<String,Object> gitValue(String operation,List<String> args){
         switch(operation){
             case "stage","unstage"->{if(args.isEmpty()||args.size()>64)throw new IllegalArgumentException();return Map.of("paths",List.copyOf(args));}
             case "commit"->{if(args.isEmpty()||args.size()>65||args.getFirst().isBlank())throw new IllegalArgumentException();return Map.of("message",args.getFirst(),"paths",List.copyOf(args.subList(1,args.size())));}
             case "branch","switch"->{if(args.size()!=1)throw new IllegalArgumentException();return Map.of("name",args.getFirst());}
-            case "fetch","pull"->{if(!args.isEmpty())throw new IllegalArgumentException();return Map.of();}
+            case "fetch","pull","conflicts","continue"->{if(!args.isEmpty())throw new IllegalArgumentException();return Map.of();}
             default->throw new IllegalArgumentException();
         }
     }

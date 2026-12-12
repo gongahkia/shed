@@ -91,9 +91,12 @@ abstract class AgentSteps {
         pause(420);
     }
     /** Types text into field a few characters at a time, replacing what was there. */
-    void type(java.util.function.Supplier<? extends javax.swing.text.JTextComponent> field, String text) {
+    void type(java.util.function.Supplier<? extends javax.swing.text.JTextComponent> field, String text) { type(field, () -> text); }
+    /** As type(field, text), with text read when typing starts (for text an earlier step finds). */
+    void type(java.util.function.Supplier<? extends javax.swing.text.JTextComponent> field, java.util.function.Supplier<String> source) {
         int[] typed = {-1};
         then(() -> {
+            String text = source.get() == null ? "" : source.get();
             var target = field.get();
             if (target == null) { fail("The field is unavailable"); return true; }
             if (typed[0] < 0) { target.requestFocusInWindow(); target.setText(""); typed[0] = 0; }

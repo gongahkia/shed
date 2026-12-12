@@ -273,8 +273,8 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         targets.add(new AgentUiTarget("action/files.find",filesSequence==0?"Find files":"Find files #"+filesSequence+" "+filesSummary,editor.getRootPane(),AgentUiPermission.NAVIGATE,this::findFiles,()->anchorFor("files.find"),()->filesResults));
         targets.add(new AgentUiTarget("action/symbol.definition",definitionSequence==0?"Go to definition":"Go to definition #"+definitionSequence+" "+definitionSummary,editor.getRootPane(),AgentUiPermission.NAVIGATE,v->symbol(false,v),()->anchorFor("symbol.definition"),()->definitionResults));
         targets.add(new AgentUiTarget("action/symbol.references",referencesSequence==0?"Find references":"Find references #"+referencesSequence+" "+referencesSummary,editor.getRootPane(),AgentUiPermission.NAVIGATE,v->symbol(true,v),()->anchorFor("symbol.references"),()->referencesResults));
-        for(String operation:List.of("stage","unstage","commit","branch","switch","fetch","pull"))
-            add(targets,"git."+operation,"Git "+operation+(gitSequence==0?"":" #"+gitSequence+" "+gitResult),AgentUiPermission.VCS,v->changeGit(operation,v));
+        for(String operation:List.of("stage","unstage","commit","branch","switch","fetch","pull","conflicts","resolve","continue"))
+            targets.add(new AgentUiTarget("action/git."+operation,"Git "+operation+(gitSequence==0?"":" #"+gitSequence+" "+gitResult),editor.getRootPane(),AgentUiPermission.VCS,v->changeGit(operation,v),()->anchorFor("git."+operation),()->gitResults));
         add(targets,"settings.set",settingSequence==0?"Change a setting":"Change a setting #"+settingSequence+" "+settingResult,AgentUiPermission.APPEARANCE,this::changeSetting);
         add(targets,"settings.open","Settings",AgentUiPermission.APPEARANCE,v->editor.showMessage(editor.showSettingsInspector()));
         add(targets,"themes.open","Theme gallery",AgentUiPermission.APPEARANCE,v->editor.showMessage(editor.showThemes()));
@@ -421,14 +421,15 @@ final class AgentWorkbenchUi implements AgentUiSession.Host,AutoCloseable {
         AgentSymbolActions.run(editor,references,request,activeAgent,motion(),found,result->{lookingUp=false;if(closed)return;
             if(references){referencesResults=List.copyOf(found);referencesSequence++;referencesSummary=result;}else{definitionResults=List.copyOf(found);definitionSequence++;definitionSummary=result;}});
     }
-    private int gitSequence;private String gitResult="";private boolean gitRunning;
+    private int gitSequence;private String gitResult="";private boolean gitRunning;private List<String> gitResults=List.of();
     /** Value per AgentGitActions.problem, e.g. {"message":"Fix typo","paths":["README.md"]}; done visibly in Source Control. */
     private void changeGit(String operation,String value){
         var request=MiniJson.asObject(MiniJson.parseStrict(value.isBlank()?"{}":value));
         if(request==null||AgentGitActions.problem(operation,request)!=null)throw fail(WorkspaceApiException.Code.INVALID_REQUEST);
         if(gitRunning)throw fail(WorkspaceApiException.Code.BUSY);
         gitRunning=true;
-        AgentGitActions.run(editor,operation,request,activeAgent,motion(),result->{gitRunning=false;if(closed)return;gitSequence++;gitResult=result;editor.showMessage(result);});
+        var found=new ArrayList<String>();
+        AgentGitActions.run(editor,operation,request,activeAgent,motion(),found,result->{gitRunning=false;if(closed)return;gitResults=List.copyOf(found);gitSequence++;gitResult=result;editor.showMessage(result);});
     }
     /** Value {"key":..., "value":...}: changes one setting visibly through the Settings window (see SettingsEditorDialog.agentSet). */
     private void changeSetting(String value){

@@ -9,13 +9,17 @@ import javax.swing.*;
  * One-step git operations for agents (stage, unstage, commit, branch, switch, fetch, pull), carried out the way a
  * person would in Source Control: the panel opens, the pointer moves to the row, field or button, text is typed and
  * the same buttons are pressed. Push is not offered; publishing commits stays with the person. Pull keeps its
- * confirmation, which the person answers.
+ * confirmation, which the person answers. Merge and rebase conflicts are resolved on the Conflicts page: list them,
+ * resolve a file by taking ours, theirs, or the file as the agent edited it, then continue. Aborting stays with the
+ * person, because it throws work away.
  */
 final class AgentGitActions extends AgentSteps {
-    static final Set<String> OPERATIONS = Set.of("stage", "unstage", "commit", "branch", "switch", "fetch", "pull");
+    static final Set<String> OPERATIONS = Set.of("stage", "unstage", "commit", "branch", "switch", "fetch", "pull", "conflicts", "resolve", "continue");
+    static final Set<String> SIDES = Set.of("ours", "theirs", "file");
     private static final long REMOTE_TIMEOUT_NS = 120_000_000_000L;
 
-    private AgentGitActions(Texteditor editor, String agent, boolean motion, Consumer<String> done) { super(editor, agent, motion, done); }
+    private final List<String> found;
+    private AgentGitActions(Texteditor editor, String agent, boolean motion, List<String> found, Consumer<String> done) { super(editor, agent, motion, done); this.found = found; }
 
     @Override String surface() { return "Source Control"; }
 
@@ -33,6 +37,10 @@ final class AgentGitActions extends AgentSteps {
                 String problem = TreeGitController.branchNameProblem(name);
                 if (problem != null) return problem;
             }
+            case "resolve" -> {
+                if (!value.keySet().equals(Set.of("path", "side")) || !(value.get("side") instanceof String side) || !SIDES.contains(side)) return "Give the file and --side ours, theirs or file";
+                if (!(value.get("path") instanceof String path) || paths(Map.of("paths", List.of(path))) == null) return "The file must be a project-relative path";
+            }
             default -> { if (!value.isEmpty()) return operation + " takes no arguments"; }
         }
         return null;
@@ -44,14 +52,20 @@ final class AgentGitActions extends AgentSteps {
         return raw.stream().map(String.class::cast).map(p -> p.replace('\\', '/')).toList();
     }
 
-    static void run(Texteditor editor, String operation, Map<String, Object> value, String agent, boolean motion, Consumer<String> done) {
+    static void run(Texteditor editor, String operation, Map<String, Object> value, String agent, boolean motion, List<String> found, Consumer<String> done) {
         String problem = problem(operation, value);
         if (problem != null) { done.accept("Error: " + problem); return; }
-        var actions = new AgentGitActions(editor, agent, motion, done);
+        var actions = new AgentGitActions(editor, agent, motion, found, done);
         switch (operation) {
             case "stage", "unstage" -> { actions.workingCopy(); for (String path : paths(value)) actions.toggle(path, operation.equals("stage")); }
             case "commit" -> { actions.workingCopy(); for (String path : paths(value)) actions.toggle(path, true); actions.commit((String) value.get("message")); }
             case "branch", "switch" -> actions.branch((String) value.get("name"), operation.equals("branch"));
+            case "conflicts" -> actions.conflicts();
+            case "resolve" -> {
+                String path = ((String) value.get("path")).replace('\\', '/');
+                if (actions.resolve(path, (String) value.get("side"))) { actions.workingCopy(); actions.toggle(path, true); }
+            }
+            case "continue" -> actions.continueOperation();
             default -> actions.remote(operation.equals("fetch") ? GitHistoryModel.RemoteAction.FETCH : GitHistoryModel.RemoteAction.PULL);
         }
         actions.start();
@@ -163,6 +177,98 @@ final class AgentGitActions extends AgentSteps {
             panel[0].agentSwitch();
             String result = panel[0].agentLastResult();
             if (!result.equals("Switch complete")) fail(result.isBlank() ? "Switch failed" : result); else notes.add("Switched to " + name);
+            return true;
+        });
+    }
+
+    // Conflicts: the unresolved files, the Resolution field, Apply Resolution and Continue.
+    private GitConflictsPanel conflictsPanel() {
+        if (editor.toolWindowHost == null) return null;
+        return editor.toolWindowHost.sourceControlPanel().page(SourceControlPanel.Section.CONFLICTS) instanceof GitConflictsPanel panel ? panel : null;
+    }
+
+    private GitConflictsPanel[] openConflicts() {
+        GitConflictsPanel[] panel = {null};
+        GitConflictsPanel[] previous = {null};
+        then(() -> {
+            previous[0] = conflictsPanel();
+            String opened = editor.treeGitController.showGitConflictResolutionDocument();
+            if (!opened.equals("Git conflict resolution opened")) fail(opened);
+            return true;
+        });
+        // Opening always builds a fresh page that loads the conflicts again.
+        await(() -> (panel[0] = conflictsPanel()) != null && panel[0] != previous[0] && panel[0].isShowing() && panel[0].agentReady());
+        return panel;
+    }
+
+    private static String describe(GitConflictsPanel panel) {
+        var operation = panel.agentOperation();
+        int count = panel.agentPaths().size();
+        if (operation == null) return count == 0 ? "No merge or rebase in progress and no unresolved files" : count + " unresolved file" + (count == 1 ? "" : "s");
+        return operation.label + " in progress · " + (count == 0 ? "all files resolved; run git continue" : count + " unresolved file" + (count == 1 ? "" : "s"));
+    }
+
+    private void conflicts() {
+        var panel = openConflicts();
+        point(() -> panel[0].agentList(), null);
+        then(() -> {
+            found.addAll(panel[0].agentPaths());
+            notes.add(describe(panel[0]));
+            return true;
+        });
+    }
+
+    /** Queues the resolution; returns false only if it can tell now that nothing will be applied. */
+    private boolean resolve(String path, String side) {
+        var panel = openConflicts();
+        then(() -> {
+            var conflict = panel[0].agentSelect(path);
+            if (conflict == null) { fail("No unresolved conflict in " + path + (panel[0].agentPaths().isEmpty() ? "" : "; unresolved: " + String.join(", ", panel[0].agentPaths()))); return true; }
+            var chosen = side.equals("ours") ? conflict.ours() : side.equals("theirs") ? conflict.theirs() : null;
+            if (chosen != null && !chosen.present()) fail("The " + side + " side has no content for " + path + " (the file was deleted there)");
+            return true;
+        });
+        point(() -> panel[0].agentList(), list -> {
+            var view = (JList<?>) list;
+            int index = Math.max(0, view.getSelectedIndex());
+            return view.getCellBounds(index, index);
+        });
+        if (!side.equals("file")) {
+            String[] text = {null};
+            then(() -> { var conflict = panel[0].agentList().getSelectedValue(); text[0] = side.equals("ours") ? conflict.ours().content() : conflict.theirs().content(); return true; });
+            point(() -> panel[0].agentResult(), null);
+            type(() -> panel[0].agentResult(), () -> text[0]);
+        }
+        point(() -> panel[0].agentApplyButton(), null);
+        then(() -> {
+            if (!panel[0].agentApplyButton().isEnabled()) { fail(panel[0].agentState()); return true; }
+            panel[0].agentApply();
+            return true;
+        });
+        await(() -> panel[0].agentReady());
+        then(() -> {
+            String state = panel[0].agentState();
+            if (!state.startsWith("Resolution written")) fail(state);
+            else notes.add("Resolved " + path + " with " + (side.equals("file") ? "the file as edited" : side));
+            return true;
+        });
+        return true;
+    }
+
+    private void continueOperation() {
+        var panel = openConflicts();
+        then(() -> {
+            if (panel[0].agentOperation() == null) { fail("No merge or rebase in progress"); return true; }
+            if (!panel[0].agentPaths().isEmpty()) fail("Resolve these first: " + String.join(", ", panel[0].agentPaths()));
+            return true;
+        });
+        point(() -> panel[0].agentContinueButton(), null);
+        then(() -> { stepTimeout = REMOTE_TIMEOUT_NS; panel[0].agentContinue(); return true; });
+        then(() -> {
+            stepTimeout = REMOTE_TIMEOUT_NS;
+            String result = panel[0].agentLastFinish();
+            if (result.isBlank()) { presence.activity("running", 0.5); return false; }
+            if (result.endsWith("continued.")) notes.add(result); else fail(result);
             return true;
         });
     }

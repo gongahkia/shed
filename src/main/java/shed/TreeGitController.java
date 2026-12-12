@@ -723,8 +723,8 @@ final class TreeGitController {
                 return applyGitConflictResolution(root, conflict, result);
             }
 
-            @Override public String finish(GitConflictsPanel.Operation operation, boolean abort, AsyncJobService.JobToken token) {
-                return finishGitOperation(root, operation, abort, token);
+            @Override public String finish(GitConflictsPanel.Operation operation, boolean abort, boolean byAgent, AsyncJobService.JobToken token) {
+                return finishGitOperation(root, operation, abort, byAgent, token);
             }
         });
         return "Git conflict resolution opened";
@@ -933,11 +933,13 @@ final class TreeGitController {
         return Files.isRegularFile(directory.resolve("MERGE_HEAD")) ? GitConflictsPanel.Operation.MERGE : null;
     }
 
-    private String finishGitOperation(File root, GitConflictsPanel.Operation operation, boolean abort, AsyncJobService.JobToken token) {
+    private String finishGitOperation(File root, GitConflictsPanel.Operation operation, boolean abort, boolean byAgent, AsyncJobService.JobToken token) {
         if (activeGitOperation(root) != operation) return "Git operation changed. Refresh Conflicts.";
-        if (editor.agentOwnsEditor() || editor.buffers.stream().anyMatch(buffer -> buffer.isModified()
+        // An agent may continue (it can already commit); aborting throws work away, so that stays with the person.
+        if (editor.agentOwnsEditor() && (abort || !byAgent)) return "Take back editor control before " + (abort ? "aborting." : "continuing.");
+        if (editor.buffers.stream().anyMatch(buffer -> buffer.isModified()
                 && buffer.hasFilePath() && buffer.getFile().toPath().toAbsolutePath().normalize().startsWith(root.toPath()))) {
-            return "Save your repository buffers and take back editor control before continuing.";
+            return "Save your repository buffers before " + (abort ? "aborting." : "continuing.");
         }
         var command = switch (operation) {
             case MERGE -> abort ? List.of("git", "merge", "--abort") : List.of("git", "commit", "--no-edit");
